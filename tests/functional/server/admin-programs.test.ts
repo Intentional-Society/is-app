@@ -67,6 +67,7 @@ describe("Admin programs API", () => {
 
       const live = body.programs.find((p) => p.id === liveId);
       const archived = body.programs.find((p) => p.id === archivedId);
+      expect(archived).toBeDefined();
       expect(archived?.archivedAt).not.toBeNull();
       expect(live?.archivedAt).toBeNull();
       expect(live?.signupsOpen).toBe(false);

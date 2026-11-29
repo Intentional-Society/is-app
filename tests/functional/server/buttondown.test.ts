@@ -54,7 +54,16 @@ describe("createButtondownClient", () => {
       const { fetcher, client } = clientWith(
         [
           [200, { results: [sampleSubscriber], next: `${BASE}/subscribers?cursor=2` }],
-          [200, { results: [{ ...sampleSubscriber, id: "sub_def456" }], next: `${BASE}/subscribers?cursor=3` }],
+          [
+            200,
+            {
+              results: [
+                { ...sampleSubscriber, id: "sub_def456" },
+                { ...sampleSubscriber, id: "sub_def457" },
+              ],
+              next: `${BASE}/subscribers?cursor=3`,
+            },
+          ],
           [200, { results: [{ ...sampleSubscriber, id: "sub_ghi789" }], next: null }],
         ],
         { apiKey: "secret123" },
@@ -62,7 +71,7 @@ describe("createButtondownClient", () => {
 
       const got = await client.listSubscribers();
       expect(got[0]).toEqual(sampleSubscriber);
-      expect(got.map((s) => s.id)).toEqual(["sub_abc123", "sub_def456", "sub_ghi789"]);
+      expect(got.map((s) => s.id)).toEqual(["sub_abc123", "sub_def456", "sub_def457", "sub_ghi789"]);
       // First call hits the relative path; subsequent calls use the
       // absolute next URL Buttondown handed back, with the Token header.
       expect(fetcher.mock.calls.map(([url]) => url)).toEqual([

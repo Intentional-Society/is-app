@@ -218,7 +218,11 @@ describe("runButtondownSync (daily reconciler)", () => {
 
   it.each([
     ["an unsaved profile's subscriber found by email", { saved: false }, "skippedUnsavedCreate"],
-    ["a hidden profile that already has a Buttondown subscriber", { hidden: true }, "skippedHiddenCreate"],
+    [
+      "a hidden profile whose stored subscriber id finds its subscriber",
+      { hidden: true, subscriberId: "sub_skippedHiddenCreate" },
+      "skippedHiddenCreate",
+    ],
   ] as const)("adds a joined program's tag to %s", async (_label, opts, counter) => {
     const { run, tagsOf } = await arrange(`${counter}-joiner@example.com`, {
       ...opts,
