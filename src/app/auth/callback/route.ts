@@ -12,9 +12,8 @@ import { autoSubscribeNewMember } from "@/server/programs";
 import { materializeInviteRelations } from "@/server/relations";
 import { invites, profiles } from "@/server/schema";
 
-// Best-effort wrapper around the auto-subscribe step. Failures are
-// captured to Sentry and swallowed so a hiccup here never breaks
-// sign-in — the member can join later from /programs.
+// A failure is reported and swallowed, never breaking sign-in; the member can
+// join from /programs.
 const tryAutoSubscribe = async (userId: string): Promise<void> => {
   try {
     await autoSubscribeNewMember(userId);
@@ -23,30 +22,22 @@ const tryAutoSubscribe = async (userId: string): Promise<void> => {
   }
 };
 
-// The two `type` values our templates emit. Supabase's EmailOtpType is
-// wider ("signup" | "invite" | "magiclink" | "email_change" | …) but
-// we don't route any of those, so we narrow at the boundary instead of
-// trusting the query string with an `as EmailOtpType` cast.
+// The only `type` values our templates emit; narrowing here avoids trusting the
+// query string with an `as EmailOtpType` cast.
 const ALLOWED_TYPES = ["email", "recovery"] as const;
 type AllowedType = (typeof ALLOWED_TYPES)[number];
 
 const isAllowedType = (v: string | null): v is AllowedType =>
   v !== null && (ALLOWED_TYPES as readonly string[]).includes(v);
 
-// `token_hash` and `invite` arrive verbatim from the query string and
-// get reflected into the auto-submit form, so they must be neutralized
-// to keep this page free of reflected HTML/script injection.
+// `token_hash` and `invite` are reflected from the query string into the form.
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
-// Interstitial that immediately POSTs back to this route to run the
-// actual verification. Email link scanners (Microsoft Safe Links and
-// friends) prefetch the link with a bare GET; verifying on GET would let
-// that scan consume the single-use token before the member's real click
-// lands, surfacing as `otp_expired` (issue #325). Scanners don't execute
-// scripts or submit forms, so rendering this on GET and verifying only on
-// POST keeps the token intact for the navigation that matters. <noscript>
-// degrades to a manual Continue button for the rare JS-off client.
+// An interstitial that POSTs straight back here to verify. Link scanners (such
+// as Microsoft Safe Links) prefetch with GET, and verifying on GET let them
+// spend the single-use token before the member's click (`otp_expired`, #325).
+// Scanners don't submit forms. <noscript> offers a Continue button.
 const transitPage = (params: { tokenHash: string; type: AllowedType; invite: string | null }): NextResponse => {
   const fields = [
     `<input type="hidden" name="token_hash" value="${escapeHtml(params.tokenHash)}">`,
@@ -81,15 +72,13 @@ const transitPage = (params: { tokenHash: string; type: AllowedType; invite: str
     status: 200,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      // Holds the one-time token — never let an intermediary cache it.
+      // It holds the one-time token.
       "cache-control": "no-store",
     },
   });
 };
 
-// GET is the link target. It only renders the transit page; the token is
-// never spent here (see transitPage). Missing/invalid params still bounce
-// to /signin so a stray prefetch of a malformed link is harmless.
+// The link target. Renders the transit page and never spends the token.
 export function GET(request: NextRequest): NextResponse {
   const tokenHash = request.nextUrl.searchParams.get("token_hash");
   const type = request.nextUrl.searchParams.get("type");
@@ -102,16 +91,13 @@ export function GET(request: NextRequest): NextResponse {
   return transitPage({ tokenHash, type, invite });
 }
 
-// POST carries the verification. It runs only from the transit form's
-// auto-submit (or the <noscript> button) — a real navigation, not a
-// scanner's prefetch. Redirects use 303 so the browser follows them with
-// a GET rather than re-POSTing to the destination.
+// Verifies, from the transit form's submit. Redirects are 303, so the browser
+// follows them with GET.
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     return await verifyAndRedirect(request);
   } finally {
-    // This route sits outside the Hono app's flushing middleware, so it
-    // delivers its own Sentry captures (see src/lib/sentry-flush.ts).
+    // Outside the Hono app's flushing middleware.
     flushSentry();
   }
 }
@@ -133,10 +119,8 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
   const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
   if (error || !data.user) return redirect("/signin?error=verify_failed");
 
-  // Password reset — skip profile upsert, redirect to set-password page.
   if (type === "recovery") return redirect("/auth/reset-password");
 
-  // Ordinary sign-in — Phase 1 upsert, referredBy stays null.
   if (!invite) {
     let result: { created: boolean };
     try {
@@ -157,23 +141,18 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
     return redirect("/");
   }
 
-  // Invited sign-in. Profile insert + invite redemption must land
-  // atomically: redeemed_by FKs to profiles.id, so the profile row has
-  // to exist before the UPDATE can reference it; if the UPDATE returns
-  // 0 rows (invite consumed/revoked/expired between /signup check and
-  // the click) we roll the whole transaction back so the prospective
-  // member doesn't end up with a profile but no invite link. The
-  // single-row UPDATE guarded by the active predicates serializes
-  // concurrent redeemers via row locks — exactly one winner.
+  // Invited sign-in: the profile insert and the redemption land together. The
+  // profile must exist first (redeemed_by references it); an invite spent since
+  // the signup check rolls both back. The guarded UPDATE's row lock gives
+  // concurrent redeemers exactly one winner.
   const displayName = (data.user.user_metadata?.displayName as string | undefined) ?? null;
 
   const userId = data.user.id;
   let result: { wasNewProfile: boolean };
   try {
     result = await db.transaction(async (tx) => {
-      // `xmax = 0` distinguishes a true insert from an ON CONFLICT
-      // UPDATE so the auto-subscribe step only fires on first sign-in,
-      // not when an existing member redeems a later invite.
+      // `xmax = 0` marks a true insert, so an existing member redeeming a later
+      // invite isn't auto-subscribed again.
       const inserted = await tx
         .insert(profiles)
         .values({ id: userId, displayName })
@@ -197,20 +176,14 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
           relationValue: invites.relationValue,
         });
 
-      if (rows.length === 0) {
-        // Force rollback — no partial state survives.
-        throw new InviteInvalid();
-      }
+      if (rows.length === 0) throw new InviteInvalid();
 
       const { inviteId, inviterId, relationValue } = rows[0];
 
       await tx.update(profiles).set({ referredBy: inviterId }).where(eq(profiles.id, userId));
 
-      // Materialize the inviter→redeemer relationship (from relation_value)
-      // and the redeemer→relatee hints (from invite_hints) into
-      // relations rows. Same tx as the redemption itself so a failure
-      // here rolls back the consumed invite — the new member never
-      // ends up with a half-populated web.
+      // The invite's relation and hints become relations rows in the same
+      // transaction, so a failure rolls back the redemption too.
       await materializeInviteRelations(tx, {
         inviteId,
         inviterId,
@@ -225,14 +198,9 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
       await supabase.auth.signOut();
       return redirect("/signin?error=invite_invalid");
     }
-    // Anything other than InviteInvalid (the routine "code already
-    // redeemed/expired" path) is a real Postgres/transaction failure —
-    // capture it instead of swallowing it behind the generic redirect.
-    // Also log to Axiom: this route isn't under the Hono request logger
-    // and the failure leaves a 303 (not a 5xx), so without this the
-    // "did a redemption ever fail in prod?" question has no answer there.
-    // `pgCode` surfaces the SQLSTATE (e.g. 25P02) the #149 pooler hazard
-    // would raise.
+    // A real database failure. Logged to Axiom too, since this route is outside
+    // the Hono request logger and answers 303, not 5xx. `pgCode` surfaces a
+    // SQLSTATE such as #149's 25P02.
     Sentry_captureException(err, {
       tags: { feature: "auth-callback", path: "invite-redemption" },
       extra: { inviteCode: invite, userId },
@@ -247,12 +215,9 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
     return redirect("/signin?error=profile_error");
   }
 
-  // #149 read-back alarm — the pooler hazard's silent mode reports
-  // success while the writes vanish, so no catch block can see it. One
-  // post-commit SELECT (its own statement → fresh pooled connection)
-  // verifies the redemption persisted; a mismatch raises a Sentry
-  // error. Alarm only: the member's session is valid either way, and
-  // blocking the redirect wouldn't recover anything.
+  // #149 alarm: the pooler can report success while the writes vanish, which
+  // no catch sees. A post-commit read checks the redemption persisted. Alarm
+  // only, since the session is valid either way.
   const [readBack] = await db.select({ redeemedBy: invites.redeemedBy }).from(invites).where(eq(invites.code, invite));
   if (readBack?.redeemedBy !== userId) {
     Sentry_captureMessage("invite redemption lost after commit (#149-class silent discard)", {
@@ -268,9 +233,7 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
     await log.flush();
   }
 
-  // Auto-subscribe runs outside the redemption transaction: it is
-  // best-effort and a failure here must not roll back the consumed
-  // invite or leave the new member signed out.
+  // Outside the transaction, so a failure can't undo the redemption.
   if (result.wasNewProfile) await tryAutoSubscribe(userId);
   return redirect("/");
 }

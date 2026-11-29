@@ -219,9 +219,8 @@ function MessageItem({
       }
     },
     onSuccess: () => refreshMessageBox(queryClient, programId),
-    // If the action failed because the message is already gone (say another admin
-    // removed it), the refresh drops this row, and the row's own error with it. So
-    // the error is reported at the list level, next to the Undo notices.
+    // Reported at the list level: if the message is already gone, the refresh
+    // drops the row and any error shown on it.
     onError: (error) => {
       undoQueue.reportError(error.message);
       return refreshMessageBox(queryClient, programId);

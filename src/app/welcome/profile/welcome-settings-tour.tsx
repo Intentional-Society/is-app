@@ -8,11 +8,8 @@ import type { Controls, EventData, Step } from "react-joyride";
 // it client-only. Joyride is a named export, so wrap it into a default.
 const Joyride = dynamic(() => import("react-joyride").then((m) => ({ default: m.Joyride })), { ssr: false });
 
-// The title doubles as the save confirmation: the tour only fires on a
-// successful save, and its overlay+scroll hides the form's own status
-// line, so this is the feedback the member actually reads. The save
-// also opens the Settings tab, so the step spotlights the panel itself
-// rather than asking the member to find the tab (#399).
+// The title is the save confirmation, since the overlay hides the form's own
+// status line. The step spotlights the Settings panel the save opened (#399).
 const STEPS: Step[] = [
   {
     target: "[data-tour='settings-panel']",
@@ -23,13 +20,7 @@ const STEPS: Step[] = [
   },
 ];
 
-// One step, so the only endings are user-driven: "Got it" (last) or
-// close. The primary-button completion arrives with action "update"
-// (joyride's internal finish transition), so it's detected via
-// status === "finished" — which only completion produces; run=false
-// teardowns pause without a tour:end. Skip/close keep the action-verb
-// filter from WelcomeTour, since status "skipped" also fires on passive
-// teardowns (HMR, navigation) and must not count as a dismissal.
+// Endings are detected as in FarewellTour.
 export function WelcomeSettingsTour({ run, onClose }: { run: boolean; onClose: () => void }) {
   const handleEvent = (data: EventData, _controls: Controls) => {
     if (data.type === "tour:end" && (data.status === "finished" || data.action === "skip" || data.action === "close")) {

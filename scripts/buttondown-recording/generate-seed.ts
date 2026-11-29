@@ -4,22 +4,16 @@
  * USAGE
  *   npm run special:buttondown:generate-seed
  *
- * Writes tests/functional/server/__data__/buttondown/fixtures/seed.json.
- * Re-running produces the same output. The hand-picked position arrays
- * below ARE the distribution spec — change them here, regenerate, and
- * the seed file follows.
+ * Writes tests/functional/server/__data__/buttondown/fixtures/seed.json,
+ * deterministically. The position arrays below are the distribution spec.
  *
  * NAMING
- *   Local part of each email is a first name followed by a 2-digit
- *   position number (e.g., alice.01@fixture.test). Names cycle A-Z
- *   twice, then 8 retired Atlantic hurricane names.
+ *   A first name and 2-digit position (alice.01@fixture.test). Names cycle
+ *   A-Z twice, then 8 retired Atlantic hurricane names.
  *
  * DISTRIBUTION (60 subscribers, all @fixture.test)
- *   48 members  (have "tisweb-member"), 12 non-members. Non-members
- *   are sprinkled throughout the position range, not bunched at the
- *   end. Member tag distribution is lumpy by design — a long tail of
- *   single-tag lurkers and a small cluster of all-five super-engaged
- *   members alongside the middle ground.
+ *   48 members (tagged "tisweb-member") and 12 non-members, spread across
+ *   the positions. Member tags are lumpy: many lurkers, a few super users.
  *
  *   Member roles (48 total):
  *     7 lurkers      [tisweb-member]
@@ -32,12 +26,9 @@
  *     6 active       [tactive]
  *     6 untagged     []
  *
- *   Two of the 60 are marked `unsubscribed: true` so seed-fixtures
- *   applies a PATCH after creation (the only documented way to put a
- *   subscriber into "unsubscribed" state via the API). One is a
- *   super-tagged member (frank.06), one is an untagged non-member
- *   (dave.04) — together they cover both branches the sync code
- *   takes when it encounters subscriber.type === "unsubscribed".
+ *   Two are `unsubscribed: true`, which seed-fixtures applies by PATCH: a
+ *   super member (frank.06) and an untagged non-member (dave.04), covering
+ *   both of the sync's unsubscribed branches.
  *
  *   Resulting tag counts:
  *     tisweb-member       48   (80% of 60)
@@ -47,9 +38,7 @@
  *     tpod-program        17
  *     tactive              6
  *
- * Tag names start with "t" so they're recognisable as test data even
- * when grepped in isolation, without colliding with the real prod
- * tag namespace.
+ * The "t" prefix marks test tags and keeps them apart from prod's.
  */
 
 import { writeFileSync } from "node:fs";
@@ -138,10 +127,8 @@ const NAMES: readonly string[] = [
   "sandy",
 ];
 
-// Every position 1..60 belongs to exactly one role. The role
-// determines the tag set on that position's subscriber. The arrays
-// here ARE the distribution; rebalance by moving positions between
-// arrays and rerunning.
+// Each position 1..60 is in exactly one role, which sets its tags. Rebalance
+// by moving positions and rerunning.
 
 // Members (48 total)
 const LURKER_POSITIONS = new Set([3, 10, 25, 35, 43, 49, 59]); // 7

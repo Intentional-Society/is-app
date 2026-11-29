@@ -1,9 +1,7 @@
 import Link from "next/link";
 
-// The logged-out app title + tagline, shown on the landing and auth pages.
-// Logged-out pages have no nav header (SiteHeader renders null without a
-// user), so pass `asLink` on pages other than home to turn the title into a
-// link back to the landing page. Only the title links, not the tagline.
+// The logged-out title and tagline. Logged-out pages have no header, so
+// `asLink` makes the title a link home.
 export function AppWordmark({ asLink = false }: { asLink?: boolean }) {
   return (
     <div className="flex flex-col items-center gap-1">

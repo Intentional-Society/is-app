@@ -17,10 +17,8 @@ export function SlugForm({ initialSlug }: { initialSlug: string | null }) {
   const [value, setValue] = useState(initialSlug ?? "");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
-  // Adopt an externally changed slug — the welcome step's backfill, or
-  // our own save round-tripping through router.refresh(). An effect
-  // (not a key-based remount) so the status line survives the refresh
-  // instead of flashing away with the old component instance.
+  // Adopts a slug changed elsewhere, or by our own save's refresh. An effect,
+  // not a keyed remount, so the status line survives.
   useEffect(() => {
     setValue(initialSlug ?? "");
   }, [initialSlug]);

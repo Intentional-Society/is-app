@@ -27,14 +27,8 @@ const ovo = Ovo({
   variable: "--font-ovo",
 });
 
-// Default metadata for the app. The whole app is noindex by default —
-// it's a members-only network. The three public pages (/, /signin,
-// /signup) opt back in with their own robots: { index: true } export.
-//
-// title.template prefixes every page's own title with "IS Web: " so the
-// browser history stack and tab strip stay scannable (each page sets a
-// distinct title via its own metadata export). The home page and any
-// page that sets no title fall back to title.default.
+// Noindex by default; the public pages (/, /signin, /signup) opt back in. Page
+// titles get an "IS Web: " prefix, and a page without one gets title.default.
 export const metadata: Metadata = {
   title: {
     template: "IS Web: %s",

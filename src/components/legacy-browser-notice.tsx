@@ -1,20 +1,11 @@
 import type { CSSProperties } from "react";
 
-// A graceful, blocking "your browser is too old" notice for engines that can't
-// run the app. Next 16 / React 19 emit ~2020-era syntax (optional chaining,
-// nullish coalescing); older engines across the board — Safari ≤10, IE 11,
-// legacy Edge, dated Android/Chrome — fail to parse the bundle, so React never
-// hydrates and interactive controls silently fall back to native behavior. None
-// of React runs there, so this is deliberately plain server-rendered HTML plus an
-// ES5 script (public/legacy-check.js) that reveals the overlay without the
-// framework.
+// A blocking "your browser is too old" notice. Engines that can't parse the
+// bundle's ~2020 syntax never hydrate React, so this is plain server HTML that
+// an ES5 script (public/legacy-check.js) reveals.
 //
-// Styling targets old browsers broadly: inline values only,
-// no oklch tokens / CSS variables / flex `gap`; rgba and box-shadow are fine
-// (IE9+). The hide/show toggle is `display:block`/`none` (universally honored);
-// flexbox only centers the card and falls back to `margin:0 auto` (horizontal) +
-// top padding where it's absent or buggy (IE10, old Android). See GitHub issue
-// #365.
+// Styles are inline, with no CSS variables, oklch or flex `gap`. Flexbox only
+// centres the card, with a margin fallback for IE10 and old Android (#365).
 const overlayBase: CSSProperties = {
   position: "fixed",
   top: 0,

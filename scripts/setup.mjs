@@ -1,9 +1,6 @@
 #!/usr/bin/env node
-// One-time setup for new developers. Safe to re-run — every step is idempotent.
-// Extend by adding more step functions below and calling them from main().
-// This script is the canonical place for required local setup gaps that
-// `npm install` does not cover, plus selected defense-in-depth checks that keep
-// local workflow tooling reliable.
+// One-time, idempotent setup for what `npm install` doesn't cover. Add a step
+// function and call it from main().
 
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
@@ -12,11 +9,8 @@ import { basename, resolve } from "node:path";
 const repoRoot = resolve(import.meta.dirname, "..");
 
 function ensureLefthookInstalled() {
-  // Wires lefthook's binary into .git/hooks. Re-running is a no-op.
-  // This is the only place hooks get installed: `allowScripts` in package.json
-  // denies lefthook's own postinstall (docs/strategy-security.md), so a plain
-  // `npm install` leaves .git/hooks alone. Missing hooks are a silent local
-  // quality failure.
+  // The only place hooks get installed: `allowScripts` denies lefthook's
+  // postinstall (docs/strategy-security.md).
   const result = spawnSync("npx", ["lefthook", "install"], {
     cwd: repoRoot,
     stdio: "inherit",
@@ -72,10 +66,7 @@ function ensurePlaywrightBrowsersInstalled() {
 }
 
 function ensureGitBlameIgnoreConfig() {
-  // Make local `git blame` honor .git-blame-ignore-revs so the baseline
-  // format-pass commit doesn't pollute blame for every reformatted file.
-  // GitHub honors the file automatically; this configures the dev's local
-  // git. Idempotent — re-running overwrites with the same value.
+  // Local blame skips the format-pass commit, as GitHub's does.
   const result = spawnSync("git", ["config", "blame.ignoreRevsFile", ".git-blame-ignore-revs"], {
     cwd: repoRoot,
     stdio: "ignore",
@@ -105,16 +96,10 @@ function ensureLocalEnv() {
   console.log("  created .env.local from .env.local.example");
 }
 
-// The default Supabase stack binds up to 7 contiguous host ports, 54321–54327
-// (API, Postgres, Studio, Inbucket, and analytics at 54327 when enabled;
-// 54325/54326 are unused gaps). The shadow DB (54320) is only spun up
-// transiently for `db diff` and the pooler (54329) is disabled, so neither is
-// host-bound and neither needs reserving. Lanes shift this span by N*100 and
-// get their reservation reminder from make_lane_inside_worktree (it knows the
-// lane's ports at assignment), so this check runs only in a checkout still on
-// the default ports. CI reserves the same span on Linux runners (the
-// `ip_local_reserved_ports` step in .github/workflows/ci.yml). Change these
-// constants, that step, and the host ports in supabase/config.toml together.
+// The default stack's host ports. The shadow DB and pooler are never
+// host-bound. Lanes get their own reminder from make_lane_inside_worktree, so
+// this runs only on default ports. Change these together with ci.yml's
+// `ip_local_reserved_ports` step and supabase/config.toml.
 const SUPABASE_API_PORT = 54321;
 const SUPABASE_BLOCK_SIZE = 7;
 
@@ -135,12 +120,9 @@ function isLaneConfigured() {
 }
 
 function checkWindowsSupabasePortReservation() {
-  // Windows hands out 49152–65535 as ephemeral ports, and the 54321–54327 span
-  // sits inside that range. If a process grabs the API/Kong port before Docker
-  // binds it, `supabase start` health-checks the squatter, gets a 404, and
-  // rolls the whole stack back (issue #345). Reserving the span stops Windows
-  // from auto-assigning those ports. This is detect-and-recommend only: the
-  // `netsh add` needs an elevated shell and the ports free, so we never run it.
+  // The span is inside Windows' ephemeral range. A process holding the API
+  // port makes `supabase start` health-check it, get a 404 and roll back
+  // (#345). Only recommends the reservation, which needs an elevated shell.
   const blockStart = SUPABASE_API_PORT;
   const blockEnd = blockStart + SUPABASE_BLOCK_SIZE - 1;
 

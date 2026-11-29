@@ -16,12 +16,8 @@ type Props = {
 // and must not wrap "← Label" onto two lines when the title is long.
 const DEFAULT_CLASSES = "shrink-0 whitespace-nowrap text-base text-muted-foreground hover:text-foreground";
 
-// History-aware breadcrumb link. On first render (and on the server)
-// it shows the per-page fallback so SSR and hydration agree; a client
-// effect then upgrades it to "← <previous>" when NavigationHistory has
-// an in-app entry recorded for the current pathname. The label for
-// both states comes from labelForPath, so the route → label map is the
-// single source of truth.
+// Renders the page's fallback first, so SSR and hydration agree, then an effect
+// upgrades it to "← <previous>" from NavigationHistory.
 export function BreadcrumbLink({ fallback, className }: Props) {
   const pathname = usePathname();
   const [previous, setPrevious] = useState<string | null>(null);

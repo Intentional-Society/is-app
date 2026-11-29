@@ -1,11 +1,7 @@
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 
-// Inline, render-blocking script that applies the stored theme before
-// first paint, so a dark-mode user never sees a light flash. It must
-// stay self-contained vanilla JS — it runs before React (and any
-// bundle) loads. Mirrors lib/theme.ts applyThemePreference; the
-// matchMedia listener keeps a "system" tab live-tracking OS theme
-// changes. CSP allows it via script-src 'unsafe-inline'.
+// Applies the stored theme before first paint, so dark mode never flashes
+// light. Plain JS, since it runs before any bundle; mirrors lib/theme.ts.
 const script = `(() => {
   try {
     var media = window.matchMedia("(prefers-color-scheme: dark)");

@@ -143,10 +143,7 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
     const checking = step.kind === "code-checking";
     const ready = codeInput.trim().length === INVITE_CODE_LENGTH;
     const codeError = step.kind === "enter-code" ? step.error : undefined;
-    // Hide the code field when it arrived prefilled from the invite link and
-    // is a complete code that hasn't errored — the user doesn't need to see
-    // or touch it (#419). A malformed or rejected prefilled code reveals the
-    // field so they can fix it; an empty (no-code) arrival shows it as normal.
+    // A complete code from the invite link stays hidden unless it errors (#419).
     const showCodeField = !prefilled || !ready || Boolean(codeError);
     content = (
       <form onSubmit={checkCode} className="flex w-full flex-col gap-3">

@@ -20,10 +20,7 @@ export function NavigationHistory() {
       if (last === pathname) return;
       const prev = stack[stack.length - 2];
       if (prev === pathname) {
-        // Back navigation (breadcrumb click or browser back): pop
-        // rather than push so the stack stays a reverse-chronological
-        // record and clicking "back" from the destination doesn't
-        // bounce us right back to where we just left.
+        // Going back pops, so "back" from here doesn't return to where we left.
         stack.pop();
       } else {
         stack.push(pathname);

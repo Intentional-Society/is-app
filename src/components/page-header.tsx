@@ -3,13 +3,9 @@ import type { ReactNode } from "react";
 import { BreadcrumbLink } from "@/components/breadcrumb-link";
 import { cn } from "@/lib/utils";
 
-// The unified top row: the page title shares one horizontal band with
-// the fixed home icon (left) and menu (right), with the breadcrumb at
-// the right edge beside the menu. Pages render this as the first child
-// of a `main` with `pt-3`, which lands the title's text line level
-// with the icon glyphs (icon boxes are p-3 + size-8 → y 12-44). The
-// row's px-6, on top of the main's px-8, keeps both ends clear of the
-// fixed corner icons (their boxes end 44px from the viewport edge).
+// The title shares a band with the fixed home icon and menu, the breadcrumb at
+// the right. Render it first in a `main` with `pt-3`, which levels the title
+// with the icons; px-6 keeps it clear of them.
 export function PageHeader({
   title,
   hint,

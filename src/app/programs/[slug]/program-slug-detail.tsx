@@ -56,13 +56,10 @@ export function ProgramSlugDetail({ slug, children }: { slug: string; children?:
 
 function ProgramBody({ program, children }: { program: ProgramDetail; children?: ReactNode }) {
   const queryClient = useQueryClient();
-  // Joining or leaving changes whether the viewer can post to a feature's box.
-  // Runs after a failure too: a failed join or leave usually means the page is
-  // stale (another tab, an admin), and a retry would fail the same way.
-  // A success returns it to the mutation so it stays pending until the refetch
-  // lands; otherwise the page briefly shows the old `joined` state with live
-  // buttons. A failure does not wait: with the network down the refetches retry
-  // for several seconds, and the error should show at once.
+  // Joining changes who can post to a feature's box. Runs after a failure too,
+  // which usually means the page is stale. A success waits for the refetch, so
+  // the old `joined` state never shows with live buttons; a failure doesn't
+  // wait, so its error shows at once.
   const refresh = (error: Error | null) => {
     const refetch = invalidate();
     return error ? undefined : refetch;

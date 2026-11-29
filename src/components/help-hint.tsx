@@ -5,12 +5,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-// A small "?" button beside a heading that toggles a popover of help
-// text. Click-to-toggle (not hover) so it stays reachable on touch —
-// the same affordance as the "?" hint on /myweb's canvas. Page-agnostic:
-// pass the body as children, an accessible `label`, and `align` to pick
-// which side the popover opens from (use "right" when the trigger sits
-// near the right edge of its container).
+// A "?" that toggles a help popover; a click, not hover, so touch can reach it.
+// `align="right"` suits a trigger near its container's right edge.
 export function HelpHint({
   children,
   label = "More information",

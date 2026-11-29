@@ -8,19 +8,9 @@ import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { ButtondownSyncResult } from "@/lib/api-types";
 
-// Two admin-triggered Buttondown sync actions:
-//
-// - Dry run fires immediately; safe to press any time. Logs a diff
-//   without writing. Useful during rollout and as a "what would the
-//   cron do right now" check after rollout.
-//
-// - Write opens a confirm step. Only the confirm click triggers the
-//   real run. Design discussion in docs/design-buttondown.md →
-//   "Endpoint shape".
-//
-// The result panel is intentionally minimal — the canonical record is
-// in Axiom (filter by message == "buttondown sync"). What's shown
-// here is just enough to confirm the call landed.
+// Dry run logs what the cron would do, without writing. Write needs a confirm
+// (docs/design-buttondown.md, "Endpoint shape"). The full record is in Axiom
+// (message == "buttondown sync"); this shows just enough to confirm the call.
 
 export function ButtondownSyncButtons() {
   const [pending, setPending] = useState<null | "dry-run" | "write">(null);

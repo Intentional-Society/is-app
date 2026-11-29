@@ -30,10 +30,8 @@ export function MemberTypeahead({
 }: {
   label: string;
   triggerLabel?: string;
-  // When set, the trigger shows this in foreground tone instead of the
-  // muted `triggerLabel`. Use for single-pick flows (admin hints) where
-  // the button doubles as the current-selection display. Leave undefined
-  // for multi-pick flows (invite hints) where chips track the picks.
+  // For single-pick flows: the trigger shows the current pick in place of the
+  // muted `triggerLabel`.
   selectedLabel?: string | null;
   selectedIds: string[];
   excludeIds?: string[];
@@ -91,10 +89,7 @@ export function MemberTypeahead({
                     keywords={memberKeywords(m)}
                     onSelect={() => {
                       onSelect(m);
-                      // Closing on every pick is friendlier than staying
-                      // open — clicking the trigger again reopens it and
-                      // multi-add stays a 2-click affair instead of a
-                      // can't-tell-if-it-worked flicker.
+                      // Closing confirms the pick; another is two clicks.
                       setOpen(false);
                     }}
                   >

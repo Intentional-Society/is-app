@@ -21,11 +21,8 @@ const ruleset = {
   name: RULESET_NAME,
   target: "branch",
   enforcement: "active",
-  // Admins can bypass per-PR via the merge-box checkbox — required for
-  // emergencies (CI wedged, urgent revert) but no longer a free pass on
-  // every merge. "always" would silently skip every rule for admins,
-  // including the codeowner-review gate on workflow PRs, which defeats
-  // the point of having CODEOWNERS.
+  // Per-PR bypass, for emergencies. "always" would skip every rule for admins,
+  // including the codeowner gate.
   bypass_actors: [
     {
       actor_id: 5, // built-in "Repository Admin" role
@@ -45,13 +42,8 @@ const ruleset = {
     // Block branch deletion and force-pushes on main.
     { type: "deletion" },
     { type: "non_fast_forward" },
-    // Require a PR for every change. Zero approvals globally — the
-    // baseline point is to force CI to gate every merge into main,
-    // since direct pushes bypass the pull_request workflow trigger
-    // entirely. require_code_owner_review adds a targeted gate on
-    // CODEOWNERS-claimed paths only (currently .github/workflows/ and
-    // .github/CODEOWNERS), so workflow changes need a codeowner's
-    // approval but everything else stays count=0.
+    // A PR for every change, so CI gates every merge. No approvals, except a
+    // codeowner's on CODEOWNERS paths.
     {
       type: "pull_request",
       parameters: {
@@ -65,18 +57,10 @@ const ruleset = {
     {
       type: "required_status_checks",
       parameters: {
-        // strict=true requires the PR branch to be up to date with
-        // main before the merge button works, and triggers a CI
-        // re-run on the rebased SHA. Pairs with the rebase-when-main-
-        // moves convention in docs/strategy-branching.md so every
-        // merge to main is verified by CI against the exact state
-        // about to land, not a stale green from before main advanced.
+        // Branches must be up to date, so CI verifies exactly what lands.
         strict_required_status_checks_policy: true,
-        // Require CI to pass before merge. E2E intentionally not listed:
-        // it triggers on `deployment_status`, which docs-only PRs skip
-        // (Vercel's ignoreCommand suppresses the deploy), so making it
-        // required would block every docs PR forever. Re-add once
-        // `e2e.yml` short-circuits docs-only PRs like `ci.yml` does.
+        // Not e2e: docs-only PRs skip the deploy that triggers it, so requiring
+        // it would block them. Add it once e2e.yml short-circuits those.
         required_status_checks: [{ context: "Lint & Functional Tests" }],
       },
     },

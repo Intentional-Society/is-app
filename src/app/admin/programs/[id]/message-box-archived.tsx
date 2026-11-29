@@ -30,11 +30,8 @@ const fetchArchived = async (programId: string): Promise<ArchivedMessageBoxMessa
   return (await res.json()).messages;
 };
 
-// Messages an admin archived from the program page. They are hidden from
-// members but kept in the database; from here an admin can restore one to the
-// page or delete it for good. Delete waits out a 30-second Undo window before it
-// actually deletes (leaving the page in that window leaves the message
-// archived, never half-deleted).
+// Archived messages, to restore or delete. Delete waits out a 30-second Undo
+// window; leaving the page in that window leaves the message archived.
 export function ArchivedMessages({ programId }: { programId: string }) {
   const queryClient = useQueryClient();
   const undoQueue = useUndoQueue();
