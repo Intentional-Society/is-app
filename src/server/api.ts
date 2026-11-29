@@ -247,8 +247,8 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
   .get("/profiles/hidden", async (c) => c.json({ members: await listHiddenMembers() }))
   .patch(
     "/profiles/:id",
-    uuidParams("id"),
     jsonBody(fieldParser("hidden", isBoolean, "must be a boolean")),
+    uuidParams("id"),
     async (c) => {
       const result = await setProfileHidden({ profileId: c.req.param("id"), hidden: c.req.valid("json").hidden });
       if ("error" in result) return c.json(result, 404);
@@ -284,8 +284,8 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
   .get("/member-emails", async (c) => c.json({ emails: await listActiveMemberEmails() }))
   .patch(
     "/members/:id/admin",
-    uuidParams("id"),
     jsonBody(fieldParser("isAdmin", isBoolean, "must be a boolean")),
+    uuidParams("id"),
     async (c) => {
       const result = await setAdminStatus(c.req.param("id"), c.req.valid("json").isAdmin, c.get("user").id);
       if ("error" in result) {
