@@ -112,10 +112,8 @@ import { parseResetRequest, resetE2EUsers } from "./test-reset";
 
 type ApiContext = Context<{ Variables: ApiVariables }>;
 
-// The JSON body run through `parse`; a parse error answers 400. Declaring the
-// body through hono/validator is also what lets Hono's RPC client accept a
-// `json` key on a route with a path param. Malformed JSON is a 400 from the
-// validator itself.
+// The JSON body run through `parse`; a parse error answers 400. Going through
+// hono/validator also types the RPC client's `json` input.
 const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
   validator("json", (body, c) => {
     const parsed = parse(body);
@@ -139,10 +137,8 @@ const forSelf = (action: (userId: string) => Promise<unknown>) => async (c: ApiC
   return c.json({ ok: true });
 };
 
-// Admin "Sync now": the dry run is safe to press anytime; the UI wraps the
-// write in a confirm step. The admin clicked once, so absorb brief lock
-// contention rather than surfacing a "skipped" surprise — the inline
-// resync's budget.
+// Admin "Sync now". Waits out brief lock contention, as the inline resync does,
+// rather than answer "skipped" to a single click.
 const adminSync = (write: boolean) => async (c: ApiContext) =>
   c.json(
     await runButtondownSyncForServer({
@@ -153,9 +149,8 @@ const adminSync = (write: boolean) => async (c: ApiContext) =>
     }),
   );
 
-// Admin-only sub-router. requireAdmin runs after the main api's requireAuth
-// (mounted via .route() below), so handlers here can assume an
-// authenticated admin. "appsettings" leaves room for "usersettings" later.
+// Mounted under the main api's requireAuth, so handlers here have an
+// authenticated admin.
 const adminRoutes = new Hono<{ Variables: ApiVariables }>()
   .use("*", requireAdmin)
   .get("/appsettings", async (c) => c.json({ appSettings: await getAppSettings() }))
@@ -253,11 +248,9 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
       return c.json({ ok: true });
     },
   )
-  // Server-side Sentry health probe. Reports what the running function's
-  // SDK was initialized with; ?send=1 also captures a test event and
-  // awaits its delivery, separately from the request-end flush. The DSN
-  // itself never leaves the server (its host is already public in the
-  // browser bundle). GET so an admin can open it in the browser.
+  // Sentry health probe: how the server SDK was initialized, and with ?send=1 a
+  // test event and its delivery. Only the DSN's host leaves the server, and the
+  // browser bundle already has it. GET, so an admin can open it in a browser.
   .get("/sentry-check", async (c) => {
     const client = Sentry_getClient();
     const rawDsn = process.env.SENTRY_DSN;
@@ -302,29 +295,24 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
     return c.json({ ok: true });
   })
   .get("/invites", async (c) => c.json({ invites: await listAllInvitesForAdmin() }))
-  // Hard delete (not revoke), per the /admin/invites page. invite_hints
-  // cascade, so the row and its hints go together.
+  // A hard delete; invite_hints cascade.
   .delete("/invites/:id", uuidParams("id"), async (c) => {
     const result = await deleteInvite(c.req.param("id"));
     if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   });
 
-// Message-box routes, mounted at /api/programs/:id/message-box. The shared
-// middleware answers 404 for a program that is archived or doesn't have the
-// feature attached (docs/design-programs.md, "Access rule"). Any signed-in
-// member may read when the program's visibility is "members"; admins may
-// always read; only active participants may post, and authors may edit their
-// own messages. Moderation (archive, restore, delete) is in the admin routes.
+// Mounted at /api/programs/:id/message-box; 404 for an archived program or one
+// without the feature (docs/design-programs.md, "Access rule"). Members read
+// when visibility is "members", admins always; only active participants post.
+// Moderation is in the admin routes.
 const messageBoxRoutes = new Hono<{ Variables: FeatureVariables }>()
   .use("*", requireProgramFeature(MESSAGE_BOX_FEATURE))
   .get("/", async (c) => {
     const user = c.get("user");
     const programId = c.req.param("id") ?? "";
-    // The seeded e2e admin is a real admin row whose password sits in CI
-    // secrets used by unreviewed branch code, so its admin powers are capped
-    // (E2E_ADMIN_READS in auth-middleware.ts). Treat it as a plain member here:
-    // no admins-only messages, no hidden or deactivated authors, no moderation.
+    // The e2e admin's password is reachable from unreviewed branch code, so it
+    // reads as a plain member here (see E2E_ADMIN_READS in auth-middleware.ts).
     const [{ visibility, prompt }, adminFlag] = await Promise.all([getSettings(programId), isAdmin(user.id)]);
     const admin = adminFlag && !isE2EAccount(user);
     const canRead = visibility === "members" || admin;
@@ -346,8 +334,7 @@ const messageBoxRoutes = new Hono<{ Variables: FeatureVariables }>()
     });
     return c.json({ id }, 201);
   })
-  // Authors edit their own messages. Same participant rule as posting; a
-  // message that isn't theirs answers 404 whoever asks, admins included.
+  // Authors only: someone else's message is a 404, even for an admin.
   .patch("/messages/:messageId", jsonBody(parseMessageBody), async (c) => {
     if (!c.get("featureParticipant")) return c.json({ error: "not_participant" }, 403);
     const result = await updateMessage({
@@ -360,8 +347,7 @@ const messageBoxRoutes = new Hono<{ Variables: FeatureVariables }>()
     return c.json({ ok: true });
   });
 
-// The hint routes answer a non-admin with a generic 404 — same rationale as
-// /api/admin/*: don't advertise the admin surface.
+// A generic 404, so the admin surface isn't advertised.
 const adminOnly: MiddlewareHandler<{ Variables: ApiVariables }> = async (c, next) =>
   (await isAdmin(c.get("user").id)) ? next() : c.json({ error: "not_found" }, 404);
 
@@ -373,9 +359,8 @@ const parseHintBody = (body: unknown): Parsed<{ relatorId: string; relateeId: st
   return { relatorId, relateeId };
 };
 
-// Self-heal: profiles are normally inserted by /auth/callback during
-// sign-in. If that upsert failed but the session still landed, the next
-// authed request creates the row.
+// /auth/callback normally inserts the profile; if that failed but the session
+// landed, this creates it.
 const getOrCreateOwnProfile = async (user: User) => {
   const profile = await getProfileForSelf(user.id);
   if (profile) return profile;
@@ -393,25 +378,19 @@ const api = new Hono<{ Variables: ApiVariables }>()
       path: c.req.path,
       status: c.res.status,
       duration: Date.now() - start,
-      // The auth UUID (pseudonymous, never the email) so Axiom can count
-      // distinct people and per-path adoption. Unset on public and 401
-      // paths, which this middleware also logs. See docs/doc-axiom.md.
+      // Pseudonymous, never the email; null on public and 401 paths.
       userId: (c.get("user") as User | undefined)?.id ?? null,
     });
-    // next-axiom buffers events in-process and sends on a 1s throttle; a
-    // frozen serverless instance silently loses any unsent batch (whole
-    // cron runs went missing from Axiom this way — see docs/doc-axiom.md).
-    // waitUntil keeps the instance alive until the batch is delivered
-    // without delaying the response; outside Vercel it no-ops.
+    // next-axiom batches in-process, and a frozen serverless instance loses the
+    // unsent batch (docs/doc-axiom.md). waitUntil keeps the instance alive
+    // without delaying the response.
     waitUntil(log.flush());
-    // Sentry queues the same way; this delivers anything a handler (or
-    // api.onError below) captured during the request.
+    // Delivers what handlers and api.onError captured.
     flushSentry();
   })
   .use("*", requireAuth)
   .get("/hello", (c) => c.json({ message: "Hello from Intentional Society API" }))
-  // Community figures for the /metrics page. Member-readable —
-  // getSystemMetrics omits anything naming a not-yet-member.
+  // Member-readable: nothing in it names a not-yet-member.
   .get("/metrics", async (c) => c.json({ metrics: await getSystemMetrics() }))
   .get("/me", async (c) => {
     const user = c.get("user");
@@ -420,29 +399,22 @@ const api = new Hono<{ Variables: ApiVariables }>()
   .put("/me", jsonBody(parseEditableProfile), async (c) => {
     const user = c.get("user");
     const parsed = c.req.valid("json");
-    // A client can PUT /me before ever calling GET, so self-heal here too.
-    // The slug backfill below sees any slug the upsert derived from auth
-    // metadata.
+    // A client can PUT before ever calling GET.
     const existing = await getOrCreateOwnProfile(user);
 
-    // lastUpdatedProfile still null, with a real update about to run, is
-    // the first save, which fires the Buttondown inline hook below. See
-    // docs/design-buttondown.md → "Inline hook on first profile save".
+    // Fires the Buttondown first-save hook (design doc, "Inline hook on first
+    // profile save").
     const hasUpdate = Object.keys(parsed).length > 0;
     const isFirstSave = !existing?.lastUpdatedProfile && hasUpdate;
 
     if (hasUpdate) {
-      // Slugs are stable (#188): a displayName edit never rewrites an
-      // existing slug, so old profile links keep working. The slug changes
-      // through exactly two paths — an explicit `slug` in the body (the
-      // settings page), or a one-time derivation from displayName while the
-      // slug is still null (first profile save).
+      // Slugs are stable (#188), so profile links keep working. One changes only
+      // by an explicit `slug`, or is derived once from displayName while null.
       const backfillSlug =
         parsed.slug === undefined && !existing?.slug && parsed.displayName ? toSlug(parsed.displayName) || null : null;
       const update = {
         ...parsed,
-        // Stamp the intention's own timestamp only when its text actually
-        // changes — the /intentions cloud orders "freshest on top" by it.
+        // Only on a real change: the /intentions cloud orders by it.
         ...(parsed.currentIntention !== undefined && parsed.currentIntention !== (existing?.currentIntention ?? null)
           ? { intentionUpdatedAt: sql`now()` }
           : {}),
@@ -454,8 +426,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
           .set(slug === undefined ? update : { ...update, slug })
           .where(eq(profiles.id, user.id));
       try {
-        // A derived-slug clash must not block the save — display names may
-        // repeat — so a name twin gets a permuted (-2, -3, …) URL.
+        // Display names repeat, so a derived slug that clashes gets -2, -3, ….
         await (backfillSlug ? withSlugPermutation(backfillSlug, write) : write());
       } catch (err) {
         // An explicitly chosen slug that clashes is the member's to fix.
@@ -465,20 +436,16 @@ const api = new Hono<{ Variables: ApiVariables }>()
         throw err;
       }
 
-      // Mirror a displayName edit into auth.users.user_metadata so auth
-      // emails greet the member by their current name — after the DB write
-      // commits, so a slug clash can't desync the two.
+      // Auth emails greet the member by this name. Mirrored after the write, so
+      // a slug clash can't desync the two.
       if (parsed.displayName !== undefined) {
         await syncDisplayNameToAuthMetadata(user.id, parsed.displayName, user.user_metadata ?? {});
-        // And into Buttondown's metadata.name, but only on a subsequent
-        // save: on the first save the inline hook below owns the create and
-        // seeds the name.
+        // On a first save, the hook below seeds the name.
         if (!isFirstSave) await resync(user.id, "update-name");
       }
     }
 
-    // Best-effort Buttondown inline hook; the runner swallows failures, so
-    // even a Buttondown outage doesn't disturb this response.
+    // Swallows its failures.
     if (isFirstSave && user.email) {
       await runFirstProfileSaveForServer({ profileId: user.id, email: user.email });
     }
@@ -539,10 +506,8 @@ const api = new Hono<{ Variables: ApiVariables }>()
       return c.json({ error: "We couldn't read that image. Please try a JPEG or PNG." }, 400);
     }
 
-    // A browser that can't encode WebP via canvas.toBlob falls back to
-    // JPEG (see avatar-uploader.tsx), so a non-WebP arrival is that
-    // fallback firing. Logged to size who's affected — Safari/iOS
-    // historically — and to catch a regression. See docs/doc-axiom.md.
+    // Non-WebP means the uploader's JPEG fallback fired (avatar-uploader.tsx);
+    // logged to size who's affected and catch a regression.
     if (!file.type.includes("webp")) {
       log.info("avatar webp fallback", { userId: user.id, receivedType: file.type, bytes: file.size });
     }
@@ -558,8 +523,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
     if (result.error === "too_many_active") {
       return c.json({ error: "too_many_active_invites", limit: result.limit }, 429);
     }
-    // invalid_hints — the reason names exactly what's wrong so the form can
-    // call out the bad chip.
+    // The reason lets the form point at the bad chip.
     return c.json({ error: "invalid_hints", reason: result.reason }, 400);
   })
   .get("/invites/mine", async (c) => c.json({ invites: await getInvitesForCreator(c.get("user").id) }))
@@ -582,8 +546,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
   })
   .get("/intentions", async (c) => c.json({ intentions: await listCurrentIntentions() }))
   .get("/programs", async (c) => c.json({ programs: await listPrograms(c.get("user").id) }))
-  // Slug lives under a /by-slug/ prefix so it doesn't collide with the
-  // UUID-keyed /:id/join and /:id/leave routes.
+  // Prefixed so it can't collide with the /:id routes.
   .get("/programs/by-slug/:slug", async (c) => {
     const result = await getProgramBySlug(c.req.param("slug"), c.get("user").id);
     if ("error" in result) return c.json({ error: "not_found" }, 404);
@@ -607,8 +570,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
   })
   .get("/relations/candidates", async (c) => c.json(await getRelationSuggestions(c.get("user").id)))
   .get("/relations/subgraph", async (c) => {
-    // Defaults match the design: outgoing only, two hops. Toggles can
-    // narrow or widen the view from the client.
+    // Defaults: outgoing only, two hops.
     const subgraph = await getPersonalWeb({
       centerId: c.get("user").id,
       includeIncoming: c.req.query("in") === "true",
@@ -617,8 +579,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
     });
     return c.json(subgraph);
   })
-  // Read-only mini-map for a member's profile page: the profile member, their
-  // strong connections, and the caller's shortest path back to them.
+  // The profile member, their strong connections, and the caller's path to them.
   .get("/relations/mini-map/:profileId", uuidParams("profileId"), async (c) =>
     c.json(await getProfileMiniMap({ viewerId: c.get("user").id, profileId: c.req.param("profileId") })),
   )
@@ -642,10 +603,8 @@ const api = new Hono<{ Variables: ApiVariables }>()
       return c.json({ ok: true });
     },
   )
-  // Remove the caller's own confirmed relationship with :relateeId — the "No
-  // Relationship" control. relatorId is fixed to the authed user, so a
-  // member can only delete their own outgoing edge. Idempotent: deleting
-  // an absent relation still returns 200, so a stale UI never errors.
+  // "No relationship": deletes only the caller's own edge. Idempotent, so a
+  // stale UI never errors.
   .delete("/relations/value/:relateeId", uuidParams("relateeId"), async (c) => {
     await deleteRelationValue({ relatorId: c.get("user").id, relateeId: c.req.param("relateeId") });
     return c.json({ ok: true });
@@ -663,25 +622,18 @@ const api = new Hono<{ Variables: ApiVariables }>()
     if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   })
-  // Public deploy-identity probe for the update banner
-  // (docs/strategy-deployment.md). Unauthenticated so an idle tab whose
-  // session has lapsed can still detect a newer deployment — the tabs
-  // most likely to be running stale code. The client polls this with a
-  // plain fetch, which Skew Protection does not pin, so it resolves to
-  // current production and reports that deployment's id, not the caller's.
+  // The update banner's probe (docs/strategy-deployment.md). Public, so an idle
+  // tab with a lapsed session, the likeliest to run stale code, still detects a
+  // new deployment. Skew Protection doesn't pin a plain fetch, so this reports
+  // current production's id.
   .get("/version", (c) => c.json({ id: process.env.VERCEL_DEPLOYMENT_ID ?? "dev", appVersion, urgentReleasedAt }))
   .route("/programs/:id/message-box", messageBoxRoutes)
   .route("/admin", adminRoutes);
 
-// CI-only reset for the seeded e2e users. Token header is the only
-// gate — preview and prod share the same Supabase, so a VERCEL_ENV gate
-// here would be theatre against a token that already mutates prod data.
-// 404s on missing/wrong token to avoid advertising the endpoint.
-//
-// An optional JSON body narrows the reset to one account and picks the
-// state it is left in: { account?: "regular" | "admin", state?: "fresh" |
-// "onboarded" }. No body resets every account to fresh. See
-// src/server/test-reset.ts.
+// CI-only reset for the seeded e2e users, gated by the token alone: preview and
+// prod share one Supabase, so an environment gate would add nothing. A wrong
+// token is a 404, so the endpoint isn't advertised. The optional body is
+// { account?, state? }; see test-reset.ts.
 api.post("/_test/reset", async (c) => {
   const token = c.req.header("x-ci-reset-token");
   if (!token || token !== process.env.CI_RESET_TOKEN) {
@@ -701,9 +653,7 @@ api.post("/_test/reset", async (c) => {
   return c.json(await resetE2EUsers(request));
 });
 
-// Vercel cron entrypoint. Vercel attaches `Authorization: Bearer
-// $CRON_SECRET` when invoking scheduled crons; we reject anything else
-// with 401. GET because Vercel cron invokes endpoints via HTTP GET.
+// Vercel cron calls with GET and `Authorization: Bearer $CRON_SECRET`.
 api.get("/cron/buttondown-sync", async (c) => {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret || c.req.header("authorization") !== `Bearer ${cronSecret}`) {
@@ -712,26 +662,18 @@ api.get("/cron/buttondown-sync", async (c) => {
   const result = await runButtondownSyncForServer({
     acquiredBy: `cron:${new Date().toISOString()}`,
     write: syncWriteEnabled(),
-    // Inline resyncs hold the lock for ~1s each, and a daily cron can
-    // realistically collide with one. Skipping costs 24h of drift, so wait
-    // up to 10s — well under Vercel's 300s function timeout and far longer
-    // than any inline run. Contention past that means the prior cron is
-    // genuinely stuck, and the runner's Sentry warning surfaces it.
+    // A skipped cron costs a day of drift, so wait up to 10s for an inline
+    // resync to finish; longer contention means a stuck run, which pages.
     lockRetries: 20,
     lockRetryDelayMs: 500,
   });
-  // A 500 when any profile failed lights up Vercel's cron dashboard (it
-  // doesn't retry, so this is signal only; the runner's Sentry capture
-  // pages). Skipped runs (api-key-missing, lock-held) stay 200: they aren't
-  // failures from the cron's point of view.
+  // A 500 flags profile errors on Vercel's cron dashboard (which doesn't
+  // retry). Skipped runs aren't failures.
   return c.json(result, result.status === "ok" && result.summary.errors > 0 ? 500 : 200);
 });
 
-// Hono's default error handler logs to the console and answers 500
-// itself, so a thrown API error never reaches Next's onRequestError hook
-// or Sentry. Report it here; the request middleware above runs after
-// this handler and flushes the event. HTTPException responses pass
-// through untouched, as in Hono's default.
+// Hono answers a thrown error itself, so it never reaches Next's
+// onRequestError or Sentry. The request middleware flushes what this reports.
 api.onError((err, c) => {
   if (err instanceof HTTPException) return err.getResponse();
   Sentry_captureException(err, {

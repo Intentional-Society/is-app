@@ -10,11 +10,9 @@ import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { validateInviteHints } from "./relations";
 import { invites, profiles } from "./schema";
 
-// Alphabet: 24 uppercase letters (no I, O — visually confusable with
-// 1/0) plus 8 digits (no 0, 1 — same reason). 32 chars.
+// 32 chars, without the confusable I, O, 0 and 1.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-// 32^10 ≈ 1.1e15 — sparse enough that collisions are vanishingly rare;
-// the unique constraint is the real safety net.
+// 32^10 ≈ 1.1e15; the unique constraint catches the rare collision.
 
 const MAX_ACTIVE_INVITES_PER_USER = 50;
 const INVITE_LIFETIME_DAYS = 30;
@@ -31,10 +29,7 @@ export type InviteForCreator = {
   status: InviteStatus;
 };
 
-// randomInt does uniform bounded sampling (rejection sampling
-// internally), so indexing the alphabet with its result is unbiased
-// for any alphabet size — no hand-rolled modulo or scaling on the raw
-// random bytes, which is what CodeQL flags as a biasing operation.
+// randomInt samples uniformly, so there's no modulo bias (which CodeQL flags).
 const generateInviteCode = (): string => {
   let out = "";
   for (let i = 0; i < INVITE_CODE_LENGTH; i++) {
@@ -50,9 +45,7 @@ const deriveStatus = (row: { redeemedAt: Date | null; revokedAt: Date | null; ex
   return "active";
 };
 
-// A POST /api/invites body. relationValue and hints are optional — the form
-// omits them for admin-issued invites and for inviters who decline the
-// picker. createInvite checks the hints against the directory.
+// A POST /api/invites body. createInvite checks the hints against the directory.
 export const parseInviteBody = (
   body: unknown,
 ): Parsed<{ note: string; relationValue?: RelationValue | null; hints?: unknown }> => {
@@ -99,8 +92,7 @@ export const createInvite = async (params: {
 }): Promise<CreateInviteResult> => {
   const relationValue = params.relationValue ?? null;
 
-  // Validate hints up front so we don't burn an invite-code slot on a
-  // payload that's about to be rejected.
+  // Before spending an invite slot.
   const hintCheck = await validateInviteHints({ hints: params.hints, inviterId: params.createdBy });
   if ("error" in hintCheck) {
     return { error: "invalid_hints", reason: hintCheck.reason };
@@ -111,15 +103,10 @@ export const createInvite = async (params: {
     return { error: "too_many_active", limit: MAX_ACTIVE_INVITES_PER_USER };
   }
 
-  // Three attempts against the astronomically unlikely code collision. A
-  // collision fails the whole statement, so no orphan invite_hints rows
-  // survive.
-  //
-  // The invite and its hint rows are written in a single statement (a
-  // writable CTE), not a db.transaction: a multi-statement transaction
-  // over the Supabase transaction pooler was observed silently
-  // discarding its writes (May 2026, #149). See
-  // docs/strategy-db-transactions.md.
+  // The invite and its hints go in one writable-CTE statement, not a
+  // db.transaction, which the pooler can silently discard
+  // (docs/strategy-db-transactions.md). A code collision fails the whole
+  // statement, leaving no orphan hints, and retries.
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = generateInviteCode();
     try {
@@ -155,8 +142,7 @@ export const createInvite = async (params: {
       return {
         code: row.code,
         note: row.note,
-        // Raw db.execute returns the timestamptz as a string; the typed
-        // query builder would have mapped it to Date, raw SQL does not.
+        // db.execute returns timestamptz as a string.
         expiresAt: new Date(row.expiresAt),
         relationValue: row.relationValue as RelationValue | null,
         hintCount: hintCheck.ids.length,
@@ -217,11 +203,8 @@ export const revokeInvite = async (params: {
 
 export type RedeemInviteResult = { ok: true; inviterId: string | null } | { error: "invalid" };
 
-// Atomic redemption. Returns the inviter id so the caller can stamp
-// referredBy on the new profile row. A single UPDATE...WHERE guarded
-// by the unredeemed/unrevoked/unexpired predicates plus Postgres row
-// locking means concurrent callers see exactly one success — no need
-// for an explicit transaction here.
+// Returns the inviter id for referredBy. One guarded UPDATE, so row locking
+// gives concurrent callers exactly one success.
 export const redeemInvite = async (params: { code: string; userId: string }): Promise<RedeemInviteResult> => {
   const rows = await db
     .update(invites)
@@ -263,10 +246,8 @@ export type AdminInviteRow = {
   redeemerName: string | null;
 };
 
-// Admin view: every invite in the system, newest first, with the creator
-// and redeemer display names resolved. Left joins because created_by /
-// redeemed_by can be null once a referenced profile is deleted (the FKs
-// are ON DELETE SET NULL).
+// Every invite, newest first. Left joins, since deleting a profile nulls
+// created_by and redeemed_by.
 export const listAllInvitesForAdmin = async (): Promise<AdminInviteRow[]> => {
   const creator = alias(profiles, "creator");
   const redeemer = alias(profiles, "redeemer");
@@ -299,9 +280,7 @@ export const listAllInvitesForAdmin = async (): Promise<AdminInviteRow[]> => {
   }));
 };
 
-// Hard delete (not revoke) — used by the /admin/invites page. invite_hints
-// rows cascade on their FK, so the invite and its hints are removed
-// together. Returns not_found when the id matches nothing.
+// A hard delete; invite_hints cascade.
 export const deleteInvite = async (id: string): Promise<{ ok: true } | { error: "not_found" }> => {
   const deleted = await db.delete(invites).where(eq(invites.id, id)).returning({ id: invites.id });
   if (deleted.length === 0) return { error: "not_found" };

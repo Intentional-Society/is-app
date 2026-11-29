@@ -1,13 +1,10 @@
-// Buttondown sync — the reconciliation logic behind the daily cron, the admin
-// "Sync now" buttons and the inline per-profile hooks. See
-// docs/design-buttondown.md, particularly the "Daily reconciler" and "Write
-// policy" sections.
+// Buttondown sync, behind the daily cron, the admin "Sync now" buttons and the
+// inline per-profile hooks. See docs/design-buttondown.md ("Daily reconciler",
+// "Write policy").
 //
-// runButtondownSync is the diff-only path: it brings each member's
-// Buttondown subscriber tags into agreement with their program memberships,
-// leaving every non-managed tag (human edits, the `isweb-member` / `new` /
-// `returning` markers) alone. runFirstProfileSaveSync is the one
-// authoritative full-overwrite moment, at first profile save.
+// runButtondownSync only diffs: it brings each subscriber's managed tags into
+// line with the member's programs and leaves every other tag alone.
+// runFirstProfileSaveSync is the one full overwrite, at first profile save.
 
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
@@ -23,15 +20,9 @@ import {
 import { db } from "./db";
 import { authUsers, profilePrograms, profiles, programs } from "./schema";
 
-/**
- * The verbatim display name to mirror into Buttondown's
- * `metadata.name` (see docs/design-buttondown.md → "The invariant"),
- * or undefined when the profile has no usable name. We never blank an
- * existing `metadata.name`, so an empty or whitespace-only display
- * name yields undefined and every caller simply skips the name write.
- * The returned value is the stored string untouched — never the slug,
- * never normalized.
- */
+// The display name, verbatim, to mirror into `metadata.name` (design doc → "The
+// invariant"). Undefined for a blank name, so callers skip the write rather
+// than blank an existing name.
 const desiredMetadataName = (displayName: string | null | undefined): string | undefined =>
   displayName && displayName.trim().length > 0 ? displayName : undefined;
 
@@ -50,23 +41,15 @@ type Desired = { tags: string[]; slugs: string[] };
 const NOTHING_DESIRED: Desired = { tags: [], slugs: [] };
 
 /**
- * Inline first-profile-save hook. Called from PUT /me when the
- * profile was being saved for the first time (lastUpdatedProfile was
- * NULL before the save). The "one moment" of full-overwrite tag
- * writes — see docs/design-buttondown.md → "Write policy".
+ * Runs from PUT /me on a profile's first save:
+ *   - Missing subscriber → create with [...program_tags, "isweb-member", "new"].
+ *   - Unsubscribed → no write; raise an alert.
+ *   - Already tagged `isweb-member` → no-op, so tags humans set since the app
+ *     last wrote survive.
+ *   - Otherwise → overwrite with [...program_tags, "isweb-member", "returning"],
+ *     clearing legacy markers like `active`.
  *
- * Behavior per the design:
- *   - Missing subscriber → POST create with [...program_tags, "isweb-member", "new"].
- *   - Unsubscribed → don't write; raise alert.
- *   - Active with `isweb-member` already → no-op (the app has
- *     authoritatively touched this subscriber on a previous run and
- *     overwriting now risks clobbering tags humans set since).
- *   - Active without `isweb-member` → full-overwrite PATCH with
- *     [...program_tags, "isweb-member", "returning"]. Clears any
- *     legacy markers like `active`.
- *
- * Best-effort: callers swallow failures so the profile save itself
- * succeeds. The daily cron picks up any miss.
+ * Callers swallow failures so the profile save succeeds; the cron catches up.
  */
 export const runFirstProfileSaveSync = async (params: {
   profileId: string;
@@ -76,14 +59,9 @@ export const runFirstProfileSaveSync = async (params: {
 }): Promise<void> => {
   const { profileId, email, client } = params;
 
-  // RFC-reserved TLDs (.local, .test, etc.) can never be real email
-  // addresses — see isReservedTestEmail. Bail before any client call
-  // so test users that somehow reach a prod-keyed runner are silently
-  // dropped instead of generating Buttondown 404s.
+  // Test users on reserved TLDs are dropped before any client call.
   if (isReservedTestEmail(email)) return;
 
-  // Hidden profiles never get a Buttondown row spun up on their behalf;
-  // tag updates for an existing subscriber still run below.
   const [profileRow] = await db
     .select({ hidden: profiles.hidden, displayName: profiles.displayName })
     .from(profiles)
@@ -94,19 +72,18 @@ export const runFirstProfileSaveSync = async (params: {
   const subscriber = await client.getSubscriber(email);
 
   if (!subscriber) {
+    // Hidden profiles never get a subscriber created for them.
     if (profileRow?.hidden) return;
     const result = await client.createSubscriber(newSubscriber(email, desired.tags, name));
     if (!isDryRunOutcome(result)) await recordSubscriberId(profileId, result.id);
     return;
   }
 
-  // Record the discovered id immediately — every "found subscriber"
-  // branch below benefits from future runs using id-based lookup,
-  // even the no-op "already has isweb-member" case.
+  // Recorded even on the no-op paths, so later runs look up by id.
   await recordSubscriberId(profileId, subscriber.id);
 
   if (subscriber.type === "unsubscribed") {
-    // No tagged program held: a resolved case, nothing to alert on.
+    // Holding no tagged program, there's nothing to alert on.
     if (desired.slugs.length === 0) return;
     params.raiseUnsubscribeAlert?.({
       profileId,
@@ -117,27 +94,18 @@ export const runFirstProfileSaveSync = async (params: {
     return;
   }
 
-  // Already authoritatively touched by the app on a previous run; don't
-  // clobber tags humans have added since. Name drift is left to the cron,
-  // as tag drift is.
+  // Name drift is left to the cron, as tag drift is.
   if (subscriber.tags.includes("isweb-member")) return;
 
-  // The one authoritative full-overwrite moment also seeds the name, merged
-  // into whatever metadata the subscriber already carries so other keys
-  // survive.
+  // The name merges into existing metadata so other keys survive.
   await client.updateSubscriber(subscriber.id, {
     tags: [...desired.tags, "isweb-member", "returning"],
     ...(name ? { metadata: { ...subscriber.metadata, name } } : {}),
   });
 };
 
-/**
- * Coarse category for a thrown error, attached to `error` events so
- * Axiom alerts can split "Buttondown is having a bad day" (server)
- * from "our key is wrong" (auth) from "we're hammering the API"
- * (rate-limit). Anything we can't classify falls into `other` —
- * downstream alerts should still react to that bucket.
- */
+// Lets Axiom alerts tell a Buttondown outage (server) from a bad key (auth) or
+// throttling (rate-limit). Alerts should still react to `other`.
 export type SyncErrorKind = "auth" | "rate-limit" | "not-found" | "server" | "other";
 
 export const classifyError = (err: unknown): SyncErrorKind => {
@@ -181,7 +149,6 @@ type SyncEvent =
   | { action: "skipped-reserved-email"; profileId: string; email: string }
   | { action: "error"; profileId: string; message: string; errorKind: SyncErrorKind };
 
-/** Structured event the sync emits to the caller's logger. */
 export type SyncLogEvent = SyncEvent & { runId: string };
 
 export type SyncLogger = (event: SyncLogEvent) => void;
@@ -200,44 +167,28 @@ export type SyncRunSummary = {
   created: number;
   tagsUpdated: number;
   emailUpdated: number;
-  // Subscribers whose metadata.name drifted from the member's display
-  // name and was repaired (merge-preserving the rest of metadata).
   nameUpdated: number;
   unchanged: number;
   unsubscribeAlerts: number;
-  // Unsubscribed, but holding no tagged program: resolved, no alert.
+  // Unsubscribed, but holding no tagged program: no alert.
   unsubscribedResolved: number;
   missingProfileEmail: number;
-  // Hidden profiles with no existing Buttondown subscriber that the
-  // sync would otherwise have created. Tag updates still flow for
-  // hidden profiles that already have a subscriber row.
+  // Creates withheld for hidden or unsaved profiles. Tags still sync for those
+  // that already have a subscriber.
   skippedHiddenCreate: number;
-  // Unsaved profiles (lastUpdatedProfile IS NULL — CSV-imported members
-  // who haven't saved in the app yet) with no existing Buttondown
-  // subscriber. Their first save creates one; tag updates still flow
-  // for unsaved profiles that already have a subscriber row.
   skippedUnsavedCreate: number;
-  // Profiles whose email ends in an RFC-reserved TLD (.local, .test,
-  // .invalid, .example, .localhost). These can't be real members; the
-  // sync drops them before any client call. Should normally be 0 — a
-  // non-zero count in prod means a test user reached prod somehow.
+  // Reserved-TLD test emails. Nonzero in prod means a test user reached prod.
   skippedReservedEmail: number;
   errors: number;
-  // Wall-clock duration of the run, from entry to summary emission.
-  // Use for the "is this cron getting slower?" trend in Axiom.
   durationMs: number;
 };
 
 export type SyncDeps = {
   client: ButtondownClient;
   runId: string;
-  // Whether this run was invoked with write intent. The client itself
-  // enforces the gate; we just thread it through to the summary and
-  // logs for observability.
+  // Reported in the summary and logs; the client itself enforces the gate.
   write: boolean;
-  // Restrict the reconciler to a specific set of profile ids. Omit
-  // for the daily broad sweep; pass for per-member resync paths and
-  // for tests that must not touch profiles from other workers.
+  // Omit for the broad sweep.
   scopeProfileIds?: string[];
   log?: SyncLogger;
   raiseUnsubscribeAlert?: (alert: UnsubscribeAlert) => void;
@@ -247,21 +198,16 @@ type ProfileRow = {
   profileId: string;
   email: string | null;
   buttondownSubscriberId: string | null;
-  // Hidden profiles are app-only — test accounts, scrubbed members.
-  // The sync suppresses CREATE for them (no new Buttondown row), but
-  // still reconciles tags if a subscriber already exists.
+  // App-only profiles: test accounts and scrubbed members.
   hidden: boolean;
-  // lastUpdatedProfile IS NOT NULL. Unsaved profiles get the same
-  // no-create treatment as hidden ones.
+  // lastUpdatedProfile IS NOT NULL.
   saved: boolean;
-  // Mirrored verbatim into Buttondown's metadata.name; null when unset.
   displayName: string | null;
 };
 
 type ProfileMembership = { profileId: string; programSlug: string; buttondownTag: string };
 
-// Every Buttondown tag some program manages — the tags on a subscriber the
-// sync has authority over.
+// Every tag some program manages: the tags the sync has authority over.
 const buildManagedUniverse = async (): Promise<Set<string>> => {
   const tagged = await db
     .select({ buttondownTag: programs.buttondownTag })
@@ -270,10 +216,7 @@ const buildManagedUniverse = async (): Promise<Set<string>> => {
   return new Set(tagged.map((t) => t.buttondownTag as string));
 };
 
-// Current (leftAt IS NULL) memberships in non-archived programs that have a
-// buttondownTag, with the tag at hand. `scopeProfileIds` narrows the query,
-// so a per-profile run doesn't act outside its caller's intended blast
-// radius.
+// Current memberships in non-archived, tagged programs.
 const loadCurrentTaggedMemberships = async (scopeProfileIds?: string[]): Promise<ProfileMembership[]> => {
   if (scopeProfileIds?.length === 0) return [];
   const rows = await db
@@ -303,11 +246,9 @@ const groupByProfile = (memberships: ProfileMembership[]): Map<string, Desired> 
   return byProfile;
 };
 
-// Every profile with the email from auth.users, saved or not. Unsaved
-// profiles include CSV-imported members whose memberships change in the
-// app before they ever save; the cutover bootstrap linked many of them
-// to existing subscribers, so their tags must keep following. The
-// saved flag gates create only.
+// Saved or not: CSV-imported members linked to existing subscribers can change
+// programs before they ever save, and their tags must follow. `saved` gates
+// create only.
 const loadEligibleProfiles = async (scopeProfileIds?: string[]): Promise<ProfileRow[]> => {
   if (scopeProfileIds?.length === 0) return [];
   return db
@@ -324,9 +265,7 @@ const loadEligibleProfiles = async (scopeProfileIds?: string[]): Promise<Profile
     .where(scopeProfileIds ? inArray(profiles.id, scopeProfileIds) : undefined);
 };
 
-// The final tag set from the subscriber's current tags and the desired
-// managed set: every tag outside our authority is preserved, managed tags
-// follow `desired`.
+// Unmanaged tags are kept; managed tags follow `desired`.
 const reconcileTags = (currentTags: string[], desired: string[], managedUniverse: Set<string>) => {
   const finalTags = [
     ...new Set([...currentTags.filter((t) => !managedUniverse.has(t) || desired.includes(t)), ...desired]),
@@ -336,18 +275,9 @@ const reconcileTags = (currentTags: string[], desired: string[], managedUniverse
   return { finalTags, added, removed, changed: added.length > 0 || removed.length > 0 };
 };
 
-/**
- * Resolves a profile's Buttondown subscriber, by stored id first (stable
- * across email changes), then by email. Two strategies:
- *
- *  - Broad reconciler (cron, admin "Sync now"): one listSubscribers call up
- *    front, indexed in memory; per-profile lookups are free. Cheaper than
- *    O(N) per-profile GETs against an audience that is mostly already
- *    correct.
- *  - Scoped (inline join/leave hooks): one or two getSubscriber calls.
- *    Fetching the whole audience to act on a single row would be the wrong
- *    trade.
- */
+// Finds a profile's subscriber by stored id (stable across email changes), then
+// by email. A broad run lists the whole audience once and indexes it; a scoped
+// run makes one or two GETs instead.
 export type SubscriberLookup = (profile: {
   email: string | null;
   buttondownSubscriberId: string | null;
@@ -417,9 +347,8 @@ export const runButtondownSync = async (deps: SyncDeps): Promise<SyncRunSummary>
   ]);
   const desiredByProfile = groupByProfile(memberships);
 
-  // If the broad-path listSubscribers fails we can't trust any "subscriber
-  // missing" decision (mass-creating would be catastrophic), so the run
-  // ends here with an explicit error.
+  // Without the audience list, every "subscriber missing" would mass-create, so
+  // the run stops here.
   let lookup: SubscriberLookup;
   try {
     lookup = await buildSubscriberLookup(client, deps.scopeProfileIds);
@@ -437,9 +366,7 @@ export const runButtondownSync = async (deps: SyncDeps): Promise<SyncRunSummary>
       emit({ action: "skipped-missing-email", profileId });
       return;
     }
-    // Reserved-TLD guard: skip before any client call. The client also
-    // refuses these at the wire, so this layer is mainly so the summary
-    // surfaces "we saw N test users" instead of N thrown errors.
+    // The client refuses these too; skipping here counts them instead of erroring.
     if (isReservedTestEmail(email)) {
       summary.skippedReservedEmail++;
       emit({ action: "skipped-reserved-email", profileId, email });
@@ -449,21 +376,19 @@ export const runButtondownSync = async (deps: SyncDeps): Promise<SyncRunSummary>
     const subscriber = await lookup(profile);
 
     if (!subscriber) {
-      // Hidden profiles are app-only (test accounts, scrubbed members):
-      // don't seed Buttondown with them.
       if (profile.hidden) {
         summary.skippedHiddenCreate++;
         emit({ action: "skipped-hidden-create", profileId });
         return;
       }
-      // The inline first-save hook owns creation for unsaved profiles, with
-      // the new/returning marker it alone may write.
+      // The first-save hook creates these, with the new/returning marker only it
+      // may write.
       if (!profile.saved) {
         summary.skippedUnsavedCreate++;
         emit({ action: "skipped-unsaved-create", profileId });
         return;
       }
-      // Catch-up create, for when the inline first-save hook failed.
+      // Catch-up, for when the first-save hook failed.
       const result = await client.createSubscriber(newSubscriber(email, desired.tags, name));
       summary.created++;
       const dryRun = isDryRunOutcome(result);
@@ -472,8 +397,6 @@ export const runButtondownSync = async (deps: SyncDeps): Promise<SyncRunSummary>
       return;
     }
 
-    // Record the id if we didn't have it. Always safe; the column is just a
-    // lookup hint.
     if (profile.buttondownSubscriberId !== subscriber.id) await recordSubscriberId(profileId, subscriber.id);
     const subscriberId = subscriber.id;
 
@@ -496,9 +419,7 @@ export const runButtondownSync = async (deps: SyncDeps): Promise<SyncRunSummary>
 
     const { finalTags, added, removed, changed } = reconcileTags(subscriber.tags, desired.tags, managedUniverse);
     const emailMismatch = subscriber.email_address.toLowerCase() !== email.toLowerCase();
-    // Repair a drifted metadata.name, never blank one. The merge spreads the
-    // existing metadata so the write preserves every other key
-    // (read-modify-write, whole-blob PATCH).
+    // PATCH replaces the whole metadata blob, so spread the existing keys.
     const metadataPatch =
       name !== undefined && subscriber.metadata?.name !== name ? { ...subscriber.metadata, name } : undefined;
 

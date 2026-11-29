@@ -36,12 +36,9 @@ export const listMembersAdmin = async (): Promise<AdminMember[]> => {
   return withUrls.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
 };
 
-// Recipient lists for the admin members page and, given a program, its admin
-// drill-down: every member who should receive mail — hidden profiles,
-// deactivated profiles, and the seeded e2e accounts are excluded — scoped to
-// the program's current participants when one is named. Email lives on
-// auth.users, which schema.ts maps only partially (id + email, for FKs), so
-// the query is raw SQL — same approach as signins-admin.ts.
+// Everyone who should get mail (not hidden, deactivated or e2e), optionally
+// limited to a program's current participants. Raw SQL, as in
+// signins-admin.ts.
 export const listActiveMemberEmails = async (programId?: string): Promise<string[]> => {
   if (programId !== undefined && !isUuid(programId)) return [];
   const inProgram = programId
@@ -73,10 +70,9 @@ export const setAdminStatus = async (
     .where(eq(profiles.id, targetId));
   if (!target) return { error: "not_found" };
 
-  // Guard: at least one admin must remain. The count check and update are
-  // separate statements (transactions over the pooler are unreliable — see
-  // docs/strategy-db-transactions.md), so two concurrent demotions could
-  // theoretically both pass. Acceptable given IS's small, trusted admin set.
+  // At least one admin must remain. Check and update are separate statements
+  // (docs/strategy-db-transactions.md), so two concurrent demotions could both
+  // pass; acceptable for a small, trusted admin set.
   if (!isAdmin && target.isAdmin) {
     const [{ adminCount }] = await db.select({ adminCount: count() }).from(profiles).where(eq(profiles.isAdmin, true));
     if (adminCount <= 1) return { error: "last_admin" };
@@ -86,16 +82,9 @@ export const setAdminStatus = async (
   return { ok: true };
 };
 
-// Permanently delete a member's account. Admin-only (the requireAdmin gate
-// on the route is the authorization). Removes the avatar object, the
-// profiles row — whose FK cascade clears program memberships, relations,
-// and invite hints, and null-sets invite lineage (createdBy/redeemedBy) so
-// the chain survives anonymized — then the auth.users row.
-//
-// Members remove themselves via deactivate, not here: refusing self-delete
-// keeps an admin from stranding the app's admin-only state, and refusing to
-// delete a fellow admin (demote first) guards the same, mirroring
-// setAdminStatus.
+// Removes the avatar, the profile (cascading memberships, relations and hints,
+// and anonymizing invite lineage), then the auth user. Refuses self-delete and
+// fellow admins (demote first), as setAdminStatus does.
 export const deleteMemberAccount = async (
   targetId: string,
   requesterId: string,
@@ -109,29 +98,21 @@ export const deleteMemberAccount = async (
   if (!target) return { error: "not_found" };
   if (target.isAdmin) return { error: "is_admin" };
 
-  // Order matters: clearAvatar reads avatarPath off the profile, and the
-  // profiles → auth.users FK is ON DELETE NO ACTION, so the profile (child)
-  // must go before the auth user (parent). The profile delete is a single
-  // statement, so its cascade runs without a multi-statement transaction
-  // over the pooler (docs/strategy-db-transactions.md).
+  // Order matters: clearAvatar reads the profile, and the profile must go
+  // before the auth user (ON DELETE NO ACTION). Each delete is one statement,
+  // so no transaction is needed over the pooler.
   await clearAvatar(targetId);
 
-  // Clear the redemption pair on any invite this member redeemed before the
-  // profile delete. The redeemed_by FK is ON DELETE SET NULL, but redeemed_at
-  // has no FK, so the cascade alone would null one and leave the other —
-  // violating the invites_redemption_pair check ((redeemed_by IS NULL) =
-  // (redeemed_at IS NULL)) and aborting the whole DELETE. Since most members
-  // join via an invite, without this no normally-onboarded member is
-  // deletable. The invite reverts to unredeemed; its created_by survives.
+  // The cascade would null redeemed_by but not redeemed_at, violating
+  // invites_redemption_pair and aborting the DELETE, so clear both first. The
+  // invite reverts to unredeemed.
   await db.update(invites).set({ redeemedBy: null, redeemedAt: null }).where(eq(invites.redeemedBy, targetId));
 
   await db.delete(profiles).where(eq(profiles.id, targetId));
 
   const { error } = await supabaseAdmin.auth.admin.deleteUser(targetId);
-  // A 404 means the auth user is already gone — the end state we want — so
-  // treat it as success (keeps the delete idempotent and tolerant of an
-  // auth row that was never fully provisioned by GoTrue). Any other error is
-  // a real failure; surface it, though the profile is already deleted.
+  // A 404 means already gone, which is success. Any other error surfaces,
+  // though the profile is already deleted.
   if (error && error.status !== 404) {
     throw new Error(`deleteMemberAccount: auth deleteUser failed for ${targetId}: ${error.message}`);
   }

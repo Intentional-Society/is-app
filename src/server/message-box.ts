@@ -14,14 +14,11 @@ import { asObject, fieldParser, isBoolean, NOT_AN_OBJECT, type Parsed } from "./
 import { programExists } from "./program-features";
 import { messageBoxMessages, messageBoxSettings, profiles } from "./schema";
 
-// Message box: a program-specific feature where participants leave short
-// messages (docs/design-programs.md). Access checks live in
-// program-features.ts; this module is the data layer.
+// The message box's data layer (docs/feature-message-box.md); access checks
+// are in program-features.ts.
 
-// The live box shows the newest messages, capped: it is read aloud and
-// skimmed, and pagination can come if a program ever needs it. The admin
-// archive is not capped, so an admin can always reach every archived message
-// to restore or delete it.
+// The live box is skimmed and read aloud, so it's capped. The admin archive
+// isn't, so every archived message stays reachable.
 const MESSAGE_LIMIT = 100;
 
 export const DEFAULT_VISIBILITY: MessageBoxVisibility = "admins";
@@ -64,8 +61,7 @@ export type MessageBoxSettings = {
 
 export type MessageBoxSettingsUpdate = Partial<MessageBoxSettings>;
 
-// Parses an admin settings update. Every key is optional but at least one must
-// be present. A blank prompt clears it (null).
+// At least one key is required. A blank prompt clears it.
 export const parseSettingsUpdate = (body: unknown): Parsed<MessageBoxSettingsUpdate> => {
   const obj = asObject(body);
   if (!obj) return NOT_AN_OBJECT;
@@ -98,8 +94,7 @@ export const getSettings = async (programId: string): Promise<MessageBoxSettings
   };
 };
 
-// Upserts only the keys present, so changing the prompt leaves visibility alone
-// (and the reverse). The insert side fills the rest with column defaults.
+// Upserts only the keys present; an insert takes column defaults for the rest.
 export const updateSettings = async (
   programId: string,
   update: MessageBoxSettingsUpdate,
@@ -112,8 +107,7 @@ export const updateSettings = async (
   return { ok: true };
 };
 
-// Shared row fetch for the live box and the admin archive: messages joined to
-// their authors, with signed avatar URLs.
+// Messages with their authors, for the live box and the admin archive.
 const fetchMessages = async (conditions: SQL[], order: SQL, limit?: number) => {
   const query = db
     .select({
@@ -144,11 +138,8 @@ const toMessage = (r: MessageRow) => ({
   author: { id: r.authorId, slug: r.authorSlug, displayName: r.authorDisplayName, avatarUrl: r.avatarUrl },
 });
 
-// Newest messages with their authors, for the program page. Archived messages
-// never appear here, for anyone; admins find them in the admin area. Non-admin
-// viewers also don't see messages from deactivated or hidden profiles (both are
-// invisible to members everywhere else); admins see those so moderation can
-// reach them.
+// For the program page; never archived messages. Messages from hidden or
+// deactivated authors show only to admins, so moderation can reach them.
 export const listMessages = async (
   programId: string,
   viewer: { id: string; isAdmin: boolean },
@@ -164,9 +155,7 @@ export const listMessages = async (
 // `mine` is dropped: the archive is an admin list with no Edit.
 export type ArchivedMessage = Omit<MessageBoxMessage, "mine"> & { archivedAt: string };
 
-// The admin archive: messages an admin has hidden from the program page, most
-// recently archived first, with no cap. Admin-only (the route guards it), so
-// authors who are deactivated or hidden are included.
+// Most recently archived first. Admin-only, so every author is included.
 export const listArchivedMessages = async (programId: string): Promise<ArchivedMessage[]> => {
   const rows = await fetchMessages(
     [eq(messageBoxMessages.programId, programId), isNotNull(messageBoxMessages.archivedAt)],
@@ -184,9 +173,7 @@ export const createMessage = async (input: {
   return { id: row.id };
 };
 
-// Matches one message within one program's box, so an id from another
-// program's box can't be reached through this one. Null when either id isn't
-// a UUID, which callers answer as not_found.
+// Scoped to one program's box. Null when either id isn't a UUID.
 const inBox = (programId: string, messageId: string) =>
   isUuid(programId) && isUuid(messageId)
     ? and(eq(messageBoxMessages.id, messageId), eq(messageBoxMessages.programId, programId))
@@ -194,10 +181,8 @@ const inBox = (programId: string, messageId: string) =>
 
 const NOT_FOUND = { error: "not_found" } as const;
 
-// Admin moderation: permanent delete. Only an archived message can be deleted,
-// which is how the clients use it (archive first, delete after the Undo window).
-// That makes a late delete harmless: if another admin restored the message in
-// the meantime, it is no longer archived and the request is a plain not_found.
+// Deletes only an archived message (clients archive, then delete after the Undo
+// window), so a late delete after another admin's restore is a not_found.
 export const deleteMessage = async (
   programId: string,
   messageId: string,
@@ -211,12 +196,9 @@ export const deleteMessage = async (
   return deleted.length > 0 ? { ok: true } : NOT_FOUND;
 };
 
-// Admin moderation, the reversible kind: hide a message from the program page
-// without deleting it, or bring it back. Repeating a request is harmless:
-// archiving an archived message (or restoring a visible one) changes nothing
-// and keeps the first timestamp. `changed` says whether this request actually
-// did something, so a client can tell "I archived it" from "someone else
-// already had" (and not offer an Undo that would undo their decision).
+// Archive or restore; repeating is a no-op that keeps the first timestamp.
+// `changed` tells a client whether another admin got there first, so it doesn't
+// offer an Undo of their decision.
 export const setMessageArchived = async (
   programId: string,
   messageId: string,
@@ -237,11 +219,8 @@ export const setMessageArchived = async (
 
 export const parseArchiveUpdate = fieldParser("archived", isBoolean, "must be a boolean");
 
-// Authors can rewrite their own message. Scoped to author too, so a message
-// that is someone else's answers not_found (nothing is revealed about whether
-// it exists). An archived message can't be edited either; its author doesn't
-// see it. createdAt stays, so an edit doesn't reorder the box; there is no
-// "edited" marker.
+// Someone else's message, or an archived one, is not_found. createdAt stays, so
+// an edit doesn't reorder the box.
 export const updateMessage = async (input: {
   programId: string;
   messageId: string;

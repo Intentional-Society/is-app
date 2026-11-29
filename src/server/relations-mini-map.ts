@@ -6,11 +6,8 @@ import {
   type SubgraphNode,
 } from "./relations-personal";
 
-// The read-only "mini-map" embedded on a member's profile page: the profile
-// member, the viewer, and the most relationally-relevant people connecting or
-// surrounding them. Distinct from getPersonalWeb (the viewer's own full web) —
-// here the emphasized node is *them*, and the node set is chosen by how it
-// relates the viewer and the profile member.
+// The mini-map on a member's profile page: the profile member, the viewer, and
+// the people who connect or surround them.
 export type ProfileMiniMap = {
   // The profile member — drawn larger, and the layout root.
   emphasizedId: string;
@@ -18,9 +15,8 @@ export type ProfileMiniMap = {
   viewerId: string;
   nodes: SubgraphNode[];
   edges: SubgraphEdge[];
-  // The shortest confirmed-relation path back to the viewer (ties broken by
-  // strongest average), ordered emphasizedId → … → viewerId (inclusive). Empty
-  // when no path within two hops (and no direct edge) reaches the viewer.
+  // emphasizedId → … → viewerId, inclusive; empty when no path of up to three
+  // edges exists.
   pathToViewer: string[];
 };
 
@@ -35,12 +31,9 @@ type Bridge = { path: string[]; avg: number; intermediaries: string[] };
 //      mutuals), ranked by the 3-edge average, descending; both get added;
 //   3. them's closest outgoing relations, by value (4→1) then createdAt (oldest
 //      first).
-// The lit path is the shortest bridge among those rendered (a direct edge wins,
-// then a mutual, then a two-hop), ties broken by the strongest average. Hidden/
-// deactivated endpoints are pruned for everyone, admins included; them and you
-// are exempt since they anchor the map.
-// At MVP scale (≤100 members) loading the whole confirmed-edge set and doing the
-// bridge enumeration in JS is trivial; revisit if the network grows large.
+// The lit path is the shortest bridge rendered, ties to the strongest average.
+// Hidden and deactivated people are pruned for everyone, except them and you.
+// Enumerating bridges in JS over every confirmed edge is fine at ≤100 members.
 export const getProfileMiniMap = async (params: {
   viewerId: string;
   profileId: string;
@@ -68,8 +61,7 @@ export const getProfileMiniMap = async (params: {
     addNeighbor(e.relateeId, e.relatorId);
   }
   const neighborsOf = (id: string): ReadonlySet<string> => neighbors.get(id) ?? new Set();
-  // Average of all confirmed edges along a node sequence (Q3: every edge on the
-  // path between the viewer and the profile member).
+  // Averages every confirmed edge along the sequence, both directions.
   const avgPath = (seq: readonly string[]): number => {
     const vals = seq.slice(1).flatMap((id, i) => pairValues.get(pairKey(seq[i], id)) ?? []);
     return vals.length === 0 ? 0 : vals.reduce((a, b) => a + b, 0) / vals.length;
@@ -119,9 +111,7 @@ export const getProfileMiniMap = async (params: {
     nodeIds.add(id);
   }
 
-  // Lit path: the shortest bridge whose nodes all made it in — a direct you↔them
-  // edge wins outright, then a mutual, then a two-hop. Ties within a length are
-  // broken by the strongest average, then deterministically.
+  // Ties within a length go to the strongest average, then deterministically.
   const directEdge = viewerNeighbors.has(profileId) ? [bridge([])] : [];
   const [lit] = [...directEdge, ...mutuals, ...twoHops]
     .filter((b) => b.intermediaries.every((id) => nodeIds.has(id)))
@@ -129,8 +119,7 @@ export const getProfileMiniMap = async (params: {
   // Ordered them → … → you, matching the contract.
   const pathToViewer = lit ? [...lit.path].reverse() : [];
 
-  // Every confirmed edge among the final node set, so the rendered web shows all
-  // interconnections (not just the lit path).
+  // Every confirmed edge among the final nodes, not just the lit path.
   const edges = visibleEdges
     .filter((e) => nodeIds.has(e.relatorId) && nodeIds.has(e.relateeId))
     .map(({ relatorId, relateeId, value }) => ({ relatorId, relateeId, value }));

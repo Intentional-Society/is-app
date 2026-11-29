@@ -12,9 +12,7 @@ import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { authUsers, profiles } from "./schema";
 
-// avatarUrl is intentionally absent: the avatar is set through the
-// dedicated upload endpoint (POST /api/me/avatar), not as free-text
-// here. The column it maps to is `avatarPath`, a Storage object path.
+// No avatar field: avatars go through POST /api/me/avatar.
 export const EDITABLE_PROFILE_FIELDS = [
   "displayName",
   "slug",
@@ -43,10 +41,7 @@ const isNullableString = (v: unknown): v is string | null => v === null || typeo
 
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string");
 
-// Returns the sanitized update payload, or a string describing the
-// first validation failure. Unknown keys are treated as failures to
-// protect fields like isAdmin / referredBy from being set via the
-// editable endpoint.
+// Unknown keys fail, so fields like isAdmin can't be set through PUT /me.
 export const parseEditableProfile = (body: unknown): Parsed<EditableProfileInput> => {
   const input = asObject(body);
   if (!input) return NOT_AN_OBJECT;
@@ -67,10 +62,8 @@ export const parseEditableProfile = (body: unknown): Parsed<EditableProfileInput
       }
       out.keywords = [...new Set(value)];
     } else if (key === "slug") {
-      // Slugs are normalized server-side so a hand-typed "Aria Chen!"
-      // still lands as "aria-chen". A slug that normalizes to nothing
-      // is rejected rather than nulled — a member can't lose their URL
-      // by accident, only change it.
+      // "Aria Chen!" lands as "aria-chen". One that normalizes to nothing is
+      // rejected, not nulled, so a member can't lose their URL by accident.
       if (typeof value !== "string" || toSlug(value) === "") {
         return { error: "slug must contain at least one letter or number" };
       }
@@ -91,20 +84,14 @@ export const isSlugUniqueViolation = (err: unknown): boolean => {
   return cause?.code === "23505" && cause.constraint_name === "profiles_slug_unique";
 };
 
-// Permutation attempts before giving up on a readable URL. The cap
-// only matters under a pathological pile-up of same-name members.
+// Matters only under a pile-up of same-name members.
 const MAX_SLUG_ATTEMPTS = 9;
 
-// Runs `write` with the given derived slug, permuting (-2, -3, …) on
-// each slug clash so a display-name twin still gets a readable URL
-// (#188); past the cap it writes with a null slug (UUID URL) and the
-// member can pick a custom one in settings. Both slug-deriving writes
-// — the sign-in upsert and PUT /me's backfill — share this policy.
-// Explicitly chosen slugs never come through here; their clash is the
-// member's to resolve (409).
+// Runs `write` with a derived slug, permuting (-2, -3, …) on each clash so a
+// name twin still gets a readable URL (#188). Past the cap it writes a null
+// slug (a UUID URL). Explicitly chosen slugs never come through here.
 export const withSlugPermutation = async <T>(slug: string, write: (slug: string | null) => Promise<T>): Promise<T> => {
-  // A name that normalizes to nothing gets no slug at all — permuting
-  // "" would make "-2" the member's whole URL.
+  // Permuting "" would make "-2" the whole URL.
   if (slug === "") return write(null);
   let candidate = slug;
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt++) {
@@ -118,11 +105,8 @@ export const withSlugPermutation = async <T>(slug: string, write: (slug: string 
   return write(null);
 };
 
-// Returns { created: true } only when a brand-new profile row was
-// inserted. Callers (notably /auth/callback) use this to gate
-// once-per-member side effects like auto-subscribing to the weekly web
-// update — DO NOTHING returns no rows on conflict, so a non-empty
-// RETURNING means "this was a first-time sign-in".
+// `created` gates once-per-member side effects such as auto-subscribe. DO
+// NOTHING returns no rows on conflict, so any row means a first sign-in.
 export const upsertProfile = async (user: User): Promise<{ created: boolean }> => {
   const displayName = (user.user_metadata?.displayName as string | undefined) ?? null;
   const slug = displayName ? toSlug(displayName) || null : null;
@@ -138,16 +122,10 @@ export const upsertProfile = async (user: User): Promise<{ created: boolean }> =
   return { created: rows.length > 0 };
 };
 
-// The inverse of upsertProfile's first-sign-in copy: push a profile
-// displayName edit back into auth.users.user_metadata so auth emails
-// (magic-link, recovery) greet the member by their current name instead
-// of their signup-time one — see docs/design-emails.md → {{ .Data.displayName }}.
-//
-// existingMetadata is spread so GoTrue-managed fields (email_verified,
-// phone_verified, sub) survive the write. Best-effort: the profiles row is
-// the source of truth, so a GoTrue hiccup must not fail the profile save —
-// the greeting just stays stale until the next edit. We capture so a
-// persistent failure still pages someone.
+// Copies a displayName edit into auth.users.user_metadata, so auth emails greet
+// the member by their current name (docs/design-emails.md). Spreads the
+// existing metadata so GoTrue's own fields survive. A failure is reported, not
+// thrown: the profile save stands and the greeting stays stale.
 export const syncDisplayNameToAuthMetadata = async (
   userId: string,
   displayName: string | null,
@@ -237,8 +215,7 @@ const updateProfile = async (
   return rows.length > 0 ? { ok: true } : { error: "not_found" };
 };
 
-// The Done button at the bottom of /myweb: "I'm done updating my relations
-// for now". Surfaces the member in others' "recently active" suggestions.
+// /myweb's Done button; feeds others' "recently active" suggestions.
 export const markWebUpdated = (userId: string) => updateProfile(userId, { lastUpdatedWeb: sql`now()` });
 
 // The "I agree" button on /welcome/agreements.
@@ -262,12 +239,8 @@ export type ProfileForMember = {
   createdAt: Date;
 };
 
-// Accepts either a UUID or a slug so /members/aria-chen and
-// /members/<uuid> both work. UUID-shaped strings go straight to the id
-// column; anything else is treated as a slug lookup.
-// Hidden and deactivated profiles are never returned — the profile page is
-// member-facing, so admins see the same as anyone. Admins manage hidden
-// accounts from the /admin pages, which run their own queries.
+// By UUID or slug, so /members/aria-chen and /members/<uuid> both work. Never
+// returns hidden or deactivated profiles, even to admins.
 export const getProfileForMember = async (idOrSlug: string): Promise<ProfileForMember | null> => {
   const match = isUuid(idOrSlug)
     ? or(eq(profiles.id, idOrSlug), eq(profiles.slug, idOrSlug))
@@ -317,18 +290,13 @@ const memberSummaryColumns = {
   avatarPath: profiles.avatarPath,
 };
 
-// Invite signups get a profile row + displayName at first sign-in,
-// before the welcome profile step fills in any content — a row with no
-// bio is a member mid-onboarding, not a directory entry. A non-empty
-// bio is the "has set up their profile" marker: the profile form
-// requires it, and welcome/agreements keys on the same signal. Older
-// CSV-imported members carry bios without ever saving in-app, so this
-// gates on content, not on lastUpdatedProfile.
+// A bio marks a set-up profile: the form requires one, and a row without is a
+// member mid-onboarding. Content rather than lastUpdatedProfile, because
+// CSV-imported members have bios without ever saving in the app.
 const hasSetUpProfile = sql`btrim(coalesce(${profiles.bio}, '')) <> ''`;
 
-// The directory everyone sees: members who finished onboarding and aren't
-// hidden or deactivated. Admins see the same list — hidden and mid-onboarding
-// accounts surface on the /admin members page instead.
+// The directory: onboarded members who aren't hidden or deactivated. Admins
+// see the same list.
 export const listMembers = async (): Promise<MemberSummary[]> => {
   const rows = await db
     .select(memberSummaryColumns)
@@ -349,12 +317,8 @@ export type IntentionSummary = {
   intentionUpdatedAt: Date | null;
 };
 
-// Every member who has set a non-empty current intention, freshest
-// first — the /intentions browse cloud renders the most recently
-// updated on top (highest z-index) and largest. `nulls last` parks the
-// rare row whose intentionUpdatedAt was never stamped at the back.
-// Hidden profiles are always excluded, matching listMembers — the intentions
-// cloud is member-facing, so admins see the same as anyone.
+// Freshest first: the /intentions cloud draws the newest on top and largest.
+// Hidden profiles are excluded, even for admins.
 export const listCurrentIntentions = async (): Promise<IntentionSummary[]> => {
   const where = and(
     isNotNull(profiles.displayName),
@@ -376,9 +340,8 @@ export const listCurrentIntentions = async (): Promise<IntentionSummary[]> => {
   return (await attachAvatarUrls(rows)) as IntentionSummary[];
 };
 
-// Hidden-only directory for the admin page. Includes profiles with
-// null displayName too, since a profile can be hidden before its owner
-// finishes onboarding.
+// For the admin page. Includes nameless profiles, which can be hidden before
+// onboarding finishes.
 export const listHiddenMembers = async (): Promise<MemberSummary[]> => {
   const rows = await db
     .select(memberSummaryColumns)
@@ -397,9 +360,8 @@ export const reactivateProfile = (userId: string) => updateProfile(userId, { dea
 
 export const setPasswordFlag = (userId: string, hasPassword: boolean) => updateProfile(userId, { hasPassword });
 
-// Removes the member's password by replacing it with an unguessable random
-// value, forcing them back to magic-link / email sign-in. The admin API is
-// the only supported server-side path to a password.
+// Replaces the password with an unguessable one, leaving email sign-in. The
+// admin API is the only server-side path to a password.
 export const removePassword = async (userId: string): Promise<{ ok: true } | { error: string }> => {
   const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: crypto.randomUUID() });
   if (error) return { error: error.message };

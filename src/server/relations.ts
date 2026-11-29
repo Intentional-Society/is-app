@@ -12,9 +12,7 @@ import { inviteHints, profiles, relations } from "./schema";
 const personColumns = { id: profiles.id, displayName: profiles.displayName, slug: profiles.slug };
 type Person = { id: string; displayName: string | null; slug: string | null };
 
-// Soft-hide is enforced here: the "addedYou" reason carries no value
-// field, even though the source row has one. The client cannot leak
-// what it never sees.
+// Soft-hide: "addedYou" carries no value, so the client never sees the rating.
 export type RelationSuggestionReason =
   | { type: "addedYou" }
   | { type: "hint"; hintedBy: Person | null }
@@ -22,8 +20,7 @@ export type RelationSuggestionReason =
   | { type: "recentlyActive" }
   | { type: "member" };
 
-// The card the relating-decision UI shows: enough for a member to decide
-// without navigating away from the suggestion feed.
+// Enough to decide without leaving the suggestion feed.
 const cardColumns = {
   ...personColumns,
   avatarPath: profiles.avatarPath,
@@ -36,19 +33,14 @@ type SuggestionCard = Pick<InferSelectModel<typeof profiles>, keyof typeof cardC
   reason: RelationSuggestionReason;
 };
 
-// SQL fragment for "the current user has no row in relations pointing
-// at this relatee" — used to exclude already-acted-on people from the
-// suggestion sources.
+// Excludes people the member has already acted on.
 const noRelationFromUserTo = (userId: string, relateeRef: SQLWrapper) =>
   sql`NOT EXISTS (SELECT 1 FROM relations rev WHERE rev.rater_id = ${userId} AND rev.ratee_id = ${relateeRef})`;
 
-// Sources 1–5 are enumerated in design-relations.md "Suggestion feed
-// sources." Each person appears at most once, in the highest-priority
-// source where they qualify. Sources 1–4 land in `suggestions`
-// (signal-bearing); source 5 lands in `otherMembers` (catch-all of the rest
-// of the directory) so the feed never goes empty while a member remains.
-// Hidden and deactivated profiles are filtered from all five sources for
-// every caller, admins included — the suggestion feed is member-facing.
+// Sources 1–5 are in design-relations.md, "Suggestion feed sources". Each person
+// appears once, under their highest-priority source. Sources 1–4 fill
+// `suggestions`; source 5, the rest of the directory, fills `otherMembers`.
+// Hidden and deactivated profiles are excluded, even for admins.
 export const getRelationSuggestions = async (userId: string) => {
   const notHidden = sql`${profiles.hidden} = false AND ${profiles.deactivatedAt} IS NULL`;
 
@@ -134,8 +126,7 @@ export const getRelationSuggestions = async (userId: string) => {
   const personById = new Map(people.map((p) => [p.id, p]));
   const inviter = inviterId ? personById.get(inviterId) : undefined;
 
-  // Collect in priority order, skipping anyone already collected, so each
-  // person keeps the reason of the highest-priority source they qualify in.
+  // In priority order, so each person keeps their highest-priority reason.
   const seen = new Set<string>([userId]);
   const collect = <T extends { id: string }>(rows: T[], toCard: (row: T) => SuggestionCard) =>
     rows.flatMap((row) => {
@@ -156,8 +147,6 @@ export const getRelationSuggestions = async (userId: string) => {
   ];
   const otherMembers = collect(everyoneElse, (row) => ({ ...row, reason: { type: "member" } }));
 
-  // Resolve stored avatar paths to signed URLs in one batch per array
-  // — the chokepoint that keeps raw paths off the wire.
   return { suggestions: await attachAvatarUrls(suggestions), otherMembers: await attachAvatarUrls(otherMembers) };
 };
 
@@ -185,9 +174,7 @@ export const updateRelationValue = async (params: {
 }): Promise<{ ok: true } | { error: "self_relating" | "relatee_not_found" }> => {
   if (params.relatorId === params.relateeId) return { error: "self_relating" };
 
-  // The `relations_hint_state` check requires value and isHint to move
-  // together; a pending hint converting to a confirmed relationship must set
-  // both in the same statement.
+  // The `relations_hint_state` check needs value and isHint set together.
   try {
     await db
       .insert(relations)
@@ -205,12 +192,8 @@ export const updateRelationValue = async (params: {
   return { ok: true };
 };
 
-// Removes the member's confirmed relationship with `relateeId` — the "No
-// Relationship" affordance for a relation made by mistake. Scoped to
-// isHint = false so it never silently clears a pending hint (the design
-// keeps hint-withdrawal off the relator's plate). Idempotent: a missing
-// row reports deleted=false rather than erroring, so a double-click or a
-// stale second tab still resolves as success.
+// "No relationship". Never clears a pending hint, which only an admin
+// withdraws. Idempotent, so a double-click or stale tab still succeeds.
 export const deleteRelationValue = async (params: { relatorId: string; relateeId: string }) => {
   const result = await db.delete(relations).where(pairRow(params, false)).returning({ relatorId: relations.relatorId });
   return { ok: true, deleted: result.length > 0 } as const;
@@ -233,9 +216,7 @@ export const createRelationHint = async (params: {
   if (!ids.has(params.relatorId)) return { error: "relator_not_found" };
   if (!ids.has(params.relateeId)) return { error: "relatee_not_found" };
 
-  // Silent no-op on conflict: an admin re-clicking a hint button
-  // shouldn't error, and the relator's existing row is more
-  // authoritative than a re-hint anyway.
+  // A no-op on conflict: the relator's existing row outranks a re-hint.
   const result = await db
     .insert(relations)
     .values({ ...params, value: null, isHint: true })
@@ -254,10 +235,8 @@ export type PendingHint = {
   createdAt: Date;
 };
 
-// All pending hints across the whole network, newest first, for the admin
-// /admin Web section. The self-join across profiles is done in JS (two
-// queries), as in getRelationSuggestions. Admin-only caller, so no hidden
-// filter is applied.
+// Every pending hint, newest first, for the admin page; hidden profiles
+// included.
 export const listPendingHints = async (): Promise<PendingHint[]> => {
   const rows = await db
     .select({
@@ -321,9 +300,7 @@ export const validateInviteHints = async (params: {
   }
 
   const ids = [...seen];
-  // Hidden accounts are treated as "not a member" for invite-hint
-  // purposes — non-admins can't pick them in the typeahead, and the
-  // backend refuses them even if a hand-crafted request slips one in.
+  // Hidden accounts can't be hinted, even by a hand-crafted request.
   const found = await db
     .select({ id: profiles.id })
     .from(profiles)
@@ -355,9 +332,8 @@ export const materializeInviteRelations = async (
       .onConflictDoNothing(onConflict);
   }
 
-  // Skip any hint pointing at the redeemer themselves — it would violate
-  // relations_no_self. Normal flows can't produce one, but the auth
-  // callback mustn't fail over upstream data weirdness.
+  // A hint at the redeemer would violate relations_no_self. Normal flows can't
+  // produce one, but sign-in mustn't fail over it.
   const hints = await tx
     .select({ relateeId: inviteHints.relateeId })
     .from(inviteHints)

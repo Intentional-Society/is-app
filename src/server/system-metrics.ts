@@ -4,33 +4,24 @@ import { db } from "./db";
 import { isActiveInvite } from "./invites";
 import { invites, profilePrograms, profiles, programs, relations } from "./schema";
 
-// Read-only funnel over existing tables — no schema change, no event
-// stream. Answers "how many members signed up and how far did they get"
-// from the state the app already records. The DB keeps last-touched, not
-// history, so the sign-in figures are snapshots, not retention curves.
+// A funnel over state the app already records. The DB keeps last-touched, not
+// history, so sign-in figures are snapshots, not retention curves.
 //
-// Member-facing (the /metrics page): nothing here may name a person
-// except the members who redeemed an invite, who are part of the
-// community. Inviter notes and pending-invite names are deliberately
-// absent — they describe people who haven't joined and stay admin-only.
+// Member-facing (/metrics): the only people named are members who redeemed an
+// invite. Anything about people who haven't joined stays admin-only.
 export type SystemMetrics = {
   members: {
-    // Active member population: `hidden` admin test accounts and
-    // deactivated members both excluded. `deactivated` reports the latter
-    // as a separate count alongside the Total Members figure.
+    // Excludes hidden and deactivated profiles; `deactivated` counts the latter.
     total: number;
     deactivated: number;
-    // Onboarding funnel — each is "active members who have ever done X",
-    // so all share `total` as their denominator and can't exceed it.
+    // Active members who have ever done X, so none can exceed `total`.
     signedAgreements: number;
     updatedProfile: number;
     builtWeb: number;
     setIntention: number;
     joinedProgram: number;
-    // Activity windows. new* count sign-ups by created_at; signedIn*
-    // count distinct members by auth.users.last_sign_in_at — last *full*
-    // sign-in, not last visit, so a member on a live session who only
-    // refreshes their token is undercounted.
+    // new* count sign-ups. signedIn* use last_sign_in_at, the last full sign-in,
+    // so a member who only refreshes a live session is undercounted.
     new7d: number;
     new30d: number;
     signedIn7d: number;
@@ -42,18 +33,13 @@ export type SystemMetrics = {
     pending: number;
     expired: number;
     revoked: number;
-    // Display names of the members who joined by redeeming an invite,
-    // newest first — surfaced behind a "?" on the Redeemed row. Hidden
-    // test accounts are excluded, so `redeemed` counts only invites whose
-    // redeemer is a visible member.
+    // Members who joined by invite, newest first, shown behind the Redeemed
+    // row's "?". Hidden redeemers are excluded.
     redeemedNames: { id: string; name: string | null }[];
   };
 };
 
-// `hidden` flags admin test accounts; they're invisible everywhere
-// member-facing, so the funnel excludes them too. `notDeactivated` adds
-// the second half of the base population shared by Total Members and
-// every onboarding row.
+// Together, the base population of Total Members and every funnel row.
 const visible = eq(profiles.hidden, false);
 const notDeactivated = isNull(profiles.deactivatedAt);
 
@@ -67,25 +53,20 @@ const inviteCount = async (cond?: SQL): Promise<number> => {
   return row?.c ?? 0;
 };
 
-// Profiles matching `cond`. Every funnel row also requires
-// `deactivated_at IS NULL`, so they all share Total Members as a base.
 const countWhere = (cond: SQL) => sql<number>`count(*) filter (where ${cond})`.mapWith(Number);
 const activeWhere = (cond: SQL) => countWhere(sql`${profiles.deactivatedAt} is null and ${cond}`);
 
 export const getSystemMetrics = async (): Promise<SystemMetrics> => {
   const [memberAgg, builtWeb, joinedProgram, signins, invCreated, redeemedNames, invPending, invExpired, invRevoked] =
     await Promise.all([
-      // One scan over profiles covers Total Members, the deactivated
-      // count, the onboarding funnel, and the sign-up windows — a
-      // count(*) FILTER per column.
+      // One scan over profiles, a count(*) FILTER per figure.
       db
         .select({
           total: countWhere(sql`${profiles.deactivatedAt} is null`),
           deactivated: countWhere(sql`${profiles.deactivatedAt} is not null`),
           signedAgreements: activeWhere(sql`${profiles.lastSignedAgreements} is not null`),
           updatedProfile: activeWhere(sql`${profiles.lastUpdatedProfile} is not null`),
-          // Intention counts non-blank only — IS NOT NULL alone would
-          // count a member who opened the field then cleared it back to "".
+          // A cleared intention is "", not NULL.
           setIntention: activeWhere(sql`btrim(${profiles.currentIntention}) <> ''`),
           new7d: activeWhere(sql`${profiles.createdAt} >= now() - interval '7 days'`),
           new30d: activeWhere(sql`${profiles.createdAt} >= now() - interval '30 days'`),
@@ -93,17 +74,15 @@ export const getSystemMetrics = async (): Promise<SystemMetrics> => {
         .from(profiles)
         .where(visible)
         .then((rows) => rows[0]),
-      // builtWeb — distinct active members with ≥1 real (non-hint)
-      // relation. `value IS NOT NULL` is the non-hint marker (a check
-      // constraint ties is_hint to a null value).
+      // builtWeb: active members with a confirmed relation (hints have no value).
       db
         .select({ c: countDistinct(relations.relatorId) })
         .from(relations)
         .innerJoin(profiles, eq(profiles.id, relations.relatorId))
         .where(and(visible, notDeactivated, isNotNull(relations.value)))
         .then((rows) => rows[0]?.c ?? 0),
-      // joinedProgram — distinct active members currently in ≥1 program
-      // other than Weekly Web Updates (leftAt null = still a member).
+      // joinedProgram: active members currently in a program besides Weekly Web
+      // Updates.
       db
         .select({ c: countDistinct(profilePrograms.profileId) })
         .from(profilePrograms)
@@ -111,11 +90,8 @@ export const getSystemMetrics = async (): Promise<SystemMetrics> => {
         .innerJoin(programs, eq(programs.id, profilePrograms.programId))
         .where(and(visible, notDeactivated, isNull(profilePrograms.leftAt), ne(programs.slug, WEEKLY_WEB_SLUG)))
         .then((rows) => rows[0]?.c ?? 0),
-      // Both sign-in windows in one pass over auth.users. That table
-      // isn't fully modelled in Drizzle (schema.ts maps id + email only,
-      // for FKs), so read last_sign_in_at with raw SQL — the same way
-      // test-reset.ts reaches the auth schema. ::int keeps count() off the
-      // bigint-as-string path postgres.js takes for int8.
+      // Raw SQL, since schema.ts maps only auth.users' id and email. ::int
+      // keeps postgres.js from returning the int8 count as a string.
       db
         .execute(sql`
           SELECT
@@ -127,24 +103,20 @@ export const getSystemMetrics = async (): Promise<SystemMetrics> => {
         `)
         .then((rows) => (rows as unknown as { in7: number; in30: number }[])[0]),
       inviteCount(),
-      // redeemed — the display names of members who joined via an invite,
-      // newest first. Joining to profiles excludes invites redeemed by a
-      // hidden test account, so the count tracks real members only.
+      // redeemed: the profiles join excludes hidden test accounts.
       db
         .select({ id: invites.id, name: profiles.displayName })
         .from(invites)
         .innerJoin(profiles, eq(profiles.id, invites.redeemedBy))
         .where(and(isNotNull(invites.redeemedAt), visible))
         .orderBy(desc(invites.redeemedAt)),
-      // pending / expired / revoked partition the un-redeemed invites.
-      // Pending names stay admin-only, so only the count ships.
+      // Partitions the un-redeemed invites; counts only.
       inviteCount(isActiveInvite),
       inviteCount(and(isNull(invites.redeemedAt), isNull(invites.revokedAt), lte(invites.expiresAt, sql`now()`))),
       inviteCount(and(isNull(invites.redeemedAt), isNotNull(invites.revokedAt))),
     ]);
 
   return {
-    // An aggregate without GROUP BY always returns exactly one row.
     members: {
       ...memberAgg,
       builtWeb,

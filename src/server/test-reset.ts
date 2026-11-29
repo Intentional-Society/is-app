@@ -6,12 +6,9 @@ import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { invites, profiles } from "./schema";
 
-// The long-lived e2e accounts, seeded by hand in prod Supabase (see
-// docs/doc-supabase.md) and by scripts/seed-e2e-users.mjs locally. E2E
-// signs in as these with a password instead of admin-provisioning a
-// fresh user per run, so CI never needs the service-role key. The key
-// is how a test names an account to the reset endpoint; the endpoint
-// accepts no other target, which keeps its writes on these rows.
+// The long-lived e2e accounts, seeded by hand in prod (docs/doc-supabase.md)
+// and by scripts/seed-e2e-users.mjs locally. Signing in with a password keeps
+// the service-role key out of CI. The reset endpoint accepts no other target.
 export const E2E_ACCOUNTS = {
   regular: "e2e-regular@testfake.local",
   admin: "e2e-admin@testfake.local",
@@ -23,25 +20,20 @@ export const E2E_ACCOUNT_KEYS = Object.keys(E2E_ACCOUNTS) as E2EAccountKey[];
 
 export const E2E_EMAILS: readonly string[] = Object.values(E2E_ACCOUNTS);
 
-// The state a reset leaves an account in.
-//   fresh     — no welcome markers and an empty profile: the next visit
-//               to `/` enters the welcome flow at its first step.
-//   onboarded — the three welcome markers stamped and a minimal profile
-//               saved, as if the member had just finished the welcome
-//               flow. `/` renders the signed-in home page.
+//   fresh     — an empty profile: `/` enters the welcome flow at step one.
+//   onboarded — the welcome markers stamped and a minimal profile saved:
+//               `/` renders the signed-in home page.
 export type E2EResetState = "fresh" | "onboarded";
 
 export type E2EResetRequest = { accounts: E2EAccountKey[]; state: E2EResetState };
 
-// Bio the onboarded state writes. The reset reports it back as
-// `expectedBio` so the e2e tripwire can tell this write from a bio
-// left over from before the reset.
+// Reported back as `expectedBio`, so the e2e tripwire can tell this write from
+// a stale bio.
 const ONBOARDED_BIO = "Seeded by the e2e reset.";
 
 const onboardedDisplayName = (key: E2EAccountKey): string => `E2E ${key[0].toUpperCase()}${key.slice(1)}`;
 
-// Reads the reset endpoint's JSON body. Every field is optional: no
-// body resets every account to fresh.
+// No body resets every account to fresh.
 export const parseResetRequest = (body: unknown): Parsed<E2EResetRequest> => {
   if (body === undefined || body === null) return { accounts: E2E_ACCOUNT_KEYS, state: "fresh" };
   const obj = asObject(body);
@@ -60,13 +52,10 @@ export const parseResetRequest = (body: unknown): Parsed<E2EResetRequest> => {
   };
 };
 
-// One physical `profiles` row as it stands immediately after the reset
-// writes. ctid/xmin pin the exact tuple and the txid that
-// last wrote it; inRecovery/serverAddr/searchPath/backendPid describe
-// the connection the read-back ran on. When the e2e tripwire fires
-// (a row that doesn't match what the reset wrote — the #149
-// write-loss/clobber shape), these separate a genuine stale read from
-// a duplicate tuple, a replica, or a schema-resolution mismatch.
+// One physical `profiles` row right after the reset. ctid/xmin pin the tuple and
+// its writing txid; the rest describe the connection the read ran on. When the
+// e2e tripwire fires (#149's write-loss shape), these tell a stale read from a
+// duplicate tuple, a replica, or a search_path mismatch.
 export type ResetReadBackRow = {
   ctid: string;
   xmin: string;
@@ -88,38 +77,26 @@ export type ResetAccountResult = {
   // What this reset wrote for the account.
   state: E2EResetState;
   expectedBio: string | null;
-  // The welcome flow's own verdict on the row read back: the first
-  // unfinished step, or null when onboarding is done. Null as well when
-  // there is no row to judge.
+  // The first unfinished welcome step on the row read back; null when done or
+  // when there is no row.
   welcomeStep: WelcomeStep | null;
-  // Every physical profile row for the id. Length 0 means no profile
-  // row at all (the account has never signed in on this database);
-  // length > 1 means duplicate tuples.
+  // Empty if the account never signed in on this database; more than one means
+  // duplicate tuples.
   rows: ResetReadBackRow[];
 };
 
-// What the reset endpoint responds with. The e2e tripwire in
-// tests/e2e/helpers/session.ts reads the response as this type.
+// Read by the e2e tripwire in tests/e2e/helpers/session.ts.
 export type ResetResult = {
   reset: number;
-  // ids the UPDATEs' RETURNING reported — one entry per row touched, so
-  // a duplicated id surfaces here as a repeat.
+  // One per row the UPDATEs touched, so a duplicate shows as a repeat.
   updatedIds: string[];
   accounts: ResetAccountResult[];
 };
 
-// Puts the named e2e accounts into a known state: deletes their invites
-// and rewrites their profile to `fresh` or `onboarded`. isAdmin is
-// preserved so the admin account keeps its flag across runs, and hidden
-// is forced on so a test account never shows in a member-facing view.
-// auth.users is not touched — the password and row stay put so the next
-// run can sign in again.
-//
-// After the writes, it reads each profile back for the e2e tripwire in
-// tests/e2e/helpers/session.ts: the UPDATE's RETURNING reports which
-// rows were touched, and a per-id SELECT of the physical tuple plus
-// connection state lets the caller tell a genuine stale read apart from
-// a duplicate tuple, a replica, or a schema-resolution mismatch.
+// Deletes the accounts' invites and rewrites their profiles, keeping isAdmin and
+// forcing hidden so a test account never shows to members. auth.users is left
+// alone, so the next run can sign in. Each profile is then read back for the
+// e2e tripwire.
 export const resetE2EUsers = async (
   request: E2EResetRequest = { accounts: E2E_ACCOUNT_KEYS, state: "fresh" },
 ): Promise<ResetResult> => {
@@ -131,12 +108,10 @@ export const resetE2EUsers = async (
   const targets = users.map((u) => ({ id: u.id, email: u.email, key: emailToKey.get(u.email) as E2EAccountKey }));
   const targetIds = users.map((u) => u.id);
 
-  // Separate autocommit statements rather than db.transaction: the
-  // reset needn't be atomic, and a multi-statement BEGIN/COMMIT over
-  // the Supabase transaction pooler was observed here (May 2026, #149
-  // bug 1; cf. supabase/supabase#43753) silently dropping its writes
-  // while still reporting success. The statements touch different rows,
-  // so they run concurrently.
+  // Autocommit statements, not db.transaction: the reset needn't be atomic,
+  // and a transaction over the pooler was seen here silently dropping its
+  // writes (#149; supabase/supabase#43753). They touch different rows, so they
+  // run concurrently.
   const wipe = {
     displayName: null,
     slug: null,
@@ -168,8 +143,7 @@ export const resetE2EUsers = async (
               ? {
                   ...wipe,
                   displayName: onboardedDisplayName(t.key),
-                  // Each account's own slug, so two accounts onboarded
-                  // side by side never contend for one.
+                  // Per account, so parallel resets never contend.
                   slug: `e2e-${t.key}`,
                   bio: ONBOARDED_BIO,
                   lastSignedAgreements: sql`now()`,
@@ -185,11 +159,8 @@ export const resetE2EUsers = async (
   ]);
   const updatedIds = updates.flat().map((r) => r.id);
 
-  // Read each id back on a fresh pooled connection, post-commit. No
-  // LIMIT, so a duplicate-tuple bug surfaces as rows.length > 1; ctid
-  // and xmin pin the tuple and its writing txid; pg_is_in_recovery /
-  // current_setting('search_path') / inet_server_addr characterise the
-  // connection this read happened to land on.
+  // Post-commit, on a fresh pooled connection. No LIMIT, so duplicate tuples
+  // show as extra rows.
   const accounts = await Promise.all(
     targets.map(async ({ id, email, key }): Promise<ResetAccountResult> => {
       const rows = (await db.execute(sql`
