@@ -1,22 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { ButtondownSubscriber } from "@/server/buttondown";
 import { runFirstProfileSaveSync, type UnsubscribeAlert } from "@/server/buttondown-sync";
 import { db } from "@/server/db";
-import { profilePrograms, profiles } from "@/server/schema";
+import { profilePrograms } from "@/server/schema";
 
 import { createFakeButtondownClient } from "./buttondown-fake";
-import { cleanup, createProgram, createUser } from "./helpers";
-
-const subscriberIdOf = async (profileId: string) =>
-  (
-    await db
-      .select({ buttondownSubscriberId: profiles.buttondownSubscriberId })
-      .from(profiles)
-      .where(eq(profiles.id, profileId))
-  )[0].buttondownSubscriberId;
+import { cleanup, createProgram, createUser, subscriberIdOf } from "./helpers";
 
 // A saved member with `email`, enrolled in a program tagged "weekly" unless
 // `enrolled` is false, and a fake client holding `existing` (its email is
@@ -39,7 +30,7 @@ const arrange = async (
     lastUpdatedProfile: new Date(),
   });
   if (opts.enrolled !== false) {
-    const programId = await createProgram({ buttondownTag: "weekly", ...(opts.slug ? { slug: opts.slug } : {}) });
+    const programId = await createProgram({ buttondownTag: "weekly", slug: opts.slug });
     await db.insert(profilePrograms).values({ profileId, programId });
   }
   const client = createFakeButtondownClient({

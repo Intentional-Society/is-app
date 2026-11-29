@@ -83,11 +83,25 @@ export const trackProgram = (id: string): string => {
 };
 
 // A program with a fresh id and a unique slug, deleted by cleanup().
-export const createProgram = async (values: Partial<typeof programs.$inferInsert> = {}): Promise<string> => {
+export const createProgram = async ({
+  slug,
+  name,
+  ...values
+}: Partial<typeof programs.$inferInsert> = {}): Promise<string> => {
   const id = randomUUID();
-  await db.insert(programs).values({ id, slug: `seed-${id.slice(0, 8)}`, name: "Test Program", ...values });
+  await db
+    .insert(programs)
+    .values({ id, slug: slug ?? `seed-${id.slice(0, 8)}`, name: name ?? "Test Program", ...values });
   return trackProgram(id);
 };
+
+export const subscriberIdOf = async (profileId: string) =>
+  (
+    await db
+      .select({ buttondownSubscriberId: profiles.buttondownSubscriberId })
+      .from(profiles)
+      .where(eq(profiles.id, profileId))
+  )[0].buttondownSubscriberId;
 
 // A real invite from createInvite; throws if one can't be made.
 export const mintInvite = async (createdBy: string, opts: Partial<Parameters<typeof createInvite>[0]> = {}) => {

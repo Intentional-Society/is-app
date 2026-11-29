@@ -24,7 +24,7 @@ describe("Admin programs API", () => {
   // A program seeded directly. The slug defaults to a random value so
   // independent seeds never collide; pass an explicit slug when a test
   // needs to exercise the slug uniqueness check.
-  const seedProgram = (name: string, slug?: string) => createProgram({ name, ...(slug ? { slug } : {}) });
+  const seedProgram = (name: string, slug?: string) => createProgram({ name, slug });
   const enroll = (programId: string, leftAt: Date | null = null) =>
     db.insert(profilePrograms).values({ profileId: member, programId, leftAt });
 
