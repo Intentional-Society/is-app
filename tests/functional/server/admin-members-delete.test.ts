@@ -104,10 +104,8 @@ describe("DELETE /api/admin/members/:id", () => {
   });
 
   it("deletes a member who redeemed an invite (redemption-pair check)", async () => {
-    // Regression for the #454 review: redeemed_by FK is ON DELETE SET NULL
-    // but redeemed_at has no FK, so the cascade alone leaves the pair
-    // inconsistent and the invites_redemption_pair check aborts the delete.
-    // Most members onboard by redeeming an invite, so this is the common case.
+    // #454: the cascade alone would half-null the redemption pair and abort the
+    // delete. Most members joined by invite.
     const inviter = await createUser({ displayName: "Inviter" });
     const target = await createUser({ displayName: "Redeemer" });
     const inviteId = await seedInvite({ createdBy: inviter, redeemedBy: target, redeemedAt: new Date() });

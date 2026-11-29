@@ -1,21 +1,15 @@
 import { expect, test } from "./helpers/fixtures";
 import { TIMEOUT_MS } from "./helpers/session";
 
-// Smoke coverage of /myweb's wiring: page loads, the WebBuilder
-// suggestion feed renders, the Done button toggles into View mode and
-// the Edit button toggles back. The rich relating-flow path is left to
-// PR 4's e2e once the welcome tour seeds enough relational data to
-// drive a populated suggestion feed.
+// Smoke coverage of /myweb: the page and feed render, and Done and Edit toggle
+// the mode.
 
 test.use({ user: "member" });
 
 test.describe("/myweb — tour pre-dismissed", () => {
   test.beforeEach(async ({ page }) => {
-    // The welcome tour fires whenever lastUpdatedWeb is null; tests in
-    // this block exercise the page wiring, not the tour, so pre-dismiss
-    // via the same sessionStorage key MyWeb checks on mount. Registered
-    // before the first page load: the link click below is a client-side
-    // navigation, which runs no init script.
+    // Pre-dismisses the welcome tour. Registered before the first load, since
+    // the client-side navigation below runs no init script.
     await page.addInitScript(() => {
       window.sessionStorage.setItem("isweb-welcome-tour-dismissed", "1");
     });

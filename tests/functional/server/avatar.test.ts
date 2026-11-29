@@ -127,10 +127,8 @@ describe("POST/DELETE /api/me/avatar", () => {
 
 describe("resolveAvatarUrls — a Storage failure degrades to initials", () => {
   it("returns a partial map instead of throwing when a batch sign fails", async () => {
-    // The bug this guards against: a batch-level Storage error — typically a
-    // 429 "too many connections" when a burst of renders all sign at once —
-    // used to throw, 500ing the whole page over a decorative avatar. Signing
-    // is best-effort, so a failure must leave the path unsigned (→ initials).
+    // A batch Storage error (often a 429) once 500ed the page; now the avatars
+    // fall back to initials.
     const error = {
       name: "StorageApiError",
       message: "Too many connections issued to the database",
@@ -169,12 +167,8 @@ describe("encodeAvatar — the wasm-fallback corruption guard (#469)", () => {
   it("returns a Buffer safe to hand to fetch as a binary body", async () => {
     const encoded = await encodeAvatar(await makeImage());
 
-    // The invariant that keeps replaceAvatar's Storage upload intact.
-    // sharp's WebAssembly build returns a SharedArrayBuffer-backed view,
-    // which undici stringifies rather than sending as bytes; encodeAvatar
-    // copies so this holds whichever runtime loaded. It passes trivially on
-    // a native runtime — the e2e avatar spec is what exercises the real
-    // upload path — but it pins the contract the copy exists to provide.
+    // Pins the copy that keeps uploads intact under sharp's WebAssembly build
+    // (see encodeAvatar). Trivial on a native runtime.
     expect(encoded.buffer instanceof SharedArrayBuffer).toBe(false);
   });
 });

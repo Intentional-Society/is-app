@@ -1,21 +1,9 @@
-// Shared probe-sequence definition for the Buttondown manual tests.
-//
-// Both the recorder (buttondown-api-golds.test.ts) and the replayer
-// (buttondown-replay.test.ts) import from this module so the sequence
-// is defined exactly once. The underscore prefix and the lack of a
-// `.test.ts` suffix keep vitest from collecting this file as a test.
-//
-// See docs/design-buttondown.md Appendix A for the canonical probe
-// table this module implements.
+// The probe sequence (docs/design-buttondown.md, Appendix A), shared by the
+// recorder and the replayer. Not a `.test.ts`, so vitest doesn't collect it.
 
 import { ButtondownApiError, type ButtondownClient, type ButtondownSubscriber } from "@/server/buttondown";
 
-// Username of the Buttondown newsletter every test-related
-// operator action must resolve to. `assertTestNewsletter` calls
-// `GET /v1/accounts/me`, which returns the single newsletter the
-// API key writes to, and refuses to proceed unless its username
-// matches — catches both wrong-account and wrong-newsletter-same-
-// account key swaps in .env.prod.
+// assertTestNewsletter refuses any key whose newsletter isn't this one.
 export const EXPECTED_TEST_NEWSLETTER_USERNAME = "intentional-society-api-tests";
 
 export const assertTestNewsletter = async (client: ButtondownClient): Promise<void> => {
@@ -46,12 +34,8 @@ export type ProbeResult = {
   result: unknown;
 };
 
-// Email literals used by the probes. Positions in the generated
-// seed: alice (1), bob (2), carol (3), dave (4 — untagged
-// unsubscribed non-member), frank (6 — super-tagged unsubscribed
-// member), henry (8 — 4-tag member used as the unsubscribe-then-
-// resubscribe target). The local part includes the position number
-// to keep emails unique across the alphabet-twice naming scheme.
+// dave (untagged) and frank (super-tagged) are the unsubscribed pair; henry is
+// the unsubscribe-then-resubscribe target.
 export const SEED_EMAILS = {
   alice: "alice.01@fixture.test",
   bob: "bob.02@fixture.test",
@@ -208,16 +192,9 @@ export const buildProbes = (): Probe[] => [
     run: async (client) => client.deleteSubscriber(PROBE_MISSING_ID),
   },
   {
-    // The definitive merge-vs-replace answer for #444. Create a
-    // subscriber holding a SECOND metadata key, then PATCH metadata
-    // with ONLY `name`. The recorded GET shows whether `external_id`
-    // survives — i.e. whether Buttondown merges server-side or
-    // replaces the whole blob. We record reality rather than assert it:
-    // the sync always sends a full merged blob (`{ ...existing, name }`),
-    // so other keys survive under either semantics; this probe just
-    // pins Buttondown's native behavior so the fake reproduces it.
-    // Self-contained (creates and deletes its own subscriber) so the
-    // sequence stays idempotent like probe 18.
+    // Merge or replace (#444): PATCH only `name` onto a subscriber with a
+    // second metadata key, and record whether it survives, for the fake to
+    // reproduce. Creates and deletes its own subscriber, staying idempotent.
     name: "20-patch-metadata-partial",
     run: async (client) => {
       const created = await client.createSubscriber({
@@ -235,17 +212,9 @@ export const buildProbes = (): Probe[] => [
   },
 ];
 
-// Driver. Both record and replay walk the probe list through this so
-// error capture and void-handling stay identical across worlds.
-// Errors of type ButtondownApiError are captured as a value in the
-// result stream; any other error propagates and aborts the run.
-//
-// err.message is omitted because it's a client-side construction
-// (the throw site in buttondown.ts assembles "<METHOD> subscriber:
-// <status> <body>"), not anything Buttondown returns — capturing it
-// would put data in typed_result that has no counterpart in
-// http_calls. Every piece (method, status, body) is in http_calls
-// already, so the string is reconstructable when debugging.
+// Shared by record and replay so both handle errors alike. A ButtondownApiError
+// is captured as a value; anything else aborts. err.message is left out: the
+// client builds it, and its parts are already in http_calls.
 export const runProbeSequence = async (client: ButtondownClient): Promise<ProbeResult[]> => {
   const ctx: ProbeContext = { seededByEmail: new Map(), createdSubscriber: null };
   const results: ProbeResult[] = [];

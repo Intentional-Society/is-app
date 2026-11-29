@@ -130,11 +130,8 @@ describe("getRelationSuggestions", () => {
     me = await createUser({ displayName: "Me" });
   });
 
-  // Assertions in this block scope to the test's own UUIDs rather than
-  // array lengths — the dev DB may carry seeded profiles (e2e admin,
-  // Welcome Tester) from local e2e runs, and those legitimately surface
-  // through sources 4 and 5. Length-based asserts would couple the
-  // tests to DB-cleanliness instead of the source logic under test.
+  // Asserts on the test's own ids, not lengths: seeded e2e profiles can
+  // surface through sources 4 and 5.
   it("a fresh user gets no person-targeted signals (sources 1–3) of their own", async () => {
     const { suggestions } = await feedFor();
     expect(suggestions.filter((c) => ["addedYou", "hint", "viaInviter"].includes(c.reason.type))).toEqual([]);

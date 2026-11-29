@@ -1,10 +1,5 @@
-// Route-level tests for the cron + admin Buttondown sync endpoints.
-//
-// These tests stand up the real Hono app and exercise its auth /
-// secret gates. The sync's effect on Buttondown isn't asserted here
-// (the core function has its own tests); these confirm the routes
-// reach the runner with the right arguments and reject unauthorized
-// callers.
+// The cron and admin sync routes: their gates, and the arguments they pass the
+// runner. The sync itself is tested elsewhere.
 
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -62,9 +57,7 @@ describe("Buttondown sync routes", () => {
     });
 
     it("rejects with 401 when CRON_SECRET is not set in env", async () => {
-      // The route must fail closed: even a request with a Bearer
-      // header should be rejected if the server has no secret set,
-      // otherwise the cron is effectively public.
+      // Fails closed: with no secret set, the cron would otherwise be public.
       expect((await cron("Bearer anything")).status).toBe(401);
     });
 
@@ -97,11 +90,8 @@ describe("Buttondown sync routes", () => {
     });
   });
 
-  // Inline resync wiring: program join/leave/admin-remove must each
-  // run a per-profile Buttondown sync after their DB write, so a tag
-  // change shows up within the request instead of waiting for the
-  // daily cron. The runner is exercised end-to-end with a stubbed
-  // global fetch that records every outbound call.
+  // Join, leave and admin-remove each resync the profile within the request,
+  // checked end to end against a stubbed fetch.
   describe("inline resync on program changes", () => {
     let memberId: string;
     let programId: string;
@@ -110,9 +100,7 @@ describe("Buttondown sync routes", () => {
 
     const buttondownResponse = (status: number, body: unknown): Response =>
       new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-    // A POST to /subscribers: the create path a member with no prior
-    // subscriber lands on, so the resync ran end-to-end against the real
-    // client.
+    // The create a member with no subscriber reaches.
     const createdSubscriber = () =>
       fetchSpy.mock.calls.find(
         ([url, init]) => String(url).endsWith("/v1/subscribers") && (init as RequestInit)?.method === "POST",
@@ -128,9 +116,7 @@ describe("Buttondown sync routes", () => {
       process.env.BUTTONDOWN_API_KEY = "test-key";
       process.env.BUTTONDOWN_SYNC_WRITE = "1";
 
-      // Canned Buttondown responses: 404 on the initial id/email
-      // lookup, 201 on create. Enough for the runner to walk a happy
-      // path and call createSubscriber, which is what we assert on.
+      // 404 on lookup, 201 on create.
       fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         if (url.includes("/v1/subscribers/")) return buttondownResponse(404, { detail: "not found" });
@@ -158,10 +144,8 @@ describe("Buttondown sync routes", () => {
     });
 
     it("inline resync retries the lock after a 500ms delay when briefly held", async () => {
-      // Pre-seed a held lock that expires in 200ms — shorter than the
-      // 500ms retry delay — so the first acquireLock fails and the
-      // second succeeds via the lease-expired steal path. Proves the
-      // retry runs end-to-end instead of bailing on the first miss.
+      // A lock expiring before the 500ms retry, so the first attempt fails and
+      // the retry takes it over.
       await db.execute(
         sql`INSERT INTO sync_locks (name, locked_until, acquired_by)
             VALUES (${BUTTONDOWN_LOCK_NAME}, now() + interval '200 milliseconds', 'test:hold-briefly')`,

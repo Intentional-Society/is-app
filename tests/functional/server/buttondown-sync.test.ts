@@ -18,17 +18,12 @@ const sampleSubscriber = (
   over: Partial<ButtondownSubscriber> & { id: string; email_address: string },
 ): ButtondownSubscriber => ({ type: "regular", tags: [], ...over });
 
-// One member's world: a profile with `email` (saved unless `saved` is false:
-// the sync creates subscribers only for saved profiles), enrolled in a
-// program tagged `tag` ("weekly" unless given; null for an untagged program),
-// other programs managing `alsoManaged`, and a fake client holding `existing`
-// with the member's email unless it says otherwise.
+// One member's world: a profile with `email` (saved unless `saved` is false),
+// in a program tagged `tag` ("weekly" by default; null for untagged), other
+// programs managing `alsoManaged`, and a fake client holding `existing`.
 //
-// `run` scopes the sync to this member alone. Without that, parallel test
-// files race on the shared dev DB: the reconciler picks up other workers'
-// profiles, writes their `buttondownSubscriberId`, and the membership-join
-// query sometimes returns nothing for this worker's profile. So every effect
-// the client records is this member's.
+// `run` scopes the sync to this member, since an unscoped run races parallel
+// files over the shared DB. Every recorded effect is this member's.
 const arrange = async (
   email: string,
   opts: {
@@ -205,10 +200,8 @@ describe("runButtondownSync (daily reconciler)", () => {
     expect(events.find((e) => e.action === action)).toBeDefined();
   });
 
-  // CSV-imported members carry full profile contents and memberships but
-  // a null lastUpdatedProfile until they first save in the app. The
-  // cutover bootstrap linked them to their pre-existing subscribers, so
-  // their tags must keep following their memberships.
+  // CSV-imported members are unsaved but linked to subscribers, so their tags
+  // must still follow their memberships.
   it("strips a left program's tag from an unsaved profile's existing subscriber", async () => {
     const { run, tagsOf } = await arrange("imported-leaver@example.com", {
       saved: false,
@@ -246,9 +239,7 @@ describe("runButtondownSync (daily reconciler)", () => {
     ]);
   });
 
-  // Defense in depth against an E2E or fixture user that somehow has
-  // a saved profile in prod. The reconciler must skip these before
-  // any client call and surface them in the summary.
+  // A test user in prod is skipped before any client call, and counted.
   it("skips a profile whose email ends in a reserved TLD", async () => {
     const { profileId, client, events, run } = await arrange("sweep-test@testfake.local");
     const summary = await run();
@@ -327,18 +318,8 @@ describe("runButtondownSync (daily reconciler)", () => {
   });
 });
 
-// buildSubscriberLookup picks the right strategy based on whether
-// the caller passed a profile scope. The broad daily reconciler
-// gets a single listSubscribers preload (cheap when the audience is
-// mostly correct); the inline per-profile resync gets the legacy
-// per-profile getSubscriber path (cheap when only one row matters).
-//
-// These are pure-function tests against a stub client — no DB —
-// because the broad path is impossible to exercise hermetically
-// through runButtondownSync under parallel-file vitest: an
-// unscoped run reads every profile in the shared dev DB and races
-// other workers. Asserting the strategy at the helper level keeps
-// the test deterministic.
+// Tested directly against a stub client, since an unscoped runButtondownSync
+// reads every profile in the shared DB and races other files.
 describe("buildSubscriberLookup", () => {
   const sub = sampleSubscriber;
   const makeSpyClient = (subscribers: ButtondownSubscriber[]) => ({

@@ -51,11 +51,8 @@ describe("GET /api/metrics", () => {
   });
 
   it("counts a seeded member's progress in the right buckets", async () => {
-    // Counts are global and the local DB is shared across parallel test
-    // files, so exact totals are unstable. Seed a known cohort and assert
-    // each bucket is at least our contribution — that catches a column or
-    // table wired to the wrong source (the bug class here) without racing
-    // other files' inserts and deletes.
+    // Totals race other files, so each bucket must be at least our seeded
+    // cohort, which still catches a figure wired to the wrong source.
     const member = await createUser({
       lastSignedAgreements: new Date(),
       currentIntention: "be present",

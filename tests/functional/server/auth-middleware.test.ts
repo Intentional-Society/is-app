@@ -91,10 +91,8 @@ describe("API auth middleware", () => {
     expect(mockCreateServerClient).not.toHaveBeenCalled();
   });
 
-  // The proxy (src/lib/supabase/middleware.ts) does the one canonical
-  // getUser() round-trip per request and forwards the validated User
-  // here. requireAuth must trust that header and skip its own
-  // Supabase call — that's the whole point of option (a).
+  // The proxy (src/lib/supabase/middleware.ts) already validated the user, so
+  // requireAuth must trust the header and skip its own Supabase call.
   it("trusts SUPABASE_USER_HEADER and skips the Supabase round-trip", async () => {
     const res = await app.request("/api/hello", {
       headers: { [SUPABASE_USER_HEADER]: encodeUser(fakeUser) },

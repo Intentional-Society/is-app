@@ -141,10 +141,8 @@ describe("createButtondownClient", () => {
     });
 
     it("surfaces a duplicate email as a 400 ButtondownApiError (Buttondown's email_already_exists)", async () => {
-      // Buttondown rejects a duplicate create with 400 email_already_exists,
-      // not 409 — see Appendix A probe 10's gold. The sync's get-before-create
-      // makes this a rare race; when it happens it throws like any other
-      // non-2xx and the next cron's lookup finds the existing subscriber.
+      // 400, not 409 (probe 10). A rare race, after which the next cron finds
+      // the subscriber.
       const { client } = clientWith([[400, { code: "email_already_exists" }]]);
       await expect(client.createSubscriber({ email_address: "alice@example.com", tags: [] })).rejects.toMatchObject({
         name: "ButtondownApiError",
@@ -219,12 +217,7 @@ describe("createButtondownClient", () => {
     });
   });
 
-  // Wire-level guard against ever hitting Buttondown with a test
-  // fixture email. RFC 6761 reserves .test/.example/.invalid/.localhost
-  // and RFC 6762 reserves .local — none can be a real deliverable
-  // address. The sync layer also filters these before reaching the
-  // client; this is the belt-and-suspenders layer for a future caller
-  // that bypasses the sync.
+  // The wire-level guard, for any caller that bypasses the sync's own filter.
   describe("reserved-TLD wire guard", () => {
     type Client = ReturnType<typeof createButtondownClient>;
     const reservedCalls: [string, (client: Client) => Promise<unknown>][] = [
@@ -239,10 +232,7 @@ describe("createButtondownClient", () => {
       expect(fetcher).not.toHaveBeenCalled();
     });
 
-    // The manual record/seed scripts opt out of the guard so they can
-    // operate on the api-tests newsletter's @fixture.test audience.
-    // Without this, both scripts break (and seed-fixtures empties the
-    // newsletter, then can't recreate anyone). See docs Appendix A.
+    // The record and seed scripts need the @fixture.test audience (Appendix A).
     it.each(reservedCalls)("%s reaches the wire for a reserved-TLD email when opted out", async (_name, call) => {
       const { fetcher, client } = clientWith(undefined, { allowReservedTestEmails: true });
       await call(client);

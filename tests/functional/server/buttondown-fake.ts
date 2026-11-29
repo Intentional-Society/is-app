@@ -1,20 +1,7 @@
-// In-memory fake Buttondown server for tests.
-//
-// Satisfies the ButtondownClient interface defined in
-// src/server/buttondown.ts. Tests seed an initial audience via
-// `initialSubscribers`, run the code under test, and then assert
-// against:
-//   - `effects` — the ordered list of mutation attempts (create /
-//     update), tagged with whether they were dry-run.
-//   - `subscribers` — the post-mutation in-memory store.
-//
-// The fake honors the same write/dry-run semantics as the real
-// client: mutations are recorded as effects regardless, but only
-// actually mutate the store when constructed with write=true.
-//
-// Lives under tests/ rather than src/ because it's test-only
-// infrastructure. The shape mirrors src/server/buttondown.ts's
-// public surface and the two files are kept in sync by hand.
+// An in-memory ButtondownClient, kept in sync with src/server/buttondown.ts by
+// hand. Tests seed `initialSubscribers`, then assert on `effects` (every
+// mutation attempt, dry-run or not) and `subscribers` (the store, which only
+// changes when write=true).
 
 import {
   type ButtondownAccount,
@@ -26,9 +13,7 @@ import {
   type UpdateSubscriberInput,
 } from "@/server/buttondown";
 
-// Default account identity the fake reports from getAccount(). The
-// username matches what the real api-tests key resolves to, so
-// assertTestNewsletter passes during replay without per-test setup.
+// Matches the real api-tests key, so assertTestNewsletter passes in replay.
 const DEFAULT_FAKE_ACCOUNT: ButtondownAccount = {
   username: "intentional-society-api-tests",
 };
@@ -36,9 +21,7 @@ const DEFAULT_FAKE_ACCOUNT: ButtondownAccount = {
 export type FakeButtondownConfig = {
   write: boolean;
   initialSubscribers?: ButtondownSubscriber[];
-  // Override the fake's account identity. Defaults to an api-tests
-  // shape so the sanity check passes. Pass a mismatched username
-  // to exercise the failure path.
+  // A mismatched username exercises assertTestNewsletter's failure path.
   account?: ButtondownAccount;
 };
 
@@ -55,20 +38,13 @@ export type FakeButtondownClient = ButtondownClient & {
 let fakeIdCounter = 0;
 const nextFakeId = () => `fakesub_${++fakeIdCounter}`;
 
-// Real Buttondown returns each subscriber's `tags` array sorted
-// ascending by tag name, regardless of the order the tags were
-// supplied in. The fake mirrors that so consumers don't accidentally
-// depend on insertion order — code that works against the fake will
-// then keep working against the real API.
+// Buttondown returns tags sorted, so code can't come to rely on insertion order.
 const sortTags = (tags: string[]): string[] => [...tags].sort();
 
 export const createFakeButtondownClient = (config: FakeButtondownConfig = { write: true }): FakeButtondownClient => {
   const subscribers = new Map<string, ButtondownSubscriber>();
   for (const s of config.initialSubscribers ?? []) {
-    // Real Buttondown always returns `metadata` as an object — a
-    // metadata-less subscriber comes back as `{}`, not absent (confirmed
-    // by the re-recorded golds, Appendix A). Normalize seeds to match so
-    // the fake's reads deep-equal the real ones.
+    // Buttondown returns `{}` for no metadata, never absent (Appendix A golds).
     subscribers.set(s.id, { ...s, tags: sortTags(s.tags), metadata: { ...(s.metadata ?? {}) } });
   }
   const account: ButtondownAccount = { ...(config.account ?? DEFAULT_FAKE_ACCOUNT) };
@@ -112,10 +88,8 @@ export const createFakeButtondownClient = (config: FakeButtondownConfig = { writ
         return { dryRun: true, intent: "create", payload: input };
       }
       if (findByEmail(input.email_address)) {
-        // Real Buttondown returns 400 email_already_exists for a
-        // duplicate create — see probe 10's gold. Match the status;
-        // the message text is whatever, since replay compares {name,
-        // status} only.
+        // 400 email_already_exists (probe 10). Replay compares only name and
+        // status.
         throw new ButtondownApiError(400, "fake: duplicate email");
       }
       const sub: ButtondownSubscriber = {
@@ -142,11 +116,7 @@ export const createFakeButtondownClient = (config: FakeButtondownConfig = { writ
       const sub = subscribers.get(id);
       if (!sub) throw new ButtondownApiError(404, "fake: subscriber not found");
       if (patch.email_address !== undefined && findByEmail(patch.email_address) !== undefined) {
-        // Real Buttondown rejects PATCH email_address when any
-        // subscriber (including the one being patched) already has
-        // that email — so PATCHing to the value the row currently
-        // holds is itself a 400, not a no-op. Probe 13 documents
-        // this wire surprise.
+        // Even PATCHing a row to its own current email is a 400 (probe 13).
         throw new ButtondownApiError(400, "fake: email already in use");
       }
       const updated: ButtondownSubscriber = {
@@ -154,11 +124,7 @@ export const createFakeButtondownClient = (config: FakeButtondownConfig = { writ
         ...(patch.email_address !== undefined ? { email_address: patch.email_address } : {}),
         ...(patch.tags !== undefined ? { tags: sortTags(patch.tags) } : {}),
         ...(patch.type !== undefined ? { type: patch.type } : {}),
-        // Whole-blob replace: a PATCH carrying `metadata` sets the
-        // entire object, dropping any key not in the new blob — probe 20
-        // confirms Buttondown replaces rather than server-side merges.
-        // The sync only ever sends a full merged blob (`{ ...existing,
-        // name }`), so other keys survive every production write.
+        // Buttondown replaces the whole blob rather than merging (probe 20).
         ...(patch.metadata !== undefined ? { metadata: { ...patch.metadata } } : {}),
       };
       subscribers.set(id, updated);

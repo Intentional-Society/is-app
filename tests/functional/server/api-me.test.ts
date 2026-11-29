@@ -6,9 +6,7 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-// Stub the privileged client so PUT /me's auth.users metadata sync is
-// observable without a real GoTrue round-trip (the test users are raw
-// SQL inserts, not GoTrue-created accounts).
+// Observes the auth metadata sync; the test users aren't GoTrue accounts.
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: {
     auth: { admin: { updateUserById: vi.fn().mockResolvedValue({ data: {}, error: null }) } },
@@ -23,10 +21,7 @@ vi.mock("@sentry/nextjs", () => ({
   flush: vi.fn().mockResolvedValue(true),
 }));
 
-// Stub the Buttondown runner so the inline hooks PUT /me fires are
-// observable without a live key (the real fns soft-skip when
-// BUTTONDOWN_API_KEY is unset, so these no-op spies are behaviorally
-// equivalent for every other test in the file).
+// Observes PUT /me's Buttondown hooks. Without a key the real ones no-op too.
 vi.mock("@/server/buttondown-runner", () => ({
   runButtondownSyncForServer: vi.fn().mockResolvedValue({ status: "skipped", reason: "api_key_missing" }),
   runFirstProfileSaveForServer: vi.fn().mockResolvedValue(undefined),
@@ -49,12 +44,9 @@ const mockCaptureException = vi.mocked(Sentry_captureException);
 const mockResync = vi.mocked(runProfileResyncForServer);
 const mockFirstSave = vi.mocked(runFirstProfileSaveForServer);
 
-// Unique per run: upsertProfile derives the profile slug via toSlug,
-// which hits a global unique constraint, and parallel test files share
-// one DB — a fixed "Test User" collides with profiles.test.ts. The
-// trailing letter keeps the slug from ending in digits: nextSlug
-// increments a trailing number ("…-639" → "…-640") instead of
-// appending the -2/-3 the permutation tests assert.
+// Unique per run, since derived slugs are globally unique across parallel
+// files. The trailing letter stops nextSlug incrementing a trailing number
+// instead of appending the -2 the permutation tests expect.
 const TEST_DISPLAY_NAME = `Test User ${randomUUID().slice(0, 8)}z`;
 
 // Every test signs in as a fresh auth user with no profile row; a describe
@@ -87,9 +79,7 @@ describe("GET /api/me", () => {
     const res = await app.request("/api/me");
 
     expect(res.status).toBe(200);
-    // Strict equality: the self shape is explicit. Any accidental
-    // field addition or omission will fail this assertion loudly.
-    // Programs intentionally absent — they're not a profile field.
+    // Strict, so an added or dropped field fails.
     expect(await res.json()).toEqual({
       id: testUserId,
       email: `${testUserId}@testfake.local`,
@@ -195,9 +185,7 @@ describe("PUT /api/me", () => {
     expect((await res.json()).profile.slug).toBe(toSlug(`Backfilled ${TEST_DISPLAY_NAME}`));
   });
 
-  // Display names may repeat; only the URL is unique. A derived-slug
-  // clash permutes (-2, then increments) so a name twin still gets a
-  // readable URL.
+  // Names repeat; a derived slug that clashes permutes (-2, then increments).
   it.each([
     ["second member gets -2", [""], "-2"],
     ["third member increments past -2", ["", "-2"], "-3"],
@@ -265,9 +253,7 @@ describe("PUT /api/me", () => {
   });
 
   it("still succeeds (and captures) when the metadata sync fails", async () => {
-    // GoTrue returns an error: the profile write already committed, so the
-    // request must still succeed — the greeting just stays stale until the
-    // next edit, and the failure is captured rather than thrown.
+    // The profile write already committed, so the request still succeeds.
     mockUpdateUserById.mockResolvedValueOnce({
       data: { user: null },
       error: { message: "gotrue down" },
@@ -281,9 +267,8 @@ describe("PUT /api/me", () => {
   });
 
   it("pushes a Buttondown name resync on a subsequent name edit", async () => {
-    // A profile that has already been saved once → not a first save.
-    // An explicit slug keeps the rename from triggering slug-backfill
-    // (and its unique-constraint collision with parallel test files).
+    // Saved once already, so not a first save. The explicit slug avoids a
+    // backfill colliding with parallel files.
     await insertProfile({
       displayName: "Old Name",
       slug: `sub-edit-${testUserId.slice(0, 8)}`,
@@ -403,9 +388,7 @@ describe("PUT /api/me intention timestamp", () => {
     expect((await putMe({ bio: "Just updating my bio." })).status).toBe(200);
     const row = await profileRow();
     expect(row.bio).toBe("Just updating my bio.");
-    // The whole point of the conditional stamp: the /intentions cloud
-    // orders "freshest on top" by intentionUpdatedAt, so editing a bio
-    // (or any other field) must not float a stale intention to the top.
+    // Editing a bio must not float a stale intention to the top of the cloud.
     expect(row.intentionUpdatedAt?.getTime()).toBe(OLD.getTime());
   });
 

@@ -17,12 +17,7 @@ import { profiles } from "@/server/schema";
 
 import { cleanup, createUser, deleteUserAndProfile, fakeUser, insertAuthUser } from "./helpers";
 
-// Unique per run: toSlug(displayName) feeds the global profiles slug
-// unique constraint, and parallel test files share one DB — a fixed
-// "Test User" collides with api-me.test.ts on the derived slug. The
-// trailing letter keeps the slug from ending in digits: nextSlug
-// increments a trailing number ("…-639" → "…-640") instead of
-// appending the -2 these tests assert.
+// Unique per run, as in api-me.test.ts.
 const TEST_DISPLAY_NAME = `Test User ${randomUUID().slice(0, 8)}z`;
 
 const profileRows = (id: string) => db.select().from(profiles).where(eq(profiles.id, id));

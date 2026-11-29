@@ -7,10 +7,7 @@ import { acquireLock, releaseLock } from "@/server/sync-locks";
 
 const LOCK_NAME = "test-lock-buttondown";
 
-// Scope every read/write to this test's lock name. Vitest runs files
-// in parallel against the shared dev DB, so concurrent routes tests
-// can have a "buttondown" lock row in flight; an unscoped query
-// counts those and breaks length assertions.
+// Parallel files can hold a "buttondown" lock, so every query is scoped.
 const rowsForOurLock = () => db.select().from(syncLocks).where(eq(syncLocks.name, LOCK_NAME));
 const wipeOurLock = () => db.delete(syncLocks).where(eq(syncLocks.name, LOCK_NAME));
 

@@ -1,13 +1,7 @@
-// Tests for the pure helpers in scripts/ensure-deps.mjs.
+// Tests for scripts/ensure-deps.mjs's helpers; here for the node environment.
 //
-// The script is a local workflow preflight rather than server code, but the
-// functional-server Vitest project gives it the node environment it needs.
-//
-// checkSingleSharp is asserted against the repo's real lockfile at the bottom
-// of this file. CI runs `npx biome ci .` and `npm run test:functional` rather
-// than `npm run lint`, so the script's own CLI never executes there — that
-// assertion is what makes the guard a required check rather than a local-only
-// courtesy.
+// CI never runs the script itself, so the check against the real lockfile at
+// the bottom is what makes checkSingleSharp a required check.
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
