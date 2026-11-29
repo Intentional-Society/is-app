@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { toSlug } from "@/lib/slug";
 import { db } from "@/server/db";
 import {
-  getProfileForAdmin,
   getProfileForMember,
   getProfileForSelf,
   listHiddenMembers,
@@ -272,12 +271,6 @@ describe("getProfileForMember", () => {
   it("returns null for an unknown id", async () => {
     const profile = await getProfileForMember(randomUUID());
     expect(profile).toBeNull();
-  });
-});
-
-describe("getProfileForAdmin stub", () => {
-  it("getProfileForAdmin throws NotImplemented", async () => {
-    await expect(getProfileForAdmin()).rejects.toThrow(/NotImplemented/);
   });
 });
 

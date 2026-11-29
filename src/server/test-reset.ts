@@ -3,6 +3,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { type WelcomeStep, welcomeEntryStep } from "@/lib/welcomeEntryStep";
 
 import { db } from "./db";
+import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { invites, profiles } from "./schema";
 
 // The long-lived e2e accounts, seeded by hand in prod Supabase (see
@@ -41,10 +42,11 @@ const onboardedDisplayName = (key: E2EAccountKey): string => `E2E ${key[0].toUpp
 
 // Reads the reset endpoint's JSON body. Every field is optional: no
 // body resets every account to fresh.
-export const parseResetRequest = (body: unknown): E2EResetRequest | { error: string } => {
+export const parseResetRequest = (body: unknown): Parsed<E2EResetRequest> => {
   if (body === undefined || body === null) return { accounts: E2E_ACCOUNT_KEYS, state: "fresh" };
-  if (typeof body !== "object" || Array.isArray(body)) return { error: "body must be a JSON object" };
-  const { account, state } = body as { account?: unknown; state?: unknown };
+  const obj = asObject(body);
+  if (!obj) return NOT_AN_OBJECT;
+  const { account, state } = obj;
 
   if (account !== undefined && !E2E_ACCOUNT_KEYS.includes(account as E2EAccountKey)) {
     return { error: `account must be one of: ${E2E_ACCOUNT_KEYS.join(", ")}` };
@@ -122,16 +124,12 @@ export const resetE2EUsers = async (
   request: E2EResetRequest = { accounts: E2E_ACCOUNT_KEYS, state: "fresh" },
 ): Promise<ResetResult> => {
   const emailToKey = new Map<string, E2EAccountKey>(request.accounts.map((key) => [E2E_ACCOUNTS[key], key]));
-  const emailList = sql.join(
-    [...emailToKey.keys()].map((e) => sql`${e}`),
-    sql`, `,
-  );
-  const users = (await db.execute(sql`SELECT id, email FROM auth.users WHERE email IN (${emailList})`)) as unknown as {
-    id: string;
-    email: string;
-  }[];
+  const users = (await db.execute(
+    sql`SELECT id, email FROM auth.users WHERE email IN ${[...emailToKey.keys()]}`,
+  )) as unknown as { id: string; email: string }[];
   if (users.length === 0) return { reset: 0, updatedIds: [], accounts: [] };
   const targets = users.map((u) => ({ id: u.id, email: u.email, key: emailToKey.get(u.email) as E2EAccountKey }));
+  const targetIds = users.map((u) => u.id);
 
   // Separate autocommit statements rather than db.transaction: the
   // reset needn't be atomic, and a multi-statement BEGIN/COMMIT over
@@ -160,12 +158,7 @@ export const resetE2EUsers = async (
     hidden: true,
   };
   const [, updates] = await Promise.all([
-    db.delete(invites).where(
-      inArray(
-        invites.createdBy,
-        targets.map((t) => t.id),
-      ),
-    ),
+    db.delete(invites).where(inArray(invites.createdBy, targetIds)),
     Promise.all(
       targets.map((t) =>
         db

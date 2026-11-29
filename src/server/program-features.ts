@@ -14,6 +14,11 @@ import { profilePrograms, programFeatures, programs } from "./schema";
 
 export type FeatureAccess = { error: "not_found" } | { participant: boolean };
 
+// True when the id names a program, archived or not.
+export const programExists = async (programId: string): Promise<boolean> =>
+  isUuid(programId) &&
+  (await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId))).length > 0;
+
 // Resolves the caller's standing for one feature of one program. "not_found"
 // covers every reason the feature isn't there: an unknown key, a missing or
 // archived program, or a feature that isn't attached. Otherwise the feature
@@ -81,10 +86,7 @@ export type AdminProgramFeature = ProgramFeatureDefinition & { attached: boolean
 export const listFeaturesForAdmin = async (
   programId: string,
 ): Promise<{ features: AdminProgramFeature[] } | { error: "not_found" }> => {
-  if (!isUuid(programId)) return { error: "not_found" };
-  const [program] = await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId));
-  if (!program) return { error: "not_found" };
-
+  if (!(await programExists(programId))) return { error: "not_found" };
   const attached = new Set(await listAttachedFeatureKeys(programId));
   return { features: PROGRAM_FEATURES.map((f) => ({ ...f, attached: attached.has(f.key) })) };
 };
@@ -96,10 +98,7 @@ export const setFeatureAttached = async (
   attached: boolean,
 ): Promise<{ ok: true } | { error: "not_found" | "unknown_feature" }> => {
   if (!isProgramFeatureKey(featureKey)) return { error: "unknown_feature" };
-  if (!isUuid(programId)) return { error: "not_found" };
-
-  const [program] = await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId));
-  if (!program) return { error: "not_found" };
+  if (!(await programExists(programId))) return { error: "not_found" };
 
   if (attached) {
     await db.insert(programFeatures).values({ programId, featureKey }).onConflictDoNothing();

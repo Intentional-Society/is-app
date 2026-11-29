@@ -1,10 +1,9 @@
-// Shared runner that wires the Buttondown sync core to production
-// concerns: env-keyed real client, the concurrency lock, structured
-// logging, and Sentry alerting for unsubscribed members.
+// Wires the Buttondown sync core to production concerns: the env-keyed real
+// client, the concurrency lock, structured logging, and Sentry alerting.
 //
-// Two entry points share this runner: the cron endpoint (one fixed
-// `acquiredBy` per scheduled run) and the admin "Sync now" buttons
-// (one per click, identified by the admin's profile id).
+// Entry points: the cron endpoint and the admin "Sync now" buttons run the
+// broad sweep (runButtondownSyncForServer); the inline hooks on first
+// profile save and on membership or name changes run one profile.
 
 import { captureException as Sentry_captureException, captureMessage as Sentry_captureMessage } from "@sentry/nextjs";
 import { log } from "next-axiom";
@@ -13,7 +12,6 @@ import { createButtondownClient } from "./buttondown";
 import {
   runButtondownSync,
   runFirstProfileSaveSync,
-  type SyncLogEvent,
   type SyncRunSummary,
   type UnsubscribeAlert,
 } from "./buttondown-sync";
@@ -21,6 +19,11 @@ import { acquireLock, releaseLock } from "./sync-locks";
 
 // The sync_locks row every Buttondown sync run holds while it works.
 export const BUTTONDOWN_LOCK_NAME = "buttondown";
+
+// Lock #4 from the design doc's "Prod-only by construction": the cron and the
+// inline hooks write only where BUTTONDOWN_SYNC_WRITE=1; anywhere else they
+// dry-run. The admin buttons choose write or dry-run explicitly.
+export const syncWriteEnabled = (): boolean => process.env.BUTTONDOWN_SYNC_WRITE === "1";
 
 export type RunButtondownSyncOptions = {
   // Identifier for this run, recorded on the lock and in every log
@@ -31,14 +34,11 @@ export type RunButtondownSyncOptions = {
   // Whether this run is allowed to write. The client itself enforces
   // the gate; the runner threads it through and uses it in logs.
   write: boolean;
-  // Narrow the reconciler to a specific set of profiles. Used by the
-  // per-profile resync paths so an inline hook doesn't walk the whole
-  // audience. Omit for the daily broad sweep.
+  // Narrow the reconciler to a specific set of profiles, so an inline hook
+  // doesn't walk the whole audience. Omit for the daily broad sweep.
   scopeProfileIds?: string[];
-  // If the lock is held by another run on the first try, sleep this
-  // long and retry — once per retry. Inline resyncs use this to hide
-  // brief contention (the typical run is sub-second); the cron and
-  // admin buttons leave it 0 so a held lock surfaces immediately.
+  // If the lock is held by another run, sleep lockRetryDelayMs and retry, up
+  // to lockRetries times. Default 0: a held lock surfaces immediately.
   lockRetries?: number;
   lockRetryDelayMs?: number;
 };
@@ -47,225 +47,155 @@ export type RunResult =
   | { status: "ok"; summary: SyncRunSummary }
   | { status: "skipped"; reason: "api_key_missing" | "lock_held" };
 
-const isSyncLogEvent = (event: SyncLogEvent): event is SyncLogEvent => event !== undefined;
-
 // The fingerprint gives each member their own issue; Sentry's default
 // grouping (message + stack) would merge every member into one.
 export const captureUnsubscribeAlert = (alert: UnsubscribeAlert, tags: Record<string, string>): void => {
   Sentry_captureException(new Error("buttondown.unsubscribed_member"), {
     fingerprint: ["buttondown.unsubscribed_member", alert.profileId],
-    extra: {
-      profileId: alert.profileId,
-      email: alert.email,
-      programSlugsHeld: alert.programSlugsHeld,
-      buttondownTagsOnSubscriber: alert.buttondownTagsOnSubscriber,
-    },
+    extra: { ...alert },
     tags: { feature: "buttondown-sync", ...tags },
   });
 };
 
+// The real client, logging one "buttondown http" event per call.
+const httpClient = (apiKey: string, write: boolean, fields: Record<string, string>) =>
+  createButtondownClient({ apiKey, write, logger: (event) => log.info("buttondown http", { ...event, ...fields }) });
+
+const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
 export const runButtondownSyncForServer = async (options: RunButtondownSyncOptions): Promise<RunResult> => {
   const runId = options.acquiredBy;
 
-  // Lock #2 from the design doc's "Prod-only by construction" — the
-  // sync is a no-op in any environment without the API key. This is
-  // the only gate the inline first-save path will share with this
-  // path, so it's intentionally a soft skip rather than an error.
-  if (!process.env.BUTTONDOWN_API_KEY) {
+  // Lock #2 from the design doc's "Prod-only by construction" — the sync is a
+  // no-op in any environment without the API key, a soft skip rather than an
+  // error.
+  const apiKey = process.env.BUTTONDOWN_API_KEY;
+  if (!apiKey) {
     log.warn("buttondown sync", { action: "skipped-api-key-missing", acquiredBy: runId });
     return { status: "skipped", reason: "api_key_missing" };
   }
 
-  // Track attempts and total wait so Axiom can answer "how often
-  // does retry save us?" Per-attempt outcome stays implicit — only
-  // the final ack (lock-acquired) or final fail (skipped-lock-held)
-  // is logged, both carrying the same attempts/waitedMs fields.
+  // Attempts and total wait ride on the final ack (lock-acquired) or fail
+  // (skipped-lock-held), so Axiom can answer "how often does retry save us?"
   const lockRetries = options.lockRetries ?? 0;
   const lockRetryDelayMs = options.lockRetryDelayMs ?? 0;
   let attempts = 1;
-  let waitedMs = 0;
   let got = await acquireLock(BUTTONDOWN_LOCK_NAME, runId);
   while (!got && attempts <= lockRetries) {
     await new Promise((resolve) => setTimeout(resolve, lockRetryDelayMs));
-    waitedMs += lockRetryDelayMs;
     attempts++;
     got = await acquireLock(BUTTONDOWN_LOCK_NAME, runId);
   }
+  const lockFields = { acquiredBy: runId, attempts, waitedMs: (attempts - 1) * lockRetryDelayMs };
   if (!got) {
-    log.warn("buttondown sync", {
-      action: "skipped-lock-held",
-      acquiredBy: runId,
-      attempts,
-      waitedMs,
-    });
-    // A held lock that survives every retry means the previous
-    // invocation is still running well past its expected window —
-    // that's a real signal, not just noise. Send it to Sentry so it
-    // pages; the fingerprint stays stable so an operator sees one
-    // issue per ongoing overlap, not one per cron.
+    log.warn("buttondown sync", { action: "skipped-lock-held", ...lockFields });
+    // A lock held through every retry means the previous run is still going
+    // well past its expected window — a real signal, so it pages. The
+    // fingerprint stays stable: one issue per ongoing overlap, not one per
+    // cron.
     Sentry_captureMessage("buttondown.sync_lock_held", {
       level: "warning",
       tags: { feature: "buttondown-sync", action: "skipped-lock-held", acquiredBy: runId },
-      extra: { attempts, waitedMs },
+      extra: { attempts, waitedMs: lockFields.waitedMs },
     });
     return { status: "skipped", reason: "lock_held" };
   }
-  log.info("buttondown sync", {
-    action: "lock-acquired",
-    acquiredBy: runId,
-    attempts,
-    waitedMs,
-  });
+  log.info("buttondown sync", { action: "lock-acquired", ...lockFields });
 
   try {
-    const client = createButtondownClient({
-      apiKey: process.env.BUTTONDOWN_API_KEY,
-      write: options.write,
-      logger: (event) => {
-        log.info("buttondown http", { ...event, runId });
-      },
-    });
-
     const summary = await runButtondownSync({
-      client,
+      client: httpClient(apiKey, options.write, { runId }),
       runId,
       write: options.write,
       scopeProfileIds: options.scopeProfileIds,
       log: (event) => {
-        if (isSyncLogEvent(event)) {
-          // Project each structured event into next-axiom with the
-          // "buttondown sync" message; downstream Axiom queries filter
-          // on that and split on fields.action.
-          log.info("buttondown sync", event as unknown as Record<string, unknown>);
-        }
-        // Per-profile errors are signal worth paging on. The sync
-        // core keeps going (so one bad profile doesn't kill the run)
-        // and we re-raise here as a Sentry exception so the alert
-        // story doesn't depend on parsing Axiom logs.
+        // Axiom queries filter on the "buttondown sync" message and split
+        // on fields.action.
+        log.info("buttondown sync", event);
+        // The sync core keeps going past a per-profile error (so one bad
+        // profile doesn't kill the run); re-raising it to Sentry here keeps
+        // the alert story independent of parsing Axiom logs.
         if (event.action === "error") {
           Sentry_captureException(new Error("buttondown.sync_profile_error"), {
-            tags: {
-              feature: "buttondown-sync",
-              action: "sync-error",
-              runId,
-              errorKind: event.errorKind,
-            },
+            tags: { feature: "buttondown-sync", action: "sync-error", runId, errorKind: event.errorKind },
             extra: { profileId: event.profileId, message: event.message },
           });
         }
       },
-      raiseUnsubscribeAlert: (alert: UnsubscribeAlert) => {
-        captureUnsubscribeAlert(alert, { runId, acquiredBy: runId });
-      },
+      raiseUnsubscribeAlert: (alert) => captureUnsubscribeAlert(alert, { runId, acquiredBy: runId }),
     });
-
     return { status: "ok", summary };
   } finally {
     await releaseLock(BUTTONDOWN_LOCK_NAME, runId);
   }
 };
 
-/**
- * Best-effort inline hook called from PUT /me on the first save.
- * Swallows all failures: profile-save UX is the priority and the
- * cron is the safety net for whatever this misses. Soft-skips when
- * BUTTONDOWN_API_KEY isn't set (dev / preview).
- */
-export const runFirstProfileSaveForServer = async (params: {
-  profileId: string;
-  email: string;
-  write: boolean;
-}): Promise<void> => {
-  if (!process.env.BUTTONDOWN_API_KEY) return;
-  const runId = `first-save:${params.profileId}`;
+// Best-effort inline hook called from PUT /me on the first save. Swallows all
+// failures: profile-save UX is the priority and the cron is the safety net
+// for whatever this misses. Soft-skips when BUTTONDOWN_API_KEY isn't set
+// (dev / preview).
+export const runFirstProfileSaveForServer = async (params: { profileId: string; email: string }): Promise<void> => {
+  const apiKey = process.env.BUTTONDOWN_API_KEY;
+  if (!apiKey) return;
+  const { profileId } = params;
+  const runId = `first-save:${profileId}`;
+  const write = syncWriteEnabled();
   try {
-    const client = createButtondownClient({
-      apiKey: process.env.BUTTONDOWN_API_KEY,
-      write: params.write,
-      logger: (event) => {
-        log.info("buttondown http", { ...event, runId, path_kind: "first-profile-save" });
-      },
-    });
     await runFirstProfileSaveSync({
-      profileId: params.profileId,
-      email: params.email,
-      client,
-      raiseUnsubscribeAlert: (alert: UnsubscribeAlert) => {
-        captureUnsubscribeAlert(alert, { path: "first-profile-save", runId });
-      },
+      ...params,
+      client: httpClient(apiKey, write, { runId, path_kind: "first-profile-save" }),
+      raiseUnsubscribeAlert: (alert) => captureUnsubscribeAlert(alert, { path: "first-profile-save", runId }),
     });
-    log.info("buttondown sync", {
-      action: "first-profile-save-applied",
-      profileId: params.profileId,
-      runId,
-      write: params.write,
-    });
+    log.info("buttondown sync", { action: "first-profile-save-applied", profileId, runId, write });
   } catch (err) {
-    log.warn("buttondown sync", {
-      action: "first-profile-save-failed",
-      profileId: params.profileId,
-      runId,
-      message: err instanceof Error ? err.message : String(err),
-    });
+    log.warn("buttondown sync", { action: "first-profile-save-failed", profileId, runId, message: errorMessage(err) });
     Sentry_captureException(err, {
       tags: { feature: "buttondown-sync", path: "first-profile-save", runId },
-      extra: { profileId: params.profileId },
+      extra: { profileId },
     });
   }
 };
 
-/**
- * Reasons an inline per-profile resync fires. Each shows up as a
- * Sentry tag and an Axiom field, so we can ask "how often does a
- * program-join trigger a resync that ends in an error?" without
- * parsing log strings.
- */
+// Why an inline per-profile resync fired. Each shows up as a Sentry tag and
+// an Axiom field, so "how often does a program-join resync end in an error?"
+// needs no log-string parsing.
 export type ProfileResyncReason = "join-program" | "leave-program" | "admin-remove-participant" | "update-name";
 
-/**
- * Best-effort inline resync for a single profile. Called from the
- * program join / leave / admin-remove handlers so a tag change shows
- * up in Buttondown within the request instead of after the next
- * cron. Delegates to the broad runner with a single-profile scope —
- * inheriting its lock, Sentry alerting, HTTP telemetry, and
- * dry-run-vs-write gate. Swallows top-level errors so the user's
- * action isn't blocked; the cron catches up on anything missed.
- */
+// Best-effort inline resync for a single profile, so a tag or name change
+// shows up in Buttondown within the request instead of after the next cron.
+// Delegates to the broad runner with a single-profile scope, inheriting its
+// lock, alerting, telemetry and write gate. Swallows errors so the member's
+// action isn't blocked; the cron catches up on anything missed.
 export const runProfileResyncForServer = async (params: {
   profileId: string;
   reason: ProfileResyncReason;
-  write: boolean;
 }): Promise<void> => {
   if (!process.env.BUTTONDOWN_API_KEY) return;
+  const { profileId, reason } = params;
   try {
     const result = await runButtondownSyncForServer({
-      acquiredBy: `resync:${params.reason}:${params.profileId}`,
-      write: params.write,
-      scopeProfileIds: [params.profileId],
-      // Inline resync is user-triggered, so brief contention with the
-      // cron or another inline action should be hidden, not paged.
-      // Two retries at 500ms each = up to 1s wait — covers the typical
-      // sub-second inline run and the long tail (~P90).
+      acquiredBy: `resync:${reason}:${profileId}`,
+      write: syncWriteEnabled(),
+      scopeProfileIds: [profileId],
+      // Inline resync is member-triggered, so brief contention with the
+      // cron or another inline action should be hidden, not paged. Two
+      // retries at 500ms cover the typical sub-second run and the long tail
+      // (~P90).
       lockRetries: 2,
       lockRetryDelayMs: 500,
     });
     log.info("buttondown sync", {
       action: "profile-resync-applied",
-      profileId: params.profileId,
-      reason: params.reason,
+      profileId,
+      reason,
       status: result.status,
       ...(result.status === "skipped" ? { skipReason: result.reason } : {}),
     });
   } catch (err) {
-    log.warn("buttondown sync", {
-      action: "profile-resync-failed",
-      profileId: params.profileId,
-      reason: params.reason,
-      message: err instanceof Error ? err.message : String(err),
-    });
+    log.warn("buttondown sync", { action: "profile-resync-failed", profileId, reason, message: errorMessage(err) });
     Sentry_captureException(err, {
-      tags: { feature: "buttondown-sync", path: "profile-resync", reason: params.reason },
-      extra: { profileId: params.profileId },
+      tags: { feature: "buttondown-sync", path: "profile-resync", reason },
+      extra: { profileId },
     });
   }
 };

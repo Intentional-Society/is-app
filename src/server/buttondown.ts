@@ -115,43 +115,15 @@ export class ButtondownApiError extends Error {
   }
 }
 
-// Shape of one page of the list endpoint's response. `next` is a
-// full URL to the next page or null on the last page.
-type ListSubscribersPage = {
-  results: ButtondownSubscriber[];
-  next: string | null;
-};
-
-// Runtime projection from a parsed JSON response to the typed
-// shapes our client exposes. The Buttondown API returns many more
-// fields than we declare (creation_date, secondary_id, notes,
-// metadata, source, utm_*, etc.); without this projection the
-// runtime value would carry them all even though the static type
-// only admits four. That mismatch leaks into the fake-vs-real
-// comparison — the fake stores 4-field subscribers, the real
-// client otherwise returns 15+ — so projecting at the client
-// boundary is what lets the replay deep-equal pass.
+// Projects a parsed response onto the fields we declare. The API returns
+// many more (creation_date, secondary_id, notes, source, utm_*, …); the
+// fake stores only these, so projecting at the client boundary is what
+// lets the fake-vs-real replay deep-equal pass. `metadata` is carried only
+// when Buttondown returns a blob; absent or null leaves the field off (it
+// reads safely as `subscriber.metadata?.name`).
 const projectSubscriber = (raw: unknown): ButtondownSubscriber => {
-  const obj = raw as Record<string, unknown>;
-  const metadata = obj.metadata as Record<string, string> | null | undefined;
-  return {
-    id: obj.id as string,
-    email_address: obj.email_address as string,
-    type: obj.type as ButtondownSubscriberType,
-    tags: obj.tags as string[],
-    // Carry `metadata` through only when Buttondown returns a blob; an
-    // absent or null value leaves the field off entirely (it reads
-    // safely as `subscriber.metadata?.name`). The re-recorded golds
-    // (Appendix A) pin the real wire shape for whatever it actually is.
-    ...(metadata ? { metadata } : {}),
-  };
-};
-
-const projectAccount = (raw: unknown): ButtondownAccount => {
-  const obj = raw as Record<string, unknown>;
-  return {
-    username: obj.username as string,
-  };
+  const { id, email_address, type, tags, metadata } = raw as ButtondownSubscriber;
+  return { id, email_address, type, tags, ...(metadata ? { metadata } : {}) };
 };
 
 export interface ButtondownClient {
@@ -221,167 +193,103 @@ export type ButtondownClientConfig = {
 };
 
 export const createButtondownClient = (config: ButtondownClientConfig): ButtondownClient => {
-  const rawFetcher = config.fetcher ?? fetch;
-  // Per https://docs.buttondown.com/api-introduction the auth scheme is
-  // literally the word "Token", not "Bearer".
-  const authHeader = `Token ${config.apiKey}`;
-  const logger = config.logger;
+  const fetcher = config.fetcher ?? fetch;
 
-  // Wrap every outbound call with timing + status logging. The base
-  // URL is constant, so logging the path alone is enough to group by
-  // endpoint in Axiom. `next` URLs from pagination are absolute, so
-  // we strip the base before logging when we can.
-  const fetcher: typeof fetch = async (input, init) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const method = init?.method ?? (typeof input === "object" && "method" in input ? input.method : "GET");
-    // Defense-in-depth: pagination follows `next` URLs returned by
-    // Buttondown's response body. Refuse to forward our Authorization
-    // header to anything outside Buttondown's API in case that field
-    // ever points elsewhere. Trailing slash anchors the hostname
-    // boundary so a lookalike host (api.buttondown.com.evil.com)
-    // can't match.
+  // One API call, timed and logged. `target` is a path under the base URL,
+  // or an absolute `next` URL from pagination.
+  const send = async (method: string, target: string, body?: unknown): Promise<Response> => {
+    const url = target.startsWith("http") ? target : `${BUTTONDOWN_BASE_URL}${target}`;
+    // Defense-in-depth: pagination follows `next` URLs from Buttondown's
+    // response body. Refuse to forward our Authorization header anywhere
+    // outside Buttondown's API in case that field ever points elsewhere.
+    // The trailing slash anchors the hostname boundary so a lookalike host
+    // (api.buttondown.com.evil.com) can't match.
     if (!url.startsWith(`${BUTTONDOWN_BASE_URL}/`)) {
       throw new ButtondownApiError(0, `Refusing to fetch URL outside Buttondown: ${url}`);
     }
-    const path = url.slice(BUTTONDOWN_BASE_URL.length);
     const start = Date.now();
-    // Pass the validated `url` (not the original `input`) so the host
-    // check above also acts as a taint sanitizer for static analysis.
-    const res = await rawFetcher(url, init);
-    if (logger) {
-      const event: ButtondownHttpLogEvent = {
-        method,
-        path,
-        status: res.status,
-        durationMs: Date.now() - start,
-      };
-      if (res.status === 429) {
-        const retryAfter = res.headers.get("retry-after");
-        if (retryAfter !== null) event.retryAfter = retryAfter;
-      }
-      logger(event);
-    }
+    const res = await fetcher(url, {
+      method,
+      // Per https://docs.buttondown.com/api-introduction the auth scheme is
+      // literally the word "Token", not "Bearer".
+      headers: { Authorization: `Token ${config.apiKey}`, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    // The base URL is constant, so the path alone groups by endpoint in Axiom.
+    const retryAfter = res.status === 429 ? res.headers.get("retry-after") : null;
+    config.logger?.({
+      method,
+      path: url.slice(BUTTONDOWN_BASE_URL.length),
+      status: res.status,
+      durationMs: Date.now() - start,
+      ...(retryAfter !== null ? { retryAfter } : {}),
+    });
     return res;
   };
 
-  const request = async (method: string, path: string, body?: unknown): Promise<Response> => {
-    return fetcher(`${BUTTONDOWN_BASE_URL}${path}`, {
-      method,
-      headers: {
-        Authorization: authHeader,
-        "content-type": "application/json",
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+  // Throws on a non-2xx answer, with the response text for the logs.
+  const ok = async (res: Response, what: string): Promise<Response> => {
+    if (res.ok) return res;
+    const detail = await res.text().catch(() => "");
+    throw new ButtondownApiError(res.status, `${what}: ${res.status} ${detail}`);
   };
+  const json = async (method: string, target: string, what: string, body?: unknown): Promise<unknown> =>
+    (await ok(await send(method, target, body), what)).json();
 
-  // Helper for paginated GETs that follow `next` URLs. `next` from
-  // Buttondown's API comes back as a full absolute URL, so we use it
-  // directly instead of reconstructing from a cursor; once null, the
-  // pagination is done. The `Authorization` header carries forward on
-  // each hop because we route through the same `request` shape.
-  const fetchPage = async (url: string): Promise<ListSubscribersPage> => {
-    // `url` is either a full Buttondown URL (from a `next` link) or a
-    // relative path on the first call.
-    const fullUrl = url.startsWith("http") ? url : `${BUTTONDOWN_BASE_URL}${url}`;
-    const res = await fetcher(fullUrl, {
-      method: "GET",
-      headers: { Authorization: authHeader, "content-type": "application/json" },
-    });
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      throw new ButtondownApiError(res.status, `GET subscribers: ${res.status} ${detail}`);
+  const refuseReserved = (email: string | undefined, verb: string) => {
+    if (email !== undefined && !config.allowReservedTestEmails && isReservedTestEmail(email)) {
+      throw new ButtondownApiError(0, `Refusing to ${verb} reserved-TLD email: ${email}`);
     }
-    const raw = (await res.json()) as { results: unknown[]; next: string | null };
-    return { results: raw.results.map(projectSubscriber), next: raw.next };
   };
 
   return {
     async listSubscribers() {
+      // `next` comes back as a full absolute URL, null on the last page.
       const all: ButtondownSubscriber[] = [];
       let next: string | null = "/subscribers";
       while (next !== null) {
-        const page = await fetchPage(next);
-        all.push(...page.results);
+        const page = (await json("GET", next, "GET subscribers")) as { results: unknown[]; next: string | null };
+        all.push(...page.results.map(projectSubscriber));
         next = page.next;
       }
       return all;
     },
 
     async getAccount() {
-      const res = await request("GET", "/accounts/me");
-      if (!res.ok) {
-        const detail = await res.text().catch(() => "");
-        throw new ButtondownApiError(res.status, `GET account: ${res.status} ${detail}`);
-      }
-      return projectAccount(await res.json());
+      const { username } = (await json("GET", "/accounts/me", "GET account")) as ButtondownAccount;
+      return { username };
     },
 
     async getSubscriber(idOrEmail) {
-      if (!config.allowReservedTestEmails && isReservedTestEmail(idOrEmail)) {
-        throw new ButtondownApiError(0, `Refusing to query reserved-TLD email: ${idOrEmail}`);
-      }
-      // The endpoint accepts either id or email at the same slot; we
-      // URL-encode either way so the "+" and "/" that can appear in
-      // emails don't break routing.
-      const res = await request("GET", `/subscribers/${encodeURIComponent(idOrEmail)}`);
+      refuseReserved(idOrEmail, "query");
+      // The endpoint takes an id or an email in the same slot; encoding keeps
+      // the "+" and "/" an email can carry from breaking routing.
+      const res = await send("GET", `/subscribers/${encodeURIComponent(idOrEmail)}`);
       if (res.status === 404) return null;
-      if (!res.ok) {
-        const detail = await res.text().catch(() => "");
-        throw new ButtondownApiError(res.status, `GET subscriber: ${res.status} ${detail}`);
-      }
-      return projectSubscriber(await res.json());
+      return projectSubscriber(await (await ok(res, "GET subscriber")).json());
     },
 
     async createSubscriber(input) {
-      if (!config.allowReservedTestEmails && isReservedTestEmail(input.email_address)) {
-        throw new ButtondownApiError(0, `Refusing to create reserved-TLD email: ${input.email_address}`);
-      }
-      if (!config.write) {
-        return { dryRun: true, intent: "create", payload: input };
-      }
-      const res = await request("POST", "/subscribers", input);
-      if (!res.ok) {
-        const detail = await res.text().catch(() => "");
-        throw new ButtondownApiError(res.status, `POST subscriber: ${res.status} ${detail}`);
-      }
-      return projectSubscriber(await res.json());
+      refuseReserved(input.email_address, "create");
+      if (!config.write) return { dryRun: true, intent: "create", payload: input };
+      return projectSubscriber(await json("POST", "/subscribers", "POST subscriber", input));
     },
 
     async updateSubscriber(id, patch) {
-      if (
-        !config.allowReservedTestEmails &&
-        patch.email_address !== undefined &&
-        isReservedTestEmail(patch.email_address)
-      ) {
-        throw new ButtondownApiError(0, `Refusing to set reserved-TLD email: ${patch.email_address}`);
-      }
-      if (!config.write) {
-        return { dryRun: true, intent: "update", payload: { id, patch } };
-      }
-      const res = await request("PATCH", `/subscribers/${encodeURIComponent(id)}`, patch);
-      if (!res.ok) {
-        const detail = await res.text().catch(() => "");
-        throw new ButtondownApiError(res.status, `PATCH subscriber: ${res.status} ${detail}`);
-      }
-      return projectSubscriber(await res.json());
+      refuseReserved(patch.email_address, "set");
+      if (!config.write) return { dryRun: true, intent: "update", payload: { id, patch } };
+      return projectSubscriber(
+        await json("PATCH", `/subscribers/${encodeURIComponent(id)}`, "PATCH subscriber", patch),
+      );
     },
 
     async deleteSubscriber(id) {
-      if (!config.write) {
-        return { dryRun: true, intent: "delete", payload: { id } };
-      }
-      const res = await request("DELETE", `/subscribers/${encodeURIComponent(id)}`);
-      // 204 No Content is the documented success shape; tolerate any
-      // 2xx for forward-compatibility.
-      if (!res.ok) {
-        const detail = await res.text().catch(() => "");
-        throw new ButtondownApiError(res.status, `DELETE subscriber: ${res.status} ${detail}`);
-      }
+      if (!config.write) return { dryRun: true, intent: "delete", payload: { id } };
+      // 204 No Content is the documented success; any 2xx is tolerated.
+      await ok(await send("DELETE", `/subscribers/${encodeURIComponent(id)}`), "DELETE subscriber");
     },
   };
 };
 
-// The in-memory fake client used by the test suite lives at
-// tests/functional/server/buttondown-fake.ts so test-only code stays
-// outside the src/ tree.
+// The in-memory fake client the tests use lives at
+// tests/functional/server/buttondown-fake.ts, outside the src/ tree.

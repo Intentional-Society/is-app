@@ -2,6 +2,7 @@ import { asc, count, eq, sql } from "drizzle-orm";
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
+import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls, clearAvatar } from "./avatars";
 import { db } from "./db";
 import { invites, profiles } from "./schema";
@@ -35,23 +36,25 @@ export const listMembersAdmin = async (): Promise<AdminMember[]> => {
   return withUrls.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
 };
 
-// Recipient list for the admin members page: every member who should
-// receive mail — hidden profiles, deactivated profiles, and the seeded
-// e2e accounts are excluded. Email lives on auth.users, which schema.ts
-// maps only partially (id + email, for FKs), so the query is raw SQL —
-// same approach as signins-admin.ts.
-export const listActiveMemberEmails = async (): Promise<string[]> => {
-  const e2eList = sql.join(
-    E2E_EMAILS.map((e) => sql`${e}`),
-    sql`, `,
-  );
+// Recipient lists for the admin members page and, given a program, its admin
+// drill-down: every member who should receive mail — hidden profiles,
+// deactivated profiles, and the seeded e2e accounts are excluded — scoped to
+// the program's current participants when one is named. Email lives on
+// auth.users, which schema.ts maps only partially (id + email, for FKs), so
+// the query is raw SQL — same approach as signins-admin.ts.
+export const listActiveMemberEmails = async (programId?: string): Promise<string[]> => {
+  if (programId !== undefined && !isUuid(programId)) return [];
+  const inProgram = programId
+    ? sql`JOIN public.profile_programs pp ON pp.profile_id = p.id AND pp.program_id = ${programId}::uuid AND pp.left_at IS NULL`
+    : sql``;
   const rows = (await db.execute(sql`
     SELECT u.email
     FROM auth.users u
     JOIN public.profiles p ON p.id = u.id
+    ${inProgram}
     WHERE p.hidden = false
       AND p.deactivated_at IS NULL
-      AND u.email NOT IN (${e2eList})
+      AND u.email NOT IN ${E2E_EMAILS}
     ORDER BY lower(u.email), u.email
   `)) as unknown as { email: string }[];
   return rows.map((r) => r.email);

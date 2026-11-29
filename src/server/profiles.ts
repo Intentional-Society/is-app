@@ -1,6 +1,7 @@
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
 import type { User } from "@supabase/supabase-js";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 import { nextSlug, toSlug } from "@/lib/slug";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -8,6 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
 import { db } from "./db";
+import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { authUsers, profiles } from "./schema";
 
 // avatarUrl is intentionally absent: the avatar is set through the
@@ -45,12 +47,9 @@ const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every
 // first validation failure. Unknown keys are treated as failures to
 // protect fields like isAdmin / referredBy from being set via the
 // editable endpoint.
-export const parseEditableProfile = (body: unknown): EditableProfileInput | { error: string } => {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return { error: "body must be a JSON object" };
-  }
-
-  const input = body as Record<string, unknown>;
+export const parseEditableProfile = (body: unknown): Parsed<EditableProfileInput> => {
+  const input = asObject(body);
+  if (!input) return NOT_AN_OBJECT;
   const out: EditableProfileInput = {};
 
   for (const key of Object.keys(input)) {
@@ -229,25 +228,24 @@ export const getProfileForSelf = async (userId: string): Promise<ProfileForSelf 
   return profile;
 };
 
-// Bumps lastUpdatedWeb to now() on the user's profile. The Done button
-// at the bottom of /myweb is the only caller — clicking it captures
-// "I'm done updating my relations for now" and surfaces the user in
-// other members' "recently active" suggestion source.
-export const markWebUpdated = async (userId: string): Promise<void> => {
-  await db.update(profiles).set({ lastUpdatedWeb: sql`now()` }).where(eq(profiles.id, userId));
+// Updates one profile row; not_found when no row has the id.
+const updateProfile = async (
+  id: string,
+  set: PgUpdateSetSource<typeof profiles>,
+): Promise<{ ok: true } | { error: "not_found" }> => {
+  const rows = await db.update(profiles).set(set).where(eq(profiles.id, id)).returning({ id: profiles.id });
+  return rows.length > 0 ? { ok: true } : { error: "not_found" };
 };
 
-// Stamps the agreements step of the welcome flow as done. The "I agree"
-// button on /welcome/agreements is the only caller.
-export const markAgreementsSigned = async (userId: string): Promise<void> => {
-  await db.update(profiles).set({ lastSignedAgreements: sql`now()` }).where(eq(profiles.id, userId));
-};
+// The Done button at the bottom of /myweb: "I'm done updating my relations
+// for now". Surfaces the member in others' "recently active" suggestions.
+export const markWebUpdated = (userId: string) => updateProfile(userId, { lastUpdatedWeb: sql`now()` });
 
-// Stamps the programs step of the welcome flow as done. The "Done"
-// button on /welcome/programs is the only caller.
-export const markProgramsReviewed = async (userId: string): Promise<void> => {
-  await db.update(profiles).set({ lastReviewedPrograms: sql`now()` }).where(eq(profiles.id, userId));
-};
+// The "I agree" button on /welcome/agreements.
+export const markAgreementsSigned = (userId: string) => updateProfile(userId, { lastSignedAgreements: sql`now()` });
+
+// The "Done" button on /welcome/programs.
+export const markProgramsReviewed = (userId: string) => updateProfile(userId, { lastReviewedPrograms: sql`now()` });
 
 export type ProfileForMember = {
   id: string;
@@ -310,6 +308,15 @@ export type MemberSummary = {
   avatarUrl: string | null;
 };
 
+const memberSummaryColumns = {
+  id: profiles.id,
+  slug: profiles.slug,
+  displayName: profiles.displayName,
+  location: profiles.location,
+  keywords: profiles.keywords,
+  avatarPath: profiles.avatarPath,
+};
+
 // Invite signups get a profile row + displayName at first sign-in,
 // before the welcome profile step fills in any content — a row with no
 // bio is a member mid-onboarding, not a directory entry. A non-empty
@@ -323,23 +330,12 @@ const hasSetUpProfile = sql`btrim(coalesce(${profiles.bio}, '')) <> ''`;
 // hidden or deactivated. Admins see the same list — hidden and mid-onboarding
 // accounts surface on the /admin members page instead.
 export const listMembers = async (): Promise<MemberSummary[]> => {
-  const where = and(
-    isNotNull(profiles.displayName),
-    hasSetUpProfile,
-    eq(profiles.hidden, false),
-    isNull(profiles.deactivatedAt),
-  );
   const rows = await db
-    .select({
-      id: profiles.id,
-      slug: profiles.slug,
-      displayName: profiles.displayName,
-      location: profiles.location,
-      keywords: profiles.keywords,
-      avatarPath: profiles.avatarPath,
-    })
+    .select(memberSummaryColumns)
     .from(profiles)
-    .where(where)
+    .where(
+      and(isNotNull(profiles.displayName), hasSetUpProfile, eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
+    )
     .orderBy(asc(profiles.displayName));
   return (await attachAvatarUrls(rows)) as MemberSummary[];
 };
@@ -360,12 +356,11 @@ export type IntentionSummary = {
 // Hidden profiles are always excluded, matching listMembers — the intentions
 // cloud is member-facing, so admins see the same as anyone.
 export const listCurrentIntentions = async (): Promise<IntentionSummary[]> => {
-  const present = and(
+  const where = and(
     isNotNull(profiles.displayName),
-    isNotNull(profiles.currentIntention),
     sql`btrim(${profiles.currentIntention}) <> ''`,
+    eq(profiles.hidden, false),
   );
-  const where = and(present, eq(profiles.hidden, false));
   const rows = await db
     .select({
       id: profiles.id,
@@ -381,81 +376,33 @@ export const listCurrentIntentions = async (): Promise<IntentionSummary[]> => {
   return (await attachAvatarUrls(rows)) as IntentionSummary[];
 };
 
-export type HiddenMemberSummary = MemberSummary;
-
 // Hidden-only directory for the admin page. Includes profiles with
 // null displayName too, since a profile can be hidden before its owner
 // finishes onboarding.
-export const listHiddenMembers = async (): Promise<HiddenMemberSummary[]> => {
+export const listHiddenMembers = async (): Promise<MemberSummary[]> => {
   const rows = await db
-    .select({
-      id: profiles.id,
-      slug: profiles.slug,
-      displayName: profiles.displayName,
-      location: profiles.location,
-      keywords: profiles.keywords,
-      avatarPath: profiles.avatarPath,
-    })
+    .select(memberSummaryColumns)
     .from(profiles)
     .where(eq(profiles.hidden, true))
     .orderBy(asc(profiles.displayName));
-  return (await attachAvatarUrls(rows)) as HiddenMemberSummary[];
+  return (await attachAvatarUrls(rows)) as MemberSummary[];
 };
 
-export type SetProfileHiddenResult = { ok: true } | { error: "not_found" };
+export const setProfileHidden = (params: { profileId: string; hidden: boolean }) =>
+  updateProfile(params.profileId, { hidden: params.hidden });
 
-export const setProfileHidden = async (params: {
-  profileId: string;
-  hidden: boolean;
-}): Promise<SetProfileHiddenResult> => {
-  const result = await db
-    .update(profiles)
-    .set({ hidden: params.hidden })
-    .where(eq(profiles.id, params.profileId))
-    .returning({ id: profiles.id });
-  if (result.length === 0) return { error: "not_found" };
-  return { ok: true };
-};
+export const deactivateProfile = (userId: string) => updateProfile(userId, { deactivatedAt: new Date() });
 
-export const deactivateProfile = async (userId: string): Promise<{ ok: true } | { error: "not_found" }> => {
-  const result = await db
-    .update(profiles)
-    .set({ deactivatedAt: new Date() })
-    .where(eq(profiles.id, userId))
-    .returning({ id: profiles.id });
-  if (result.length === 0) return { error: "not_found" };
-  return { ok: true };
-};
+export const reactivateProfile = (userId: string) => updateProfile(userId, { deactivatedAt: null });
 
-export const reactivateProfile = async (userId: string): Promise<{ ok: true } | { error: "not_found" }> => {
-  const result = await db
-    .update(profiles)
-    .set({ deactivatedAt: null })
-    .where(eq(profiles.id, userId))
-    .returning({ id: profiles.id });
-  if (result.length === 0) return { error: "not_found" };
-  return { ok: true };
-};
-
-export const setPasswordFlag = async (userId: string, hasPassword: boolean): Promise<void> => {
-  await db.update(profiles).set({ hasPassword }).where(eq(profiles.id, userId));
-};
+export const setPasswordFlag = (userId: string, hasPassword: boolean) => updateProfile(userId, { hasPassword });
 
 // Removes the member's password by replacing it with an unguessable random
-// value, forcing them back to magic-link / email sign-in. Uses the admin
-// API which is the only supported server-side path; direct auth.users
-// mutation is intentionally avoided.
+// value, forcing them back to magic-link / email sign-in. The admin API is
+// the only supported server-side path to a password.
 export const removePassword = async (userId: string): Promise<{ ok: true } | { error: string }> => {
-  const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, {
-    password: crypto.randomUUID(),
-  });
+  const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: crypto.randomUUID() });
   if (error) return { error: error.message };
   await setPasswordFlag(userId, false);
   return { ok: true };
-};
-
-// Placeholder. Same rationale as getProfileForMember — admin tooling
-// will choose its own shape when it lands.
-export const getProfileForAdmin = async (): Promise<never> => {
-  throw new Error("NotImplemented: getProfileForAdmin");
 };

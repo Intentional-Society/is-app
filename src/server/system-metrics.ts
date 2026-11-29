@@ -1,6 +1,7 @@
-import { and, count, countDistinct, desc, eq, gt, isNotNull, isNull, lte, ne, type SQL, sql } from "drizzle-orm";
+import { and, count, countDistinct, desc, eq, isNotNull, isNull, lte, ne, type SQL, sql } from "drizzle-orm";
 
 import { db } from "./db";
+import { isActiveInvite } from "./invites";
 import { invites, profilePrograms, profiles, programs, relations } from "./schema";
 
 // Read-only funnel over existing tables — no schema change, no event
@@ -66,39 +67,28 @@ const inviteCount = async (cond?: SQL): Promise<number> => {
   return row?.c ?? 0;
 };
 
+// Profiles matching `cond`. Every funnel row also requires
+// `deactivated_at IS NULL`, so they all share Total Members as a base.
+const countWhere = (cond: SQL) => sql<number>`count(*) filter (where ${cond})`.mapWith(Number);
+const activeWhere = (cond: SQL) => countWhere(sql`${profiles.deactivatedAt} is null and ${cond}`);
+
 export const getSystemMetrics = async (): Promise<SystemMetrics> => {
   const [memberAgg, builtWeb, joinedProgram, signins, invCreated, redeemedNames, invPending, invExpired, invRevoked] =
     await Promise.all([
       // One scan over profiles covers Total Members, the deactivated
       // count, the onboarding funnel, and the sign-up windows — a
-      // count(*) FILTER per column. Every funnel filter repeats
-      // `deactivated_at IS NULL` so they share Total Members as a base.
+      // count(*) FILTER per column.
       db
         .select({
-          total: sql<number>`count(*) filter (where ${profiles.deactivatedAt} is null)`.mapWith(Number),
-          deactivated: sql<number>`count(*) filter (where ${profiles.deactivatedAt} is not null)`.mapWith(Number),
-          signedAgreements:
-            sql<number>`count(*) filter (where ${profiles.deactivatedAt} is null and ${profiles.lastSignedAgreements} is not null)`.mapWith(
-              Number,
-            ),
-          updatedProfile:
-            sql<number>`count(*) filter (where ${profiles.deactivatedAt} is null and ${profiles.lastUpdatedProfile} is not null)`.mapWith(
-              Number,
-            ),
+          total: countWhere(sql`${profiles.deactivatedAt} is null`),
+          deactivated: countWhere(sql`${profiles.deactivatedAt} is not null`),
+          signedAgreements: activeWhere(sql`${profiles.lastSignedAgreements} is not null`),
+          updatedProfile: activeWhere(sql`${profiles.lastUpdatedProfile} is not null`),
           // Intention counts non-blank only — IS NOT NULL alone would
           // count a member who opened the field then cleared it back to "".
-          setIntention:
-            sql<number>`count(*) filter (where ${profiles.deactivatedAt} is null and btrim(${profiles.currentIntention}) <> '')`.mapWith(
-              Number,
-            ),
-          new7d:
-            sql<number>`count(*) filter (where ${profiles.deactivatedAt} is null and ${profiles.createdAt} >= now() - interval '7 days')`.mapWith(
-              Number,
-            ),
-          new30d:
-            sql<number>`count(*) filter (where ${profiles.deactivatedAt} is null and ${profiles.createdAt} >= now() - interval '30 days')`.mapWith(
-              Number,
-            ),
+          setIntention: activeWhere(sql`btrim(${profiles.currentIntention}) <> ''`),
+          new7d: activeWhere(sql`${profiles.createdAt} >= now() - interval '7 days'`),
+          new30d: activeWhere(sql`${profiles.createdAt} >= now() - interval '30 days'`),
         })
         .from(profiles)
         .where(visible)
@@ -146,25 +136,19 @@ export const getSystemMetrics = async (): Promise<SystemMetrics> => {
         .innerJoin(profiles, eq(profiles.id, invites.redeemedBy))
         .where(and(isNotNull(invites.redeemedAt), visible))
         .orderBy(desc(invites.redeemedAt)),
-      // pending / expired / revoked partition the un-redeemed invites; the
-      // pending vs expired split matches countActiveInvitesForCreator in
-      // invites.ts. Pending names stay admin-only, so only the count ships.
-      inviteCount(and(isNull(invites.redeemedAt), isNull(invites.revokedAt), gt(invites.expiresAt, sql`now()`))),
+      // pending / expired / revoked partition the un-redeemed invites.
+      // Pending names stay admin-only, so only the count ships.
+      inviteCount(isActiveInvite),
       inviteCount(and(isNull(invites.redeemedAt), isNull(invites.revokedAt), lte(invites.expiresAt, sql`now()`))),
       inviteCount(and(isNull(invites.redeemedAt), isNotNull(invites.revokedAt))),
     ]);
 
   return {
+    // An aggregate without GROUP BY always returns exactly one row.
     members: {
-      total: memberAgg?.total ?? 0,
-      deactivated: memberAgg?.deactivated ?? 0,
-      signedAgreements: memberAgg?.signedAgreements ?? 0,
-      updatedProfile: memberAgg?.updatedProfile ?? 0,
+      ...memberAgg,
       builtWeb,
-      setIntention: memberAgg?.setIntention ?? 0,
       joinedProgram,
-      new7d: memberAgg?.new7d ?? 0,
-      new30d: memberAgg?.new30d ?? 0,
       signedIn7d: signins?.in7 ?? 0,
       signedIn30d: signins?.in30 ?? 0,
     },

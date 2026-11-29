@@ -6,6 +6,7 @@ import { INVITE_CODE_LENGTH, MIN_NOTE_LENGTH } from "@/lib/invite-limits";
 import { isRelationValue, type RelationValue } from "@/lib/relation-value";
 
 import { db } from "./db";
+import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { validateInviteHints } from "./relations";
 import { invites, profiles } from "./schema";
 
@@ -49,34 +50,42 @@ const deriveStatus = (row: { redeemedAt: Date | null; revokedAt: Date | null; ex
   return "active";
 };
 
-export const validateNote = (note: unknown): string | { error: string } => {
-  if (typeof note !== "string") return { error: "note must be a string" };
-  const trimmed = note.trim();
-  if (trimmed.length < MIN_NOTE_LENGTH) {
-    return { error: `note must be at least ${MIN_NOTE_LENGTH} characters` };
+// A POST /api/invites body. relationValue and hints are optional — the form
+// omits them for admin-issued invites and for inviters who decline the
+// picker. createInvite checks the hints against the directory.
+export const parseInviteBody = (
+  body: unknown,
+): Parsed<{ note: string; relationValue?: RelationValue | null; hints?: unknown }> => {
+  const obj = asObject(body);
+  if (!obj) return NOT_AN_OBJECT;
+  if (typeof obj.note !== "string") return { error: "note must be a string" };
+  const note = obj.note.trim();
+  if (note.length < MIN_NOTE_LENGTH) return { error: `note must be at least ${MIN_NOTE_LENGTH} characters` };
+  const relationValue = obj.relationValue ?? null;
+  if (relationValue !== null && !isRelationValue(relationValue)) {
+    return { error: "relationValue must be an integer 1..4" };
   }
-  return trimmed;
+  return { note, relationValue, hints: obj.hints };
 };
+
+// Unredeemed, unrevoked and unexpired: the invite can still be redeemed.
+export const isActiveInvite = and(
+  isNull(invites.redeemedAt),
+  isNull(invites.revokedAt),
+  gt(invites.expiresAt, sql`now()`),
+);
 
 export const countActiveInvitesForCreator = async (createdBy: string): Promise<number> => {
   const [row] = await db
     .select({ c: count() })
     .from(invites)
-    .where(
-      and(
-        eq(invites.createdBy, createdBy),
-        isNull(invites.redeemedAt),
-        isNull(invites.revokedAt),
-        gt(invites.expiresAt, sql`now()`),
-      ),
-    );
+    .where(and(eq(invites.createdBy, createdBy), isActiveInvite));
   return row?.c ?? 0;
 };
 
 export type CreateInviteResult =
   | { code: string; note: string; expiresAt: Date; relationValue: RelationValue | null; hintCount: number }
   | { error: "too_many_active"; limit: number }
-  | { error: "invalid_relation_value" }
   | {
       error: "invalid_hints";
       reason: "not_an_array" | "non_uuid" | "self" | "duplicate" | "too_many" | "not_a_member";
@@ -86,12 +95,9 @@ export const createInvite = async (params: {
   createdBy: string;
   note: string;
   relationValue?: RelationValue | null;
-  hints?: string[];
+  hints?: unknown;
 }): Promise<CreateInviteResult> => {
   const relationValue = params.relationValue ?? null;
-  if (relationValue !== null && !isRelationValue(relationValue)) {
-    return { error: "invalid_relation_value" };
-  }
 
   // Validate hints up front so we don't burn an invite-code slot on a
   // payload that's about to be rejected.
@@ -105,11 +111,9 @@ export const createInvite = async (params: {
     return { error: "too_many_active", limit: MAX_ACTIVE_INVITES_PER_USER };
   }
 
-  // Retry loop guards against the astronomically-unlikely collision.
-  // Three attempts is more than enough — collision probability at 10
-  // chars over a 31-char alphabet is negligible even with millions of
-  // rows. A code collision fails the whole statement, so no orphan
-  // invite_hints rows survive.
+  // Three attempts against the astronomically unlikely code collision. A
+  // collision fails the whole statement, so no orphan invite_hints rows
+  // survive.
   //
   // The invite and its hint rows are written in a single statement (a
   // writable CTE), not a db.transaction: a multi-statement transaction
@@ -222,14 +226,7 @@ export const redeemInvite = async (params: { code: string; userId: string }): Pr
   const rows = await db
     .update(invites)
     .set({ redeemedBy: params.userId, redeemedAt: sql`now()` })
-    .where(
-      and(
-        eq(invites.code, params.code),
-        isNull(invites.redeemedAt),
-        isNull(invites.revokedAt),
-        gt(invites.expiresAt, sql`now()`),
-      ),
-    )
+    .where(and(eq(invites.code, params.code), isActiveInvite))
     .returning({ inviterId: invites.createdBy });
 
   if (rows.length === 0) return { error: "invalid" };
@@ -238,7 +235,7 @@ export const redeemInvite = async (params: { code: string; userId: string }): Pr
 
 export type CheckInviteResult =
   | { valid: true; note: string }
-  | { valid: false; reason: "not_found" | "revoked" | "expired" | "redeemed" };
+  | { valid: false; reason: "not_found" | Exclude<InviteStatus, "active"> };
 
 export const checkInvite = async (code: string): Promise<CheckInviteResult> => {
   const [row] = await db
@@ -250,14 +247,9 @@ export const checkInvite = async (code: string): Promise<CheckInviteResult> => {
     })
     .from(invites)
     .where(eq(invites.code, code));
-
   if (!row) return { valid: false, reason: "not_found" };
-  if (row.redeemedAt) return { valid: false, reason: "redeemed" };
-  if (row.revokedAt) return { valid: false, reason: "revoked" };
-  if (row.expiresAt.getTime() <= Date.now()) {
-    return { valid: false, reason: "expired" };
-  }
-  return { valid: true, note: row.note };
+  const status = deriveStatus(row);
+  return status === "active" ? { valid: true, note: row.note } : { valid: false, reason: status };
 };
 
 export type AdminInviteRow = {

@@ -4,14 +4,14 @@ import { and, asc, desc, eq, inArray, isNull, ne, notExists, sql } from "drizzle
 import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
 import { db } from "./db";
-import { listAttachedFeatureKeys } from "./program-features";
+import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
+import { listAttachedFeatureKeys, programExists } from "./program-features";
 import { profilePrograms, profiles, programs } from "./schema";
-import { E2E_EMAILS } from "./test-reset";
 
 // Slugs of programs every new member is enrolled in automatically on
 // first sign-in. The welcome flow's "We added one for you" copy on
 // /welcome/programs points at this list.
-const AUTO_SUBSCRIBE_SLUGS = ["weekly-web-updates"] as const;
+const AUTO_SUBSCRIBE_SLUGS = ["weekly-web-updates"];
 
 // Best-effort: subscribe a freshly-created member to the auto-subscribe
 // programs. A missing slug is logged to Sentry and skipped rather than
@@ -23,7 +23,7 @@ export const autoSubscribeNewMember = async (userId: string): Promise<void> => {
   const rows = await db
     .select({ id: programs.id, slug: programs.slug })
     .from(programs)
-    .where(inArray(programs.slug, AUTO_SUBSCRIBE_SLUGS as unknown as string[]));
+    .where(inArray(programs.slug, AUTO_SUBSCRIBE_SLUGS));
 
   const found = new Set(rows.map((r) => r.slug));
   for (const slug of AUTO_SUBSCRIBE_SLUGS) {
@@ -40,52 +40,36 @@ export const autoSubscribeNewMember = async (userId: string): Promise<void> => {
     .onConflictDoNothing();
 };
 
-export type ProgramMemberAvatar = {
-  id: string;
-  displayName: string | null;
-  avatarUrl: string | null;
+// "Member" means currently joined (left_at IS NULL). Left memberships stay in
+// the table to preserve the original assigned_at as the stable first-joined
+// date across rejoin cycles, but they don't count toward member counts, the
+// viewer's joined flag, or any roster.
+const isCurrent = isNull(profilePrograms.leftAt);
+
+const programColumns = {
+  id: programs.id,
+  slug: programs.slug,
+  name: programs.name,
+  blurb: programs.blurb,
+  description: programs.description,
+  signupsOpen: programs.signupsOpen,
 };
 
-export type ProgramWithMembership = {
-  id: string;
-  slug: string;
-  name: string;
-  blurb: string | null;
-  description: string | null;
-  signupsOpen: boolean;
-  memberCount: number;
-  joined: boolean;
-  joinedAt: string | null;
-  memberAvatars: ProgramMemberAvatar[];
-};
+// A correlated subquery, fine for a small number of programs. If the table
+// grows, refactor to LEFT JOIN + GROUP BY.
+const memberCount = sql<number>`(
+  SELECT count(*)::int FROM ${profilePrograms}
+  WHERE ${profilePrograms.programId} = ${programs.id} AND ${profilePrograms.leftAt} IS NULL
+)`;
 
-// Note: memberCount and joinedAt use correlated subqueries which is
-// fine for a small number of programs. If the programs table grows
-// significantly, refactor to LEFT JOIN + GROUP BY with a conditional
-// aggregate for the current user's assigned_at.
-//
 // Archived programs are hidden — admins manage them via /admin/programs.
 // signupsOpen is returned so the client can disable the join button on
 // programs that are still listed but not currently accepting joins.
-//
-// "Member" means currently joined (left_at IS NULL). Left memberships
-// stay in the table to preserve the original assigned_at as the stable
-// first-joined date across rejoin cycles, but they don't count toward
-// member counts or the viewer's joined flag.
-export const listPrograms = async (userId: string): Promise<ProgramWithMembership[]> => {
+export const listPrograms = async (userId: string) => {
   const rows = await db
     .select({
-      id: programs.id,
-      slug: programs.slug,
-      name: programs.name,
-      blurb: programs.blurb,
-      description: programs.description,
-      signupsOpen: programs.signupsOpen,
-      memberCount: sql<number>`(
-        SELECT count(*)::int FROM ${profilePrograms}
-        WHERE ${profilePrograms.programId} = ${programs.id}
-          AND ${profilePrograms.leftAt} IS NULL
-      )`,
+      ...programColumns,
+      memberCount,
       joinedAt: sql<string | null>`(
         SELECT to_json(${profilePrograms.assignedAt}) #>> '{}' FROM ${profilePrograms}
         WHERE ${profilePrograms.programId} = ${programs.id}
@@ -97,80 +81,79 @@ export const listPrograms = async (userId: string): Promise<ProgramWithMembershi
     .where(isNull(programs.archivedAt))
     .orderBy(programs.name);
 
-  // Fetch up to 5 current members per program for the avatar facepile.
-  const programIds = rows.map((r) => r.id);
+  // Up to 5 current members per program for the avatar facepile, newest
+  // first. Cap *before* signing so only the faces the card renders get
+  // signed (and cached) (#424).
   const avatarRows =
-    programIds.length > 0
+    rows.length > 0
       ? await db
           .select({
             programId: profilePrograms.programId,
             id: profiles.id,
             displayName: profiles.displayName,
             avatarPath: profiles.avatarPath,
-            assignedAt: profilePrograms.assignedAt,
           })
           .from(profilePrograms)
           .innerJoin(profiles, eq(profiles.id, profilePrograms.profileId))
-          .where(and(inArray(profilePrograms.programId, programIds), isNull(profilePrograms.leftAt)))
+          .where(
+            and(
+              inArray(
+                profilePrograms.programId,
+                rows.map((r) => r.id),
+              ),
+              isCurrent,
+            ),
+          )
           .orderBy(desc(profilePrograms.assignedAt))
       : [];
-
-  // Cap to 5 per program *before* signing. avatarRows is ordered by
-  // desc(assignedAt), so the first 5 of each program are exactly the faces
-  // the card renders; signing the rest just signs (and caches) avatars that
-  // never appear in the facepile (#424).
-  const facepileRows = new Map<string, typeof avatarRows>();
-  for (const row of avatarRows) {
-    const existing = facepileRows.get(row.programId) ?? [];
-    if (existing.length < 5) {
-      existing.push(row);
-      facepileRows.set(row.programId, existing);
-    }
-  }
-
-  const withAvatarUrls = await attachAvatarUrls([...facepileRows.values()].flat());
-
-  const avatarsByProgram = new Map<string, ProgramMemberAvatar[]>();
-  for (const row of withAvatarUrls) {
-    const existing = avatarsByProgram.get(row.programId) ?? [];
-    existing.push({ id: row.id, displayName: row.displayName, avatarUrl: row.avatarUrl });
-    avatarsByProgram.set(row.programId, existing);
-  }
+  const facepiles = Map.groupBy(avatarRows, (r) => r.programId);
+  const signed = await attachAvatarUrls([...facepiles.values()].flatMap((faces) => faces.slice(0, 5)));
+  const avatarsByProgram = Map.groupBy(signed, (r) => r.programId);
 
   return rows.map((r) => ({
     ...r,
     joined: r.joinedAt !== null,
-    memberAvatars: avatarsByProgram.get(r.id) ?? [],
+    memberAvatars: (avatarsByProgram.get(r.id) ?? []).map(({ id, displayName, avatarUrl }) => ({
+      id,
+      displayName,
+      avatarUrl,
+    })),
   }));
 };
 
-// Ensures the profile row exists before inserting into profile_programs,
-// matching the self-heal pattern used by GET /api/me. Without this,
-// the FK from profile_programs.profile_id → profiles.id would throw
-// if a session exists but the profile upsert in /auth/callback failed.
-const ensureProfile = async (userId: string): Promise<void> => {
-  const [existing] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, userId));
-
-  if (!existing) {
-    await db.insert(profiles).values({ id: userId }).onConflictDoNothing();
-  }
+// The current participants of a program, by display name, with signed
+// avatar URLs. The member-facing detail page and the admin drill-down
+// render the same roster.
+const listParticipants = async (programId: string) => {
+  const rows = await db
+    .select({
+      id: profiles.id,
+      slug: profiles.slug,
+      displayName: profiles.displayName,
+      avatarPath: profiles.avatarPath,
+      assignedAt: profilePrograms.assignedAt,
+    })
+    .from(profilePrograms)
+    .innerJoin(profiles, eq(profiles.id, profilePrograms.profileId))
+    .where(and(eq(profilePrograms.programId, programId), isCurrent))
+    .orderBy(asc(profiles.displayName));
+  return (await attachAvatarUrls(rows)).map((r) => ({ ...r, assignedAt: r.assignedAt.toISOString() }));
 };
 
-// --- Soft-delete primitives -----------------------------------------
+// --- Membership -------------------------------------------------------
 //
-// The four public functions (joinProgram, leaveProgram, addParticipant,
-// removeParticipant) all differ in their gates and error taxonomy, but
-// the actual mutation reduces to one of two state transitions. These
-// helpers own the mutation; the public functions own the policy.
+// joinProgram, leaveProgram, addParticipant and removeParticipant differ in
+// their gates and error taxonomy, but each mutation is one of two state
+// transitions. These helpers own the mutation; the public functions own the
+// policy.
 
 // First-insert or rejoin. Returns true if the row is newly current — an
 // INSERT (first-ever join) or an UPDATE clearing leftAt (rejoin) — and
-// false if a current row already existed (no-op). assignedAt is set on
-// the first insert and never touched on rejoin, so it survives any
-// leave/rejoin cycle as the stable first-joined date. The conditional
-// DO UPDATE setWhere is what gives us the "already a member" signal:
-// when the existing row is already current, Postgres treats the
-// conflict as DO NOTHING and the RETURNING set comes back empty.
+// false if a current row already existed. assignedAt is set on the first
+// insert and never touched on rejoin. The conditional DO UPDATE setWhere
+// gives the "already a member" signal: when the existing row is already
+// current, Postgres treats the conflict as DO NOTHING and RETURNING comes
+// back empty.
 const setMembershipActive = async (profileId: string, programId: string): Promise<boolean> => {
   const result = await db
     .insert(profilePrograms)
@@ -184,22 +167,13 @@ const setMembershipActive = async (profileId: string, programId: string): Promis
   return result.length > 0;
 };
 
-// Soft-delete the current membership. Returns true if a current row was
-// ended, false if there was nothing to end (already left, or the
-// (profile, program) pair never had a row). The leftAt IS NULL guard
-// makes this idempotent past the first call — callers can treat the
-// false return as "not_found" without a separate read.
+// Soft-delete the current membership. Returns false if there was nothing to
+// end (already left, or never joined), which callers report as not_found.
 const setMembershipEnded = async (profileId: string, programId: string): Promise<boolean> => {
   const result = await db
     .update(profilePrograms)
     .set({ leftAt: sql`now()` })
-    .where(
-      and(
-        eq(profilePrograms.profileId, profileId),
-        eq(profilePrograms.programId, programId),
-        isNull(profilePrograms.leftAt),
-      ),
-    )
+    .where(and(eq(profilePrograms.profileId, profileId), eq(profilePrograms.programId, programId), isCurrent))
     .returning({ profileId: profilePrograms.profileId });
   return result.length > 0;
 };
@@ -210,24 +184,18 @@ export const joinProgram = async (
 ): Promise<{ ok: true } | { error: "not_found" | "already_joined" | "signups_closed" }> => {
   if (!isUuid(programId)) return { error: "not_found" };
 
-  // Read archive + signupsOpen alongside the existence check. Archived
-  // programs are surfaced as "not_found" — members shouldn't see them
-  // in their listing, so a join attempt with the id is treated like an
-  // attempt at any other unknown program.
+  // Archived programs are hidden from members, so joining one by id is
+  // treated like joining any other unknown program.
   const [program] = await db
-    .select({
-      id: programs.id,
-      archivedAt: programs.archivedAt,
-      signupsOpen: programs.signupsOpen,
-    })
+    .select({ archivedAt: programs.archivedAt, signupsOpen: programs.signupsOpen })
     .from(programs)
     .where(eq(programs.id, programId));
-
   if (!program || program.archivedAt !== null) return { error: "not_found" };
   if (!program.signupsOpen) return { error: "signups_closed" };
 
-  // Self-heal: ensure profile row exists before FK insert
-  await ensureProfile(userId);
+  // Self-heal, as GET /api/me does: the profile_programs FK needs a profile
+  // row, which a session can lack if the /auth/callback upsert failed.
+  await db.insert(profiles).values({ id: userId }).onConflictDoNothing();
 
   return (await setMembershipActive(userId, programId)) ? { ok: true } : { error: "already_joined" };
 };
@@ -235,104 +203,37 @@ export const joinProgram = async (
 export const leaveProgram = async (
   userId: string,
   programId: string,
-): Promise<{ ok: true } | { error: "not_found" }> => {
-  if (!isUuid(programId)) return { error: "not_found" };
+): Promise<{ ok: true } | { error: "not_found" }> =>
+  isUuid(programId) && (await setMembershipEnded(userId, programId)) ? { ok: true } : { error: "not_found" };
 
-  return (await setMembershipEnded(userId, programId)) ? { ok: true } : { error: "not_found" };
-};
-
-// --- Per-program detail (member-facing) ------------------------------
-//
-// The detail page at /programs/[slug] shows a single program's members
-// alongside the description, with a join/leave button for the viewer.
-// Archived programs return not_found here — the listing already hides
-// them, so a deep link to an archived slug should look like any other
-// missing page.
-
-export type ProgramMember = {
-  id: string;
-  slug: string | null;
-  displayName: string | null;
-  avatarUrl: string | null;
-  joinedAt: string;
-};
-
-export type ProgramDetailForMember = {
-  id: string;
-  slug: string;
-  name: string;
-  blurb: string | null;
-  description: string | null;
-  signupsOpen: boolean;
-  memberCount: number;
-  joined: boolean;
-  joinedAt: string | null;
-  members: ProgramMember[];
-  // Keys of the program features attached to this program (docs/design-programs.md).
-  // The page renders a section per key; each feature's own routes decide who may use it.
-  features: string[];
-};
-
-export const getProgramBySlug = async (
-  slug: string,
-  viewerId: string,
-): Promise<{ program: ProgramDetailForMember } | { error: "not_found" }> => {
+// The member-facing /programs/[slug] page: one program with its roster and
+// a join/leave button for the viewer. Archived programs are not_found here,
+// as they are missing from the listing.
+export const getProgramBySlug = async (slug: string, viewerId: string) => {
   const [program] = await db
-    .select({
-      id: programs.id,
-      slug: programs.slug,
-      name: programs.name,
-      blurb: programs.blurb,
-      description: programs.description,
-      signupsOpen: programs.signupsOpen,
-      archivedAt: programs.archivedAt,
-    })
+    .select({ ...programColumns, archivedAt: programs.archivedAt })
     .from(programs)
     .where(eq(programs.slug, slug));
+  if (!program || program.archivedAt !== null) return { error: "not_found" as const };
 
-  if (!program || program.archivedAt !== null) return { error: "not_found" };
-
-  // Current participants only. Left rows live on for the stable
-  // assignedAt but aren't part of the public roster.
-  const [memberRows, features] = await Promise.all([
-    db
-      .select({
-        id: profiles.id,
-        slug: profiles.slug,
-        displayName: profiles.displayName,
-        avatarPath: profiles.avatarPath,
-        assignedAt: profilePrograms.assignedAt,
-      })
-      .from(profilePrograms)
-      .innerJoin(profiles, eq(profiles.id, profilePrograms.profileId))
-      .where(and(eq(profilePrograms.programId, program.id), isNull(profilePrograms.leftAt)))
-      .orderBy(asc(profiles.displayName)),
+  const { archivedAt: _archived, ...fields } = program;
+  const [participants, features] = await Promise.all([
+    listParticipants(program.id),
     listAttachedFeatureKeys(program.id),
   ]);
-
-  const withUrls = await attachAvatarUrls(memberRows);
-  const members: ProgramMember[] = withUrls.map((m) => ({
-    id: m.id,
-    slug: m.slug,
-    displayName: m.displayName,
-    avatarUrl: m.avatarUrl,
-    joinedAt: m.assignedAt.toISOString(),
-  }));
-
-  const viewer = members.find((m) => m.id === viewerId) ?? null;
+  const members = participants.map(({ assignedAt, ...m }) => ({ ...m, joinedAt: assignedAt }));
+  const viewer = members.find((m) => m.id === viewerId);
 
   return {
     program: {
-      id: program.id,
-      slug: program.slug,
-      name: program.name,
-      blurb: program.blurb,
-      description: program.description,
-      signupsOpen: program.signupsOpen,
+      ...fields,
       memberCount: members.length,
-      joined: viewer !== null,
+      joined: viewer !== undefined,
       joinedAt: viewer?.joinedAt ?? null,
       members,
+      // Keys of the program features attached to this program
+      // (docs/design-programs.md). The page renders a section per key; each
+      // feature's own routes decide who may use it.
       features,
     },
   };
@@ -340,33 +241,8 @@ export const getProgramBySlug = async (
 
 // --- Admin program administration (issue #139) ---------------------
 //
-// The functions above are member-facing: browse, join, leave. Below is
-// the admin surface — create/edit programs, manage who is enrolled, and
-// delete empty programs. Programs with participants are kept; a richer
-// "retire" flow for live programs comes later.
-
-export type AdminProgram = {
-  id: string;
-  slug: string;
-  name: string;
-  blurb: string | null;
-  description: string | null;
-  archivedAt: string | null;
-  signupsOpen: boolean;
-  buttondownTag: string | null;
-  memberCount: number;
-  createdAt: string;
-};
-
-export type ProgramParticipant = {
-  id: string;
-  slug: string | null;
-  displayName: string | null;
-  avatarUrl: string | null;
-  assignedAt: string;
-};
-
-export type ProgramDetail = AdminProgram & { participants: ProgramParticipant[] };
+// Create/edit programs, manage who is enrolled, and delete empty programs.
+// Programs with participants are kept.
 
 const MAX_PROGRAM_NAME = 120;
 const MAX_PROGRAM_SLUG = 80;
@@ -375,67 +251,18 @@ const MAX_PROGRAM_BLURB = 200;
 // anything Buttondown surfaces in its UI and keeps the column index-friendly.
 const MAX_BUTTONDOWN_TAG = 100;
 
-// Slugs are chosen by the admin, independently of the display name.
-// Enforce a URL-safe shape: lowercase alphanumerics in hyphen-separated
-// groups, with no leading, trailing, or doubled hyphens.
+// Slugs are chosen by the admin, independently of the display name: lowercase
+// alphanumerics in hyphen-separated groups, with no leading, trailing, or
+// doubled hyphens.
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const SLUG_RULE = "slug must be lowercase letters, numbers, and hyphens";
 
 const trimmedString = (value: unknown): string | null => (typeof value === "string" ? value.trim() : null);
 
-// Validates an admin-supplied slug. Returns the slug or an error string.
-const validateSlug = (slug: string): { slug: string } | { error: string } => {
-  if (slug.length > MAX_PROGRAM_SLUG) return { error: "slug is too long" };
-  if (!SLUG_PATTERN.test(slug)) return { error: SLUG_RULE };
-  return { slug };
-};
-
-// Parses a create-program body. Name and slug are both required and
-// chosen independently; description is optional, null when blank.
-// buttondownTag is also optional; blank is normalized to null.
-export const parseProgramCreate = (
-  body: unknown,
-):
-  | { name: string; slug: string; blurb: string | null; description: string | null; buttondownTag: string | null }
-  | { error: string } => {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return { error: "body must be a JSON object" };
-  }
-  const obj = body as Record<string, unknown>;
-  const name = trimmedString(obj.name);
-  if (!name) return { error: "name is required" };
-  if (name.length > MAX_PROGRAM_NAME) return { error: "name is too long" };
-
-  const slug = trimmedString(obj.slug);
-  if (!slug) return { error: "slug is required" };
-  const slugCheck = validateSlug(slug);
-  if ("error" in slugCheck) return slugCheck;
-
-  const blurb = trimmedString(obj.blurb);
-  if (blurb && blurb.length > MAX_PROGRAM_BLURB) {
-    return { error: "blurb is too long" };
-  }
-
-  const description = trimmedString(obj.description);
-
-  const buttondownTag = trimmedString(obj.buttondownTag);
-  if (buttondownTag && buttondownTag.length > MAX_BUTTONDOWN_TAG) {
-    return { error: "buttondownTag is too long" };
-  }
-  return {
-    name,
-    slug,
-    blurb: blurb || null,
-    description: description || null,
-    buttondownTag: buttondownTag || null,
-  };
-};
-
-// Parses an edit-program body. Every field is optional — only the keys
-// present are updated — but a present `name` or `slug` must be valid.
-// `archived` is a boolean toggle: true stamps archived_at = now(), false
-// clears it. `signupsOpen` flips directly. Both are passed through as
-// their resolved column values so updateProgram doesn't have to know.
+// An edit-program body. Every field is optional — only the keys present are
+// updated. `archived` true stamps archived_at = now(), false clears it.
+// buttondownTag null opts the program out of Buttondown sync; a non-empty
+// string is the exact tag to manage. Blank blurb, description and tag
+// normalize to null.
 export type ProgramUpdate = {
   name?: string;
   slug?: string;
@@ -443,17 +270,12 @@ export type ProgramUpdate = {
   description?: string | null;
   archived?: boolean;
   signupsOpen?: boolean;
-  // null = opt this program out of Buttondown sync. Non-empty string =
-  // the exact Buttondown tag to manage. Empty/blank from the client is
-  // normalized to null in the parser.
   buttondownTag?: string | null;
 };
 
-export const parseProgramUpdate = (body: unknown): ProgramUpdate | { error: string } => {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return { error: "body must be a JSON object" };
-  }
-  const obj = body as Record<string, unknown>;
+export const parseProgramUpdate = (body: unknown): Parsed<ProgramUpdate> => {
+  const obj = asObject(body);
+  if (!obj) return NOT_AN_OBJECT;
   const result: ProgramUpdate = {};
 
   if ("name" in obj) {
@@ -465,128 +287,85 @@ export const parseProgramUpdate = (body: unknown): ProgramUpdate | { error: stri
   if ("slug" in obj) {
     const slug = trimmedString(obj.slug);
     if (!slug) return { error: "slug must be a non-empty string" };
-    const slugCheck = validateSlug(slug);
-    if ("error" in slugCheck) return slugCheck;
+    if (slug.length > MAX_PROGRAM_SLUG) return { error: "slug is too long" };
+    if (!SLUG_PATTERN.test(slug)) return { error: "slug must be lowercase letters, numbers, and hyphens" };
     result.slug = slug;
   }
   if ("blurb" in obj) {
     const blurb = trimmedString(obj.blurb);
-    if (blurb && blurb.length > MAX_PROGRAM_BLURB) {
-      return { error: "blurb is too long" };
-    }
+    if (blurb && blurb.length > MAX_PROGRAM_BLURB) return { error: "blurb is too long" };
     result.blurb = blurb || null;
   }
-  if ("description" in obj) {
-    const description = trimmedString(obj.description);
-    result.description = description || null;
-  }
-  if ("archived" in obj) {
-    if (typeof obj.archived !== "boolean") return { error: "archived must be a boolean" };
-    result.archived = obj.archived;
-  }
-  if ("signupsOpen" in obj) {
-    if (typeof obj.signupsOpen !== "boolean") return { error: "signupsOpen must be a boolean" };
-    result.signupsOpen = obj.signupsOpen;
+  if ("description" in obj) result.description = trimmedString(obj.description) || null;
+  for (const key of ["archived", "signupsOpen"] as const) {
+    if (!(key in obj)) continue;
+    const value = obj[key];
+    if (typeof value !== "boolean") return { error: `${key} must be a boolean` };
+    result[key] = value;
   }
   if ("buttondownTag" in obj) {
-    // Accept null or a trimmable string; everything else is a 400.
-    // Blank / whitespace-only normalizes to null (the "unset" state).
-    if (obj.buttondownTag === null) {
-      result.buttondownTag = null;
-    } else {
-      const tag = trimmedString(obj.buttondownTag);
-      if (tag === null) return { error: "buttondownTag must be a string or null" };
-      if (tag.length > MAX_BUTTONDOWN_TAG) return { error: "buttondownTag is too long" };
-      result.buttondownTag = tag || null;
-    }
+    const tag = obj.buttondownTag === null ? "" : trimmedString(obj.buttondownTag);
+    if (tag === null) return { error: "buttondownTag must be a string or null" };
+    if (tag.length > MAX_BUTTONDOWN_TAG) return { error: "buttondownTag is too long" };
+    result.buttondownTag = tag || null;
   }
   return result;
 };
 
-// Every program with its member count. Unlike listPrograms this carries
-// no per-user membership — admins manage programs, they don't join them.
-// Archived programs are included here so admins can re-open them; the
-// member-facing listPrograms hides them. memberCount excludes left
-// rows so admins see the same "currently in" number members do.
-export const listAllProgramsForAdmin = async (): Promise<AdminProgram[]> => {
-  return db
-    .select({
-      id: programs.id,
-      slug: programs.slug,
-      name: programs.name,
-      blurb: programs.blurb,
-      description: programs.description,
-      archivedAt: sql<string | null>`to_json(${programs.archivedAt}) #>> '{}'`,
-      signupsOpen: programs.signupsOpen,
-      buttondownTag: programs.buttondownTag,
-      createdAt: sql<string>`to_json(${programs.createdAt}) #>> '{}'`,
-      memberCount: sql<number>`(
-        SELECT count(*)::int FROM ${profilePrograms}
-        WHERE ${profilePrograms.programId} = ${programs.id}
-          AND ${profilePrograms.leftAt} IS NULL
-      )`,
-    })
-    .from(programs)
-    .orderBy(asc(programs.name));
+export type ProgramCreate = { name: string; slug: string } & Pick<
+  ProgramUpdate,
+  "blurb" | "description" | "buttondownTag"
+>;
+
+// A create-program body: the edit fields, with name and slug required.
+// Omitted fields take their column defaults.
+export const parseProgramCreate = (body: unknown): Parsed<ProgramCreate> => {
+  const parsed = parseProgramUpdate(body);
+  if ("error" in parsed) return parsed;
+  const { name, slug, blurb, description, buttondownTag } = parsed;
+  if (!name) return { error: "name is required" };
+  if (!slug) return { error: "slug is required" };
+  return { name, slug, blurb, description, buttondownTag };
 };
 
-export const createProgram = async (input: {
-  name: string;
-  slug: string;
-  blurb: string | null;
-  description: string | null;
-  buttondownTag: string | null;
-}): Promise<{ program: AdminProgram } | { error: "slug_conflict" }> => {
+const adminProgramColumns = {
+  ...programColumns,
+  archivedAt: programs.archivedAt,
+  buttondownTag: programs.buttondownTag,
+  createdAt: programs.createdAt,
+};
+
+const toAdminProgram = <T extends { archivedAt: Date | null; createdAt: Date }>(row: T) => ({
+  ...row,
+  archivedAt: row.archivedAt?.toISOString() ?? null,
+  createdAt: row.createdAt.toISOString(),
+});
+
+// Every program with its member count, archived ones included so admins can
+// re-open them. No per-user membership — admins manage programs, they don't
+// join them.
+export const listAllProgramsForAdmin = async () => {
+  const rows = await db
+    .select({ ...adminProgramColumns, memberCount })
+    .from(programs)
+    .orderBy(asc(programs.name));
+  return rows.map(toAdminProgram);
+};
+
+export const createProgram = async (input: ProgramCreate) => {
   const [existing] = await db.select({ id: programs.id }).from(programs).where(eq(programs.slug, input.slug));
-  if (existing) return { error: "slug_conflict" };
+  if (existing) return { error: "slug_conflict" as const };
 
-  const [row] = await db
-    .insert(programs)
-    .values({
-      slug: input.slug,
-      name: input.name,
-      blurb: input.blurb,
-      description: input.description,
-      buttondownTag: input.buttondownTag,
-    })
-    .returning();
-
-  return {
-    program: {
-      id: row.id,
-      slug: row.slug,
-      name: row.name,
-      blurb: row.blurb,
-      description: row.description,
-      archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
-      signupsOpen: row.signupsOpen,
-      buttondownTag: row.buttondownTag,
-      memberCount: 0,
-      createdAt: row.createdAt.toISOString(),
-    },
-  };
+  const [row] = await db.insert(programs).values(input).returning(adminProgramColumns);
+  return { program: { ...toAdminProgram(row), memberCount: 0 } };
 };
 
 export const updateProgram = async (
   programId: string,
   input: ProgramUpdate,
 ): Promise<{ ok: true } | { error: "not_found" | "slug_conflict" }> => {
-  if (!isUuid(programId)) return { error: "not_found" };
+  if (!(await programExists(programId))) return { error: "not_found" };
 
-  const [program] = await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId));
-  if (!program) return { error: "not_found" };
-
-  // Drizzle's set() accepts an SQL expression for archived_at when we
-  // want now()/null, so split the type out from the validated input.
-  const update: Record<string, unknown> = {};
-  if (input.name !== undefined) update.name = input.name;
-  if (input.blurb !== undefined) update.blurb = input.blurb;
-  if (input.description !== undefined) update.description = input.description;
-  if (input.archived !== undefined) {
-    update.archivedAt = input.archived ? sql`now()` : null;
-  }
-  if (input.signupsOpen !== undefined) update.signupsOpen = input.signupsOpen;
-  if (input.buttondownTag !== undefined) update.buttondownTag = input.buttondownTag;
   if (input.slug !== undefined) {
     // Reject a slug a different program already holds; the row keeping
     // its own slug unchanged is fine.
@@ -595,115 +374,33 @@ export const updateProgram = async (
       .from(programs)
       .where(and(eq(programs.slug, input.slug), ne(programs.id, programId)));
     if (clash) return { error: "slug_conflict" };
-    update.slug = input.slug;
   }
 
+  const { archived, ...columns } = input;
+  const update = archived === undefined ? columns : { ...columns, archivedAt: archived ? sql`now()` : null };
   if (Object.keys(update).length > 0) {
     await db.update(programs).set(update).where(eq(programs.id, programId));
   }
   return { ok: true };
 };
 
-// A single program with its enrolled participants, for the admin
-// drill-down. Participants reuse the avatar-URL signing that listMembers
-// applies, so the UI renders the same avatars.
-export const getProgramDetail = async (
-  programId: string,
-): Promise<{ program: ProgramDetail } | { error: "not_found" }> => {
-  if (!isUuid(programId)) return { error: "not_found" };
+// A single program with its enrolled participants, for the admin drill-down.
+export const getProgramDetail = async (programId: string) => {
+  if (!isUuid(programId)) return { error: "not_found" as const };
 
-  const [program] = await db
-    .select({
-      id: programs.id,
-      slug: programs.slug,
-      name: programs.name,
-      blurb: programs.blurb,
-      description: programs.description,
-      archivedAt: programs.archivedAt,
-      signupsOpen: programs.signupsOpen,
-      buttondownTag: programs.buttondownTag,
-      createdAt: programs.createdAt,
-    })
-    .from(programs)
-    .where(eq(programs.id, programId));
-  if (!program) return { error: "not_found" };
+  const [program] = await db.select(adminProgramColumns).from(programs).where(eq(programs.id, programId));
+  if (!program) return { error: "not_found" as const };
 
-  const rows = await db
-    .select({
-      id: profiles.id,
-      slug: profiles.slug,
-      displayName: profiles.displayName,
-      avatarPath: profiles.avatarPath,
-      assignedAt: profilePrograms.assignedAt,
-    })
-    .from(profilePrograms)
-    .innerJoin(profiles, eq(profiles.id, profilePrograms.profileId))
-    .where(and(eq(profilePrograms.programId, programId), isNull(profilePrograms.leftAt)))
-    .orderBy(asc(profiles.displayName));
-
-  const withUrls = await attachAvatarUrls(rows);
-  const participants: ProgramParticipant[] = withUrls.map((r) => ({
-    id: r.id,
-    slug: r.slug,
-    displayName: r.displayName,
-    avatarUrl: r.avatarUrl,
-    assignedAt: r.assignedAt.toISOString(),
-  }));
-
-  return {
-    program: {
-      id: program.id,
-      slug: program.slug,
-      name: program.name,
-      blurb: program.blurb,
-      description: program.description,
-      archivedAt: program.archivedAt ? program.archivedAt.toISOString() : null,
-      signupsOpen: program.signupsOpen,
-      buttondownTag: program.buttondownTag,
-      createdAt: program.createdAt.toISOString(),
-      memberCount: participants.length,
-      participants,
-    },
-  };
-};
-
-// Recipient list for one program's admin drill-down: every current
-// participant who should receive mail — same exclusions as
-// listActiveMemberEmails (hidden profiles, deactivated profiles, and the
-// seeded e2e accounts), scoped to this program's active memberships
-// (left_at IS NULL). Email lives on auth.users, which schema.ts maps only
-// partially, so the query is raw SQL — same approach as members-admin.ts.
-export const listProgramParticipantEmails = async (programId: string): Promise<string[]> => {
-  if (!isUuid(programId)) return [];
-  const e2eList = sql.join(
-    E2E_EMAILS.map((e) => sql`${e}`),
-    sql`, `,
-  );
-  const rows = (await db.execute(sql`
-    SELECT u.email
-    FROM auth.users u
-    JOIN public.profiles p ON p.id = u.id
-    JOIN public.profile_programs pp ON pp.profile_id = p.id
-    WHERE pp.program_id = ${programId}::uuid
-      AND pp.left_at IS NULL
-      AND p.hidden = false
-      AND p.deactivated_at IS NULL
-      AND u.email NOT IN (${e2eList})
-    ORDER BY lower(u.email), u.email
-  `)) as unknown as { email: string }[];
-  return rows.map((r) => r.email);
+  const participants = await listParticipants(programId);
+  return { program: { ...toAdminProgram(program), memberCount: participants.length, participants } };
 };
 
 export const addParticipant = async (
   programId: string,
   profileId: string,
 ): Promise<{ ok: true } | { error: "program_not_found" | "profile_not_found" | "already_member" }> => {
-  if (!isUuid(programId)) return { error: "program_not_found" };
+  if (!(await programExists(programId))) return { error: "program_not_found" };
   if (!isUuid(profileId)) return { error: "profile_not_found" };
-
-  const [program] = await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId));
-  if (!program) return { error: "program_not_found" };
-
   const [profile] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, profileId));
   if (!profile) return { error: "profile_not_found" };
 
@@ -713,13 +410,11 @@ export const addParticipant = async (
 };
 
 // Deletes a program only while it has no current participants — the
-// guardrail for clearing out test data and mistakes without touching
-// live ones. The "no participants" check rides on the DELETE as a NOT
-// EXISTS subquery so it's atomic: a join landing between a separate
-// check and the delete can't slip a participant past the FK cascade.
-// Past members (leftAt IS NOT NULL) don't block the delete; the FK
-// cascade still nukes their history rows, which is fine — the program
-// itself is going away.
+// guardrail for clearing out test data and mistakes without touching live
+// ones. The check rides on the DELETE as a NOT EXISTS subquery so it's
+// atomic: a join landing between a separate check and the delete can't slip
+// a participant past the FK cascade. Past members don't block the delete;
+// the cascade removes their history rows along with the program.
 export const deleteProgram = async (
   programId: string,
 ): Promise<{ ok: true } | { error: "not_found" | "has_participants" }> => {
@@ -734,25 +429,22 @@ export const deleteProgram = async (
           db
             .select({ one: sql`1` })
             .from(profilePrograms)
-            .where(and(eq(profilePrograms.programId, programId), isNull(profilePrograms.leftAt))),
+            .where(and(eq(profilePrograms.programId, programId), isCurrent)),
         ),
       ),
     )
     .returning({ id: programs.id });
-
   if (deleted.length > 0) return { ok: true };
 
   // Nothing deleted: the program is either gone or still has current
   // participants. Re-read to tell 404 apart from 409 for the caller.
-  const [program] = await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId));
-  return program ? { error: "has_participants" } : { error: "not_found" };
+  return (await programExists(programId)) ? { error: "has_participants" } : { error: "not_found" };
 };
 
 export const removeParticipant = async (
   programId: string,
   profileId: string,
-): Promise<{ ok: true } | { error: "not_found" }> => {
-  if (!isUuid(programId) || !isUuid(profileId)) return { error: "not_found" };
-
-  return (await setMembershipEnded(profileId, programId)) ? { ok: true } : { error: "not_found" };
-};
+): Promise<{ ok: true } | { error: "not_found" }> =>
+  isUuid(programId) && isUuid(profileId) && (await setMembershipEnded(profileId, programId))
+    ? { ok: true }
+    : { error: "not_found" };

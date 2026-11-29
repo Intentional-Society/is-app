@@ -7,7 +7,7 @@ import {
 import type { User } from "@supabase/supabase-js";
 import { waitUntil } from "@vercel/functions";
 import { eq, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { log } from "next-axiom";
@@ -22,9 +22,11 @@ import { getAppSettings } from "./app-settings";
 import { type ApiVariables, isAdmin, isE2EAccount, isUuid, requireAdmin, requireAuth } from "./auth-middleware";
 import { clearAvatar, encodeAvatar, MAX_AVATAR_UPLOAD_BYTES, replaceAvatar } from "./avatars";
 import {
+  type ProfileResyncReason,
   runButtondownSyncForServer,
   runFirstProfileSaveForServer,
   runProfileResyncForServer,
+  syncWriteEnabled,
 } from "./buttondown-runner";
 import { db } from "./db";
 import {
@@ -33,8 +35,8 @@ import {
   deleteInvite,
   getInvitesForCreator,
   listAllInvitesForAdmin,
+  parseInviteBody,
   revokeInvite,
-  validateNote,
 } from "./invites";
 import { deleteMemberAccount, listActiveMemberEmails, listMembersAdmin, setAdminStatus } from "./members-admin";
 import {
@@ -50,6 +52,7 @@ import {
   updateMessage,
   updateSettings,
 } from "./message-box";
+import { asObject, fieldParser, isBoolean, NOT_AN_OBJECT, type Parsed } from "./parse";
 import {
   deactivateProfile,
   getProfileForMember,
@@ -85,7 +88,6 @@ import {
   joinProgram,
   leaveProgram,
   listAllProgramsForAdmin,
-  listProgramParticipantEmails,
   listPrograms,
   parseProgramCreate,
   parseProgramUpdate,
@@ -99,7 +101,6 @@ import {
   getRelationSuggestions,
   getRelationValue,
   listPendingHints,
-  parseOptionalRelationValue,
   updateRelationValue,
 } from "./relations";
 import { getProfileMiniMap } from "./relations-mini-map";
@@ -109,36 +110,59 @@ import { listSigninsAdmin } from "./signins-admin";
 import { getSystemMetrics } from "./system-metrics";
 import { parseResetRequest, resetE2EUsers } from "./test-reset";
 
-// Admin-only sub-router. requireAdmin runs after the main api's
-// requireAuth (mounted via .route() below), so handlers here can
-// assume both an authenticated user and isAdmin === true. New admin
-// endpoints (e.g. api/admin/programs, api/admin/web) live here.
-// "appsettings" leaves room for "usersettings" elsewhere later.
+type ApiContext = Context<{ Variables: ApiVariables }>;
+
+// The JSON body run through `parse`; a parse error answers 400. Declaring the
+// body through hono/validator is also what lets Hono's RPC client accept a
+// `json` key on a route with a path param. Malformed JSON is a 400 from the
+// validator itself.
+const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
+  validator("json", (body, c) => {
+    const parsed = parse(body);
+    if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
+    return parsed;
+  });
+
+// 400s unless each named path param is a UUID.
+const uuidParams =
+  (...names: string[]): MiddlewareHandler =>
+  async (c, next) => {
+    if (names.every((name) => isUuid(c.req.param(name)))) return next();
+    return c.json({ error: `${names.join(" and ")} must be ${names.length > 1 ? "UUIDs" : "a UUID"}` }, 400);
+  };
+
+const resync = (profileId: string, reason: ProfileResyncReason) => runProfileResyncForServer({ profileId, reason });
+
+// Runs `action` for the signed-in member and answers { ok: true }.
+const forSelf = (action: (userId: string) => Promise<unknown>) => async (c: ApiContext) => {
+  await action(c.get("user").id);
+  return c.json({ ok: true });
+};
+
+// Admin "Sync now": the dry run is safe to press anytime; the UI wraps the
+// write in a confirm step. The admin clicked once, so absorb brief lock
+// contention rather than surfacing a "skipped" surprise — the inline
+// resync's budget.
+const adminSync = (write: boolean) => async (c: ApiContext) =>
+  c.json(
+    await runButtondownSyncForServer({
+      acquiredBy: `admin:${c.get("user").id}:${write ? "write" : "dry-run"}`,
+      write,
+      lockRetries: 2,
+      lockRetryDelayMs: 500,
+    }),
+  );
+
+// Admin-only sub-router. requireAdmin runs after the main api's requireAuth
+// (mounted via .route() below), so handlers here can assume an
+// authenticated admin. "appsettings" leaves room for "usersettings" later.
 const adminRoutes = new Hono<{ Variables: ApiVariables }>()
   .use("*", requireAdmin)
-  .get("/appsettings", async (c) => {
-    const appSettings = await getAppSettings();
-    return c.json({ appSettings });
-  })
-  .get("/hints", async (c) => {
-    const hints = await listPendingHints();
-    return c.json({ hints });
-  })
-  .get("/programs", async (c) => {
-    const programsList = await listAllProgramsForAdmin();
-    return c.json({ programs: programsList });
-  })
-  .post("/programs", async (c) => {
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: "invalid JSON" }, 400);
-    }
-    const parsed = parseProgramCreate(body);
-    if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-
-    const result = await createProgram(parsed);
+  .get("/appsettings", async (c) => c.json({ appSettings: await getAppSettings() }))
+  .get("/hints", async (c) => c.json({ hints: await listPendingHints() }))
+  .get("/programs", async (c) => c.json({ programs: await listAllProgramsForAdmin() }))
+  .post("/programs", jsonBody(parseProgramCreate), async (c) => {
+    const result = await createProgram(c.req.valid("json"));
     if ("error" in result) return c.json({ error: result.error }, 409);
     return c.json({ program: result.program }, 201);
   })
@@ -147,82 +171,49 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
     if ("error" in result) return c.json({ error: result.error }, 404);
     return c.json({ program: result.program });
   })
-  // validator-typed body: Hono's RPC inference rejects a `json` key on a
-  // route that also has a path param unless the body is declared this
-  // way (same reason as PUT /relations/value/:relateeId below).
-  .patch(
-    "/programs/:id",
-    validator("json", (body, c) => {
-      const parsed = parseProgramUpdate(body);
-      if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-      return parsed;
-    }),
-    async (c) => {
-      const result = await updateProgram(c.req.param("id"), c.req.valid("json"));
-      if ("error" in result) {
-        return c.json({ error: result.error }, result.error === "not_found" ? 404 : 409);
-      }
-      return c.json({ ok: true });
-    },
-  )
+  .patch("/programs/:id", jsonBody(parseProgramUpdate), async (c) => {
+    const result = await updateProgram(c.req.param("id"), c.req.valid("json"));
+    if ("error" in result) return c.json(result, ({ not_found: 404, slug_conflict: 409 } as const)[result.error]);
+    return c.json({ ok: true });
+  })
   .delete("/programs/:id", async (c) => {
     const result = await deleteProgram(c.req.param("id"));
-    if ("error" in result) {
-      return c.json({ error: result.error }, result.error === "not_found" ? 404 : 409);
-    }
+    if ("error" in result) return c.json(result, ({ not_found: 404, has_participants: 409 } as const)[result.error]);
     return c.json({ ok: true });
   })
   .post(
     "/programs/:id/participants",
-    validator("json", (body, c) => {
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return c.json({ error: "body must be a JSON object" }, 400);
-      }
-      const profileId = (body as Record<string, unknown>).profileId;
-      if (typeof profileId !== "string" || !profileId) {
-        return c.json({ error: "profileId is required" }, 400);
-      }
-      return { profileId };
-    }),
+    jsonBody(fieldParser("profileId", (v): v is string => typeof v === "string" && v !== "", "is required")),
     async (c) => {
       const result = await addParticipant(c.req.param("id"), c.req.valid("json").profileId);
-      if ("error" in result) {
-        return c.json({ error: result.error }, result.error === "already_member" ? 409 : 404);
-      }
+      if ("error" in result) return c.json(result, result.error === "already_member" ? 409 : 404);
       return c.json({ ok: true });
     },
   )
   .delete("/programs/:id/participants/:profileId", async (c) => {
-    const targetProfileId = c.req.param("profileId");
-    const result = await removeParticipant(c.req.param("id"), targetProfileId);
-    if ("error" in result) return c.json({ error: result.error }, 404);
-    // Best-effort inline resync so the removed program's tag drops
-    // off the subscriber within this request instead of waiting for
-    // the next cron. The cron is the safety net.
-    await runProfileResyncForServer({
-      profileId: targetProfileId,
-      reason: "admin-remove-participant",
-      write: process.env.BUTTONDOWN_SYNC_WRITE === "1",
-    });
+    const profileId = c.req.param("profileId");
+    const result = await removeParticipant(c.req.param("id"), profileId);
+    if ("error" in result) return c.json(result, 404);
+    // Drop the removed program's tag off the subscriber within this request.
+    await resync(profileId, "admin-remove-participant");
     return c.json({ ok: true });
   })
-  .get("/programs/:id/participant-emails", async (c) => {
-    const emails = await listProgramParticipantEmails(c.req.param("id"));
-    return c.json({ emails });
-  })
+  .get("/programs/:id/participant-emails", async (c) =>
+    c.json({ emails: await listActiveMemberEmails(c.req.param("id")) }),
+  )
   .get("/programs/:id/features", async (c) => {
     const result = await listFeaturesForAdmin(c.req.param("id"));
-    if ("error" in result) return c.json({ error: result.error }, 404);
+    if ("error" in result) return c.json(result, 404);
     return c.json({ features: result.features });
   })
   .put("/programs/:id/features/:key", async (c) => {
     const result = await setFeatureAttached(c.req.param("id"), c.req.param("key"), true);
-    if ("error" in result) return c.json({ error: result.error }, 404);
+    if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   })
   .delete("/programs/:id/features/:key", async (c) => {
     const result = await setFeatureAttached(c.req.param("id"), c.req.param("key"), false);
-    if ("error" in result) return c.json({ error: result.error }, 404);
+    if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   })
   .get("/programs/:id/message-box", async (c) => {
@@ -230,74 +221,35 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
     if (!isUuid(programId)) return c.json({ error: "not_found" }, 404);
     return c.json(await getSettings(programId));
   })
-  .patch(
-    "/programs/:id/message-box",
-    validator("json", (body, c) => {
-      const parsed = parseSettingsUpdate(body);
-      if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-      return parsed;
-    }),
-    async (c) => {
-      const result = await updateSettings(c.req.param("id"), c.req.valid("json"));
-      if ("error" in result) return c.json({ error: result.error }, 404);
-      return c.json({ ok: true });
-    },
-  )
+  .patch("/programs/:id/message-box", jsonBody(parseSettingsUpdate), async (c) => {
+    const result = await updateSettings(c.req.param("id"), c.req.valid("json"));
+    if ("error" in result) return c.json(result, 404);
+    return c.json({ ok: true });
+  })
   .get("/programs/:id/message-box/archived", async (c) => {
     const programId = c.req.param("id");
     if (!isUuid(programId)) return c.json({ error: "not_found" }, 404);
     return c.json({ messages: await listArchivedMessages(programId) });
   })
-  // validator-typed body, same path-param + JSON inference reason as the
-  // PATCH routes above.
-  .patch(
-    "/programs/:id/message-box/messages/:messageId",
-    validator("json", (body, c) => {
-      const parsed = parseArchiveUpdate(body);
-      if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-      return parsed;
-    }),
-    async (c) => {
-      const result = await setMessageArchived(
-        c.req.param("id"),
-        c.req.param("messageId"),
-        c.req.valid("json").archived,
-      );
-      if ("error" in result) return c.json({ error: result.error }, 404);
-      return c.json({ ok: true, changed: result.changed });
-    },
-  )
+  .patch("/programs/:id/message-box/messages/:messageId", jsonBody(parseArchiveUpdate), async (c) => {
+    const { id, messageId } = c.req.param();
+    const result = await setMessageArchived(id, messageId, c.req.valid("json").archived);
+    if ("error" in result) return c.json(result, 404);
+    return c.json({ ok: true, changed: result.changed });
+  })
   .delete("/programs/:id/message-box/messages/:messageId", async (c) => {
     const result = await deleteMessage(c.req.param("id"), c.req.param("messageId"));
-    if ("error" in result) return c.json({ error: result.error }, 404);
+    if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   })
-  .get("/profiles/hidden", async (c) => {
-    const members = await listHiddenMembers();
-    return c.json({ members });
-  })
-  // hono/validator typed body — same path-param + JSON inference reason
-  // as PATCH /programs/:id above.
+  .get("/profiles/hidden", async (c) => c.json({ members: await listHiddenMembers() }))
   .patch(
     "/profiles/:id",
-    validator("json", (body, c) => {
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return c.json({ error: "body must be a JSON object" }, 400);
-      }
-      const hidden = (body as Record<string, unknown>).hidden;
-      if (typeof hidden !== "boolean") {
-        return c.json({ error: "hidden must be a boolean" }, 400);
-      }
-      return { hidden };
-    }),
+    uuidParams("id"),
+    jsonBody(fieldParser("hidden", isBoolean, "must be a boolean")),
     async (c) => {
-      const profileId = c.req.param("id");
-      if (!isUuid(profileId)) {
-        return c.json({ error: "profileId must be a UUID" }, 400);
-      }
-      const { hidden } = c.req.valid("json");
-      const result = await setProfileHidden({ profileId, hidden });
-      if ("error" in result) return c.json({ error: result.error }, 404);
+      const result = await setProfileHidden({ profileId: c.req.param("id"), hidden: c.req.valid("json").hidden });
+      if ("error" in result) return c.json(result, 404);
       return c.json({ ok: true });
     },
   )
@@ -325,93 +277,36 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
     const flushed = await Sentry_flush(5000);
     return c.json({ ...report, test: { eventId, flushed } });
   })
-  // Two admin-triggered Buttondown sync routes. The dry-run button
-  // fires immediately and is safe to press anytime; the write button
-  // is wrapped in a confirm step on the UI side. Both call the same
-  // shared runner, distinguished only by `write` and by the
-  // `acquired_by` string recorded on the lock.
-  .post("/buttondown-sync/dry-run", async (c) => {
-    const user = c.get("user");
-    const result = await runButtondownSyncForServer({
-      acquiredBy: `admin:${user.id}:dry-run`,
-      write: false,
-      // Admin clicked once; absorb brief contention rather than
-      // surfacing a "skipped" surprise. Same budget as inline resync.
-      lockRetries: 2,
-      lockRetryDelayMs: 500,
-    });
-    return c.json(result);
-  })
-  .post("/buttondown-sync/write", async (c) => {
-    const user = c.get("user");
-    const result = await runButtondownSyncForServer({
-      acquiredBy: `admin:${user.id}:write`,
-      write: true,
-      lockRetries: 2,
-      lockRetryDelayMs: 500,
-    });
-    return c.json(result);
-  })
-  .get("/members", async (c) => {
-    const members = await listMembersAdmin();
-    return c.json({ members });
-  })
-  .get("/signins", async (c) => {
-    const signins = await listSigninsAdmin();
-    return c.json({ signins });
-  })
-  .get("/member-emails", async (c) => {
-    const emails = await listActiveMemberEmails();
-    return c.json({ emails });
-  })
+  .post("/buttondown-sync/dry-run", adminSync(false))
+  .post("/buttondown-sync/write", adminSync(true))
+  .get("/members", async (c) => c.json({ members: await listMembersAdmin() }))
+  .get("/signins", async (c) => c.json({ signins: await listSigninsAdmin() }))
+  .get("/member-emails", async (c) => c.json({ emails: await listActiveMemberEmails() }))
   .patch(
     "/members/:id/admin",
-    validator("json", (body, c) => {
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return c.json({ error: "body must be a JSON object" }, 400);
-      }
-      const isAdmin = (body as Record<string, unknown>).isAdmin;
-      if (typeof isAdmin !== "boolean") {
-        return c.json({ error: "isAdmin must be a boolean" }, 400);
-      }
-      return { isAdmin };
-    }),
+    uuidParams("id"),
+    jsonBody(fieldParser("isAdmin", isBoolean, "must be a boolean")),
     async (c) => {
-      const id = c.req.param("id");
-      if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
-      const user = c.get("user");
-      const result = await setAdminStatus(id, c.req.valid("json").isAdmin, user.id);
+      const result = await setAdminStatus(c.req.param("id"), c.req.valid("json").isAdmin, c.get("user").id);
       if ("error" in result) {
-        if (result.error === "self_demotion") return c.json({ error: "self_demotion" }, 403);
-        if (result.error === "last_admin") return c.json({ error: "last_admin" }, 409);
-        return c.json({ error: "not_found" }, 404);
+        return c.json(result, ({ self_demotion: 403, last_admin: 409, not_found: 404 } as const)[result.error]);
       }
       return c.json({ ok: true });
     },
   )
-  .delete("/members/:id", async (c) => {
-    const id = c.req.param("id");
-    if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
-    const user = c.get("user");
-    const result = await deleteMemberAccount(id, user.id);
+  .delete("/members/:id", uuidParams("id"), async (c) => {
+    const result = await deleteMemberAccount(c.req.param("id"), c.get("user").id);
     if ("error" in result) {
-      if (result.error === "self_delete") return c.json({ error: "self_delete" }, 403);
-      if (result.error === "is_admin") return c.json({ error: "is_admin" }, 409);
-      return c.json({ error: "not_found" }, 404);
+      return c.json(result, ({ self_delete: 403, is_admin: 409, not_found: 404 } as const)[result.error]);
     }
     return c.json({ ok: true });
   })
-  .get("/invites", async (c) => {
-    const invitesList = await listAllInvitesForAdmin();
-    return c.json({ invites: invitesList });
-  })
+  .get("/invites", async (c) => c.json({ invites: await listAllInvitesForAdmin() }))
   // Hard delete (not revoke), per the /admin/invites page. invite_hints
   // cascade, so the row and its hints go together.
-  .delete("/invites/:id", async (c) => {
-    const id = c.req.param("id");
-    if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
-    const result = await deleteInvite(id);
-    if ("error" in result) return c.json({ error: "not_found" }, 404);
+  .delete("/invites/:id", uuidParams("id"), async (c) => {
+    const result = await deleteInvite(c.req.param("id"));
+    if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   });
 
@@ -430,179 +325,140 @@ const messageBoxRoutes = new Hono<{ Variables: FeatureVariables }>()
     // secrets used by unreviewed branch code, so its admin powers are capped
     // (E2E_ADMIN_READS in auth-middleware.ts). Treat it as a plain member here:
     // no admins-only messages, no hidden or deactivated authors, no moderation.
-    const [settings, adminFlag] = await Promise.all([getSettings(programId), isAdmin(user.id)]);
-    const { visibility, prompt } = settings;
+    const [{ visibility, prompt }, adminFlag] = await Promise.all([getSettings(programId), isAdmin(user.id)]);
     const admin = adminFlag && !isE2EAccount(user);
     const canRead = visibility === "members" || admin;
-    const messages = canRead ? await listMessages(programId, { id: user.id, isAdmin: admin }) : [];
     return c.json({
       visibility,
       prompt,
       canRead,
       canPost: c.get("featureParticipant"),
       canModerate: admin,
-      messages,
+      messages: canRead ? await listMessages(programId, { id: user.id, isAdmin: admin }) : [],
     });
   })
-  .post(
-    "/",
-    validator("json", (body, c) => {
-      const parsed = parseMessageBody(body);
-      if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-      return parsed;
-    }),
-    async (c) => {
-      if (!c.get("featureParticipant")) return c.json({ error: "not_participant" }, 403);
-      const result = await createMessage({
-        programId: c.req.param("id") ?? "",
-        authorId: c.get("user").id,
-        body: c.req.valid("json").body,
-      });
-      return c.json({ id: result.id }, 201);
-    },
-  )
+  .post("/", jsonBody(parseMessageBody), async (c) => {
+    if (!c.get("featureParticipant")) return c.json({ error: "not_participant" }, 403);
+    const { id } = await createMessage({
+      programId: c.req.param("id") ?? "",
+      authorId: c.get("user").id,
+      body: c.req.valid("json").body,
+    });
+    return c.json({ id }, 201);
+  })
   // Authors edit their own messages. Same participant rule as posting; a
   // message that isn't theirs answers 404 whoever asks, admins included.
-  .patch(
-    "/messages/:messageId",
-    validator("json", (body, c) => {
-      const parsed = parseMessageBody(body);
-      if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-      return parsed;
-    }),
-    async (c) => {
-      if (!c.get("featureParticipant")) return c.json({ error: "not_participant" }, 403);
-      const result = await updateMessage({
-        programId: c.req.param("id") ?? "",
-        messageId: c.req.param("messageId"),
-        authorId: c.get("user").id,
-        body: c.req.valid("json").body,
-      });
-      if ("error" in result) return c.json({ error: result.error }, 404);
-      return c.json({ ok: true });
-    },
-  );
+  .patch("/messages/:messageId", jsonBody(parseMessageBody), async (c) => {
+    if (!c.get("featureParticipant")) return c.json({ error: "not_participant" }, 403);
+    const result = await updateMessage({
+      programId: c.req.param("id") ?? "",
+      messageId: c.req.param("messageId"),
+      authorId: c.get("user").id,
+      body: c.req.valid("json").body,
+    });
+    if ("error" in result) return c.json(result, 404);
+    return c.json({ ok: true });
+  });
+
+// The hint routes answer a non-admin with a generic 404 — same rationale as
+// /api/admin/*: don't advertise the admin surface.
+const adminOnly: MiddlewareHandler<{ Variables: ApiVariables }> = async (c, next) =>
+  (await isAdmin(c.get("user").id)) ? next() : c.json({ error: "not_found" }, 404);
+
+const parseHintBody = (body: unknown): Parsed<{ relatorId: string; relateeId: string }> => {
+  const obj = asObject(body);
+  if (!obj) return NOT_AN_OBJECT;
+  const { relatorId, relateeId } = obj;
+  if (!isUuid(relatorId) || !isUuid(relateeId)) return { error: "relatorId and relateeId must be UUIDs" };
+  return { relatorId, relateeId };
+};
+
+// Self-heal: profiles are normally inserted by /auth/callback during
+// sign-in. If that upsert failed but the session still landed, the next
+// authed request creates the row.
+const getOrCreateOwnProfile = async (user: User) => {
+  const profile = await getProfileForSelf(user.id);
+  if (profile) return profile;
+  await upsertProfile(user);
+  return getProfileForSelf(user.id);
+};
 
 const api = new Hono<{ Variables: ApiVariables }>()
   .basePath("/api")
   .use("*", async (c, next) => {
     const start = Date.now();
     await next();
-    const duration = Date.now() - start;
     log.info("api request", {
       method: c.req.method,
       path: c.req.path,
       status: c.res.status,
-      duration,
+      duration: Date.now() - start,
       // The auth UUID (pseudonymous, never the email) so Axiom can count
-      // distinct people and per-path adoption. Unset on public/401 paths
-      // — this middleware logs after requireAuth runs but also fires for
-      // requests it never authenticates. See docs/doc-axiom.md.
+      // distinct people and per-path adoption. Unset on public and 401
+      // paths, which this middleware also logs. See docs/doc-axiom.md.
       userId: (c.get("user") as User | undefined)?.id ?? null,
     });
-    // next-axiom buffers events in-process and sends on a 1s throttle;
-    // a frozen serverless instance silently loses any unsent batch
-    // (whole cron runs went missing from Axiom this way — see
-    // docs/doc-axiom.md). waitUntil keeps the instance alive until the
-    // batch is delivered without delaying the response. Outside Vercel
-    // it no-ops and the long-lived process delivers on the throttle.
+    // next-axiom buffers events in-process and sends on a 1s throttle; a
+    // frozen serverless instance silently loses any unsent batch (whole
+    // cron runs went missing from Axiom this way — see docs/doc-axiom.md).
+    // waitUntil keeps the instance alive until the batch is delivered
+    // without delaying the response; outside Vercel it no-ops.
     waitUntil(log.flush());
     // Sentry queues the same way; this delivers anything a handler (or
     // api.onError below) captured during the request.
     flushSentry();
   })
   .use("*", requireAuth)
-  .get("/hello", (c) => {
-    return c.json({ message: "Hello from Intentional Society API" });
-  })
-  // Community figures for the /metrics page. Member-readable (mounted
-  // under requireAuth above) — getSystemMetrics omits anything naming a
-  // not-yet-member, so no admin gate is needed.
-  .get("/metrics", async (c) => {
-    const metrics = await getSystemMetrics();
-    return c.json({ metrics });
-  })
+  .get("/hello", (c) => c.json({ message: "Hello from Intentional Society API" }))
+  // Community figures for the /metrics page. Member-readable —
+  // getSystemMetrics omits anything naming a not-yet-member.
+  .get("/metrics", async (c) => c.json({ metrics: await getSystemMetrics() }))
   .get("/me", async (c) => {
     const user = c.get("user");
-
-    let profile = await getProfileForSelf(user.id);
-    if (!profile) {
-      // Self-heal: profiles are normally inserted by /auth/callback
-      // during sign-in. If that upsert failed but the session still
-      // landed, the next authed request creates the row here.
-      await upsertProfile(user);
-      profile = await getProfileForSelf(user.id);
-    }
-
-    return c.json({ id: user.id, email: user.email, profile });
+    return c.json({ id: user.id, email: user.email, profile: await getOrCreateOwnProfile(user) });
   })
-  .put("/me", async (c) => {
+  .put("/me", jsonBody(parseEditableProfile), async (c) => {
     const user = c.get("user");
+    const parsed = c.req.valid("json");
+    // A client can PUT /me before ever calling GET, so self-heal here too.
+    // The slug backfill below sees any slug the upsert derived from auth
+    // metadata.
+    const existing = await getOrCreateOwnProfile(user);
 
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: "invalid JSON" }, 400);
-    }
-
-    const parsed = parseEditableProfile(body);
-    if ("error" in parsed) {
-      return c.json({ error: parsed.error }, 400);
-    }
-
-    // Ensure a row exists before updating — same self-heal guarantee
-    // GET /me has, since a client can PUT /me before ever calling GET.
-    // Re-read after the upsert so the slug-backfill check below sees
-    // any slug the upsert just derived from auth metadata.
-    let existing = await getProfileForSelf(user.id);
-    if (!existing) {
-      await upsertProfile(user);
-      existing = await getProfileForSelf(user.id);
-    }
-
-    // Inline first-profile-save detection: lastUpdatedProfile being
-    // null right now (and a real update about to run) is "first
-    // save", which fires the Buttondown inline hook below. See
+    // lastUpdatedProfile still null, with a real update about to run, is
+    // the first save, which fires the Buttondown inline hook below. See
     // docs/design-buttondown.md → "Inline hook on first profile save".
-    const isFirstSave = !existing?.lastUpdatedProfile && Object.keys(parsed).length > 0;
+    const hasUpdate = Object.keys(parsed).length > 0;
+    const isFirstSave = !existing?.lastUpdatedProfile && hasUpdate;
 
-    if (Object.keys(parsed).length > 0) {
+    if (hasUpdate) {
       // Slugs are stable (#188): a displayName edit never rewrites an
-      // existing slug, so old profile links keep working. The slug
-      // changes through exactly two paths — an explicit `slug` in the
-      // body (the settings page), or a one-time derivation from
-      // displayName while the slug is still null (first profile save).
+      // existing slug, so old profile links keep working. The slug changes
+      // through exactly two paths — an explicit `slug` in the body (the
+      // settings page), or a one-time derivation from displayName while the
+      // slug is still null (first profile save).
       const backfillSlug =
         parsed.slug === undefined && !existing?.slug && parsed.displayName ? toSlug(parsed.displayName) || null : null;
       const update = {
         ...parsed,
-        ...(backfillSlug ? { slug: backfillSlug } : {}),
         // Stamp the intention's own timestamp only when its text actually
-        // changes — the /intentions cloud orders "freshest on top" by it,
-        // so an unrelated profile edit must not float a stale intention up.
+        // changes — the /intentions cloud orders "freshest on top" by it.
         ...(parsed.currentIntention !== undefined && parsed.currentIntention !== (existing?.currentIntention ?? null)
           ? { intentionUpdatedAt: sql`now()` }
           : {}),
         lastUpdatedProfile: sql`now()`,
       };
+      const write = (slug?: string | null) =>
+        db
+          .update(profiles)
+          .set(slug === undefined ? update : { ...update, slug })
+          .where(eq(profiles.id, user.id));
       try {
-        if (backfillSlug) {
-          // A derived-slug clash must not block the profile save —
-          // display names may repeat. The helper permutes (-2, -3, …)
-          // so a name twin still gets a readable URL.
-          await withSlugPermutation(backfillSlug, (slug) =>
-            db
-              .update(profiles)
-              .set({ ...update, slug })
-              .where(eq(profiles.id, user.id)),
-          );
-        } else {
-          await db.update(profiles).set(update).where(eq(profiles.id, user.id));
-        }
+        // A derived-slug clash must not block the save — display names may
+        // repeat — so a name twin gets a permuted (-2, -3, …) URL.
+        await (backfillSlug ? withSlugPermutation(backfillSlug, write) : write());
       } catch (err) {
-        // An explicitly chosen slug that clashes is the member's to
-        // fix; surface it instead of a generic 500.
+        // An explicitly chosen slug that clashes is the member's to fix.
         if (isSlugUniqueViolation(err) && parsed.slug !== undefined) {
           return c.json({ error: "That profile URL is already taken. Please choose a different one." }, 409);
         }
@@ -610,78 +466,44 @@ const api = new Hono<{ Variables: ApiVariables }>()
       }
 
       // Mirror a displayName edit into auth.users.user_metadata so auth
-      // emails greet the member by their current name. Runs only after the
-      // DB write commits, so a slug clash (409 above) can't desync the two.
+      // emails greet the member by their current name — after the DB write
+      // commits, so a slug clash can't desync the two.
       if (parsed.displayName !== undefined) {
         await syncDisplayNameToAuthMetadata(user.id, parsed.displayName, user.user_metadata ?? {});
-
-        // Mirror the same edit into Buttondown's metadata.name — but only
-        // on a *subsequent* save. On the first save the inline hook below
-        // owns the create and seeds the name; firing here too would
-        // pre-empt that path's new/returning ownership. The scoped resync
-        // does the merge-preserving name reconcile from the cron in one
-        // place. Same write gate and swallow-on-failure posture as the
-        // auth mirror; the cron is the safety net.
-        if (!isFirstSave) {
-          await runProfileResyncForServer({
-            profileId: user.id,
-            reason: "update-name",
-            write: process.env.BUTTONDOWN_SYNC_WRITE === "1",
-          });
-        }
+        // And into Buttondown's metadata.name, but only on a subsequent
+        // save: on the first save the inline hook below owns the create and
+        // seeds the name.
+        if (!isFirstSave) await resync(user.id, "update-name");
       }
     }
 
-    // Best-effort Buttondown inline hook. Failures inside the hook
-    // are swallowed by the runner, so even a Buttondown outage
-    // doesn't disturb the PUT /me response. The cron picks up any
-    // miss. Soft-skips on BUTTONDOWN_API_KEY missing (dev / preview).
+    // Best-effort Buttondown inline hook; the runner swallows failures, so
+    // even a Buttondown outage doesn't disturb this response.
     if (isFirstSave && user.email) {
-      await runFirstProfileSaveForServer({
-        profileId: user.id,
-        email: user.email,
-        write: process.env.BUTTONDOWN_SYNC_WRITE === "1",
-      });
+      await runFirstProfileSaveForServer({ profileId: user.id, email: user.email });
     }
 
-    const profile = await getProfileForSelf(user.id);
-    return c.json({ id: user.id, email: user.email, profile });
+    return c.json({ id: user.id, email: user.email, profile: await getProfileForSelf(user.id) });
   })
-  .put("/me/last-updated-web", async (c) => {
-    const user = c.get("user");
-    await markWebUpdated(user.id);
-    return c.json({ ok: true });
-  })
-  .put("/me/last-signed-agreements", async (c) => {
-    const user = c.get("user");
-    await markAgreementsSigned(user.id);
-    return c.json({ ok: true });
-  })
-  .put("/me/last-reviewed-programs", async (c) => {
-    const user = c.get("user");
-    await markProgramsReviewed(user.id);
-    return c.json({ ok: true });
-  })
+  .put("/me/last-updated-web", forSelf(markWebUpdated))
+  .put("/me/last-signed-agreements", forSelf(markAgreementsSigned))
+  .put("/me/last-reviewed-programs", forSelf(markProgramsReviewed))
   .post("/me/deactivate", async (c) => {
-    const user = c.get("user");
-    const result = await deactivateProfile(user.id);
+    const result = await deactivateProfile(c.get("user").id);
     if ("error" in result) return c.json({ error: "profile not found" }, 404);
     return c.json({ ok: true });
   })
   .post("/me/reactivate", async (c) => {
-    const user = c.get("user");
-    const result = await reactivateProfile(user.id);
+    const result = await reactivateProfile(c.get("user").id);
     if ("error" in result) return c.json({ error: "profile not found" }, 404);
     return c.json({ ok: true });
   })
-  .post("/me/password-flag", async (c) => {
-    const user = c.get("user");
-    await setPasswordFlag(user.id, true);
-    return c.json({ ok: true });
-  })
+  .post(
+    "/me/password-flag",
+    forSelf((id) => setPasswordFlag(id, true)),
+  )
   .delete("/me/password", async (c) => {
-    const user = c.get("user");
-    const result = await removePassword(user.id);
+    const result = await removePassword(c.get("user").id);
     if ("error" in result) return c.json({ error: result.error }, 500);
     return c.json({ ok: true });
   })
@@ -718,230 +540,104 @@ const api = new Hono<{ Variables: ApiVariables }>()
     }
 
     // A browser that can't encode WebP via canvas.toBlob falls back to
-    // JPEG (the client switches formats; see avatar-uploader.tsx), so a
-    // non-WebP arrival is that fallback firing. Log the rate to size who's
-    // affected — Safari/iOS historically — and to catch a regression.
-    // The received content type is the signal; see docs/doc-axiom.md.
+    // JPEG (see avatar-uploader.tsx), so a non-WebP arrival is that
+    // fallback firing. Logged to size who's affected — Safari/iOS
+    // historically — and to catch a regression. See docs/doc-axiom.md.
     if (!file.type.includes("webp")) {
       log.info("avatar webp fallback", { userId: user.id, receivedType: file.type, bytes: file.size });
     }
 
-    // Ensure a profile row exists before pointing it at the object —
-    // the same self-heal guarantee GET/PUT /me carry.
+    // Ensure a profile row exists before pointing it at the object.
     await upsertProfile(user);
-    const avatarUrl = await replaceAvatar(user.id, webp);
-    return c.json({ avatarUrl });
+    return c.json({ avatarUrl: await replaceAvatar(user.id, webp) });
   })
-  .delete("/me/avatar", async (c) => {
-    const user = c.get("user");
-    await clearAvatar(user.id);
-    return c.json({ ok: true });
+  .delete("/me/avatar", forSelf(clearAvatar))
+  .post("/invites", jsonBody(parseInviteBody), async (c) => {
+    const result = await createInvite({ createdBy: c.get("user").id, ...c.req.valid("json") });
+    if (!("error" in result)) return c.json(result, 201);
+    if (result.error === "too_many_active") {
+      return c.json({ error: "too_many_active_invites", limit: result.limit }, 429);
+    }
+    // invalid_hints — the reason names exactly what's wrong so the form can
+    // call out the bad chip.
+    return c.json({ error: "invalid_hints", reason: result.reason }, 400);
   })
-  .post("/invites", async (c) => {
-    const user = c.get("user");
-
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: "invalid JSON" }, 400);
-    }
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return c.json({ error: "body must be a JSON object" }, 400);
-    }
-    const obj = body as Record<string, unknown>;
-
-    const noteCheck = validateNote(obj.note);
-    if (typeof noteCheck !== "string") {
-      return c.json({ error: noteCheck.error }, 400);
-    }
-
-    // relationValue and hints are optional — the form omits them for
-    // admin-issued invites and for inviters who decline the picker.
-    const parsed = parseOptionalRelationValue(obj.relationValue);
-    if (!parsed.ok) {
-      return c.json({ error: parsed.error }, 400);
-    }
-
-    const result = await createInvite({
-      createdBy: user.id,
-      note: noteCheck,
-      relationValue: parsed.value,
-      hints: obj.hints as string[] | undefined,
-    });
-
-    if ("error" in result) {
-      if (result.error === "too_many_active") {
-        return c.json({ error: "too_many_active_invites", limit: result.limit }, 429);
-      }
-      if (result.error === "invalid_relation_value") {
-        return c.json({ error: "relationValue must be an integer 1..4" }, 400);
-      }
-      // invalid_hints — the reason names exactly what's wrong so the
-      // form can call out the bad chip.
-      return c.json({ error: "invalid_hints", reason: result.reason }, 400);
-    }
-    return c.json(result, 201);
-  })
-  .get("/invites/mine", async (c) => {
-    const user = c.get("user");
-    const invites = await getInvitesForCreator(user.id);
-    return c.json({ invites });
-  })
+  .get("/invites/mine", async (c) => c.json({ invites: await getInvitesForCreator(c.get("user").id) }))
   .post("/invites/:code/revoke", async (c) => {
     const user = c.get("user");
-    const code = c.req.param("code");
     // e2e-admin revokes only its own invites (see isE2EAccount).
     const adminFlag = !isE2EAccount(user) && (await isAdmin(user.id));
-
-    const result = await revokeInvite({ code, userId: user.id, isAdmin: adminFlag });
+    const result = await revokeInvite({ code: c.req.param("code"), userId: user.id, isAdmin: adminFlag });
     if ("error" in result) {
-      if (result.error === "not_found") {
-        return c.json({ error: "not_found" }, 404);
-      }
-      if (result.error === "forbidden") {
-        return c.json({ error: "forbidden" }, 403);
-      }
-      if (result.error === "already_redeemed") {
-        return c.json({ error: "already_redeemed" }, 409);
-      }
+      return c.json(result, ({ not_found: 404, forbidden: 403, already_redeemed: 409 } as const)[result.error]);
     }
     return c.json({ ok: true });
   })
-  .get("/invites/:code/check", async (c) => {
-    const code = c.req.param("code");
-    const result = await checkInvite(code);
-    if (result.valid) {
-      return c.json({ valid: true, note: result.note });
-    }
-    return c.json({ valid: false, reason: result.reason });
-  })
-  .get("/members", async (c) => {
-    const members = await listMembers();
-    return c.json({ members });
-  })
+  .get("/invites/:code/check", async (c) => c.json(await checkInvite(c.req.param("code"))))
+  .get("/members", async (c) => c.json({ members: await listMembers() }))
   .get("/members/:id", async (c) => {
-    const memberId = c.req.param("id");
-    const profile = await getProfileForMember(memberId);
+    const profile = await getProfileForMember(c.req.param("id"));
     if (!profile) return c.json({ error: "not_found" }, 404);
     return c.json({ profile });
   })
-  .get("/intentions", async (c) => {
-    const intentions = await listCurrentIntentions();
-    return c.json({ intentions });
-  })
-  .get("/programs", async (c) => {
-    const user = c.get("user");
-    const programsList = await listPrograms(user.id);
-    return c.json({ programs: programsList });
-  })
+  .get("/intentions", async (c) => c.json({ intentions: await listCurrentIntentions() }))
+  .get("/programs", async (c) => c.json({ programs: await listPrograms(c.get("user").id) }))
   // Slug lives under a /by-slug/ prefix so it doesn't collide with the
-  // UUID-keyed /:id/join and /:id/leave routes above.
+  // UUID-keyed /:id/join and /:id/leave routes.
   .get("/programs/by-slug/:slug", async (c) => {
-    const user = c.get("user");
-    const slug = c.req.param("slug");
-    const result = await getProgramBySlug(slug, user.id);
+    const result = await getProgramBySlug(c.req.param("slug"), c.get("user").id);
     if ("error" in result) return c.json({ error: "not_found" }, 404);
     return c.json({ program: result.program });
   })
   .post("/programs/:id/join", async (c) => {
     const user = c.get("user");
-    const programId = c.req.param("id");
-    const result = await joinProgram(user.id, programId);
+    const result = await joinProgram(user.id, c.req.param("id"));
     if ("error" in result) {
-      if (result.error === "not_found") {
-        return c.json({ error: "not_found" }, 404);
-      }
-      if (result.error === "signups_closed") {
-        return c.json({ error: "signups_closed" }, 409);
-      }
-      return c.json({ error: "already_joined" }, 409);
+      return c.json(result, ({ not_found: 404, signups_closed: 409, already_joined: 409 } as const)[result.error]);
     }
-    // Best-effort inline resync; the cron is the safety net.
-    await runProfileResyncForServer({
-      profileId: user.id,
-      reason: "join-program",
-      write: process.env.BUTTONDOWN_SYNC_WRITE === "1",
-    });
+    await resync(user.id, "join-program");
     return c.json({ ok: true });
   })
   .post("/programs/:id/leave", async (c) => {
     const user = c.get("user");
-    const programId = c.req.param("id");
-    const result = await leaveProgram(user.id, programId);
-    if ("error" in result) {
-      return c.json({ error: "not_found" }, 404);
-    }
-    await runProfileResyncForServer({
-      profileId: user.id,
-      reason: "leave-program",
-      write: process.env.BUTTONDOWN_SYNC_WRITE === "1",
-    });
+    const result = await leaveProgram(user.id, c.req.param("id"));
+    if ("error" in result) return c.json(result, 404);
+    await resync(user.id, "leave-program");
     return c.json({ ok: true });
   })
-  .get("/relations/candidates", async (c) => {
-    const user = c.get("user");
-    const feed = await getRelationSuggestions(user.id);
-    return c.json(feed);
-  })
+  .get("/relations/candidates", async (c) => c.json(await getRelationSuggestions(c.get("user").id)))
   .get("/relations/subgraph", async (c) => {
-    const user = c.get("user");
     // Defaults match the design: outgoing only, two hops. Toggles can
     // narrow or widen the view from the client.
-    const includeOutgoing = c.req.query("out") !== "false";
-    const includeIncoming = c.req.query("in") === "true";
-    const hops = c.req.query("hops") === "1" ? 1 : 2;
-
     const subgraph = await getPersonalWeb({
-      centerId: user.id,
-      includeIncoming,
-      includeOutgoing,
-      hops,
+      centerId: c.get("user").id,
+      includeIncoming: c.req.query("in") === "true",
+      includeOutgoing: c.req.query("out") !== "false",
+      hops: c.req.query("hops") === "1" ? 1 : 2,
     });
     return c.json(subgraph);
   })
   // Read-only mini-map for a member's profile page: the profile member, their
   // strong connections, and the caller's shortest path back to them.
-  .get("/relations/mini-map/:profileId", async (c) => {
-    const user = c.get("user");
-    const profileId = c.req.param("profileId");
-    if (!isUuid(profileId)) return c.json({ error: "profileId must be a UUID" }, 400);
-    const miniMap = await getProfileMiniMap({ viewerId: user.id, profileId });
-    return c.json(miniMap);
-  })
-  .get("/relations/value/:relateeId", async (c) => {
-    const user = c.get("user");
-    const relateeId = c.req.param("relateeId");
-    if (!isUuid(relateeId)) return c.json({ error: "relateeId must be a UUID" }, 400);
-    const value = await getRelationValue({ relatorId: user.id, relateeId });
-    return c.json({ value });
-  })
-  // hono/validator typed body — without it, Hono's RPC inference on a
-  // route with a path param rejects the `json` key on the typed call.
+  .get("/relations/mini-map/:profileId", uuidParams("profileId"), async (c) =>
+    c.json(await getProfileMiniMap({ viewerId: c.get("user").id, profileId: c.req.param("profileId") })),
+  )
+  .get("/relations/value/:relateeId", uuidParams("relateeId"), async (c) =>
+    c.json({ value: await getRelationValue({ relatorId: c.get("user").id, relateeId: c.req.param("relateeId") }) }),
+  )
   .put(
     "/relations/value/:relateeId",
-    validator("json", (body, c) => {
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return c.json({ error: "body must be a JSON object" }, 400);
-      }
-      const value = (body as Record<string, unknown>).value;
-      if (!isRelationValue(value)) {
-        return c.json({ error: "value must be an integer 1..4" }, 400);
-      }
-      return { value };
-    }),
+    jsonBody(fieldParser("value", isRelationValue, "must be an integer 1..4")),
+    uuidParams("relateeId"),
     async (c) => {
-      const user = c.get("user");
-      const relateeId = c.req.param("relateeId");
-      if (!isUuid(relateeId)) {
-        return c.json({ error: "relateeId must be a UUID" }, 400);
-      }
-      const { value } = c.req.valid("json");
-
-      const result = await updateRelationValue({ relatorId: user.id, relateeId, value });
+      const result = await updateRelationValue({
+        relatorId: c.get("user").id,
+        relateeId: c.req.param("relateeId"),
+        value: c.req.valid("json").value,
+      });
       if ("error" in result) {
         if (result.error === "self_relating") return c.json({ error: "self_relating" }, 400);
-        if (result.error === "relatee_not_found") return c.json({ error: "not_found" }, 404);
+        return c.json({ error: "not_found" }, 404);
       }
       return c.json({ ok: true });
     },
@@ -950,60 +646,21 @@ const api = new Hono<{ Variables: ApiVariables }>()
   // Relationship" control. relatorId is fixed to the authed user, so a
   // member can only delete their own outgoing edge. Idempotent: deleting
   // an absent relation still returns 200, so a stale UI never errors.
-  .delete("/relations/value/:relateeId", async (c) => {
-    const user = c.get("user");
-    const relateeId = c.req.param("relateeId");
-    if (!isUuid(relateeId)) {
-      return c.json({ error: "relateeId must be a UUID" }, 400);
-    }
-    await deleteRelationValue({ relatorId: user.id, relateeId });
+  .delete("/relations/value/:relateeId", uuidParams("relateeId"), async (c) => {
+    await deleteRelationValue({ relatorId: c.get("user").id, relateeId: c.req.param("relateeId") });
     return c.json({ ok: true });
   })
-  .post("/relations/hint", async (c) => {
-    const user = c.get("user");
-    // Generic 404 — same rationale as /api/admin/*: don't advertise
-    // the admin surface to non-admins.
-    if (!(await isAdmin(user.id))) {
-      return c.json({ error: "not_found" }, 404);
-    }
-
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: "invalid JSON" }, 400);
-    }
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return c.json({ error: "body must be a JSON object" }, 400);
-    }
-    const { relatorId, relateeId } = body as Record<string, unknown>;
-    if (!isUuid(relatorId) || !isUuid(relateeId)) {
-      return c.json({ error: "relatorId and relateeId must be UUIDs" }, 400);
-    }
-
-    const result = await createRelationHint({ relatorId, relateeId, hintedBy: user.id });
+  .post("/relations/hint", adminOnly, jsonBody(parseHintBody), async (c) => {
+    const result = await createRelationHint({ ...c.req.valid("json"), hintedBy: c.get("user").id });
     if ("error" in result) {
       if (result.error === "self_relating") return c.json({ error: "self_relating" }, 400);
       return c.json({ error: "not_found" }, 404);
     }
     return c.json(result, 201);
   })
-  .delete("/relations/hint/:relatorId/:relateeId", async (c) => {
-    const user = c.get("user");
-    if (!(await isAdmin(user.id))) {
-      return c.json({ error: "not_found" }, 404);
-    }
-
-    const relatorId = c.req.param("relatorId");
-    const relateeId = c.req.param("relateeId");
-    if (!isUuid(relatorId) || !isUuid(relateeId)) {
-      return c.json({ error: "relatorId and relateeId must be UUIDs" }, 400);
-    }
-
-    const result = await deleteRelationHint({ relatorId, relateeId });
-    if ("error" in result) {
-      return c.json({ error: "not_found" }, 404);
-    }
+  .delete("/relations/hint/:relatorId/:relateeId", adminOnly, uuidParams("relatorId", "relateeId"), async (c) => {
+    const result = await deleteRelationHint(c.req.param());
+    if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   })
   // Public deploy-identity probe for the update banner
@@ -1012,13 +669,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
   // most likely to be running stale code. The client polls this with a
   // plain fetch, which Skew Protection does not pin, so it resolves to
   // current production and reports that deployment's id, not the caller's.
-  .get("/version", (c) => {
-    return c.json({
-      id: process.env.VERCEL_DEPLOYMENT_ID ?? "dev",
-      appVersion,
-      urgentReleasedAt,
-    });
-  })
+  .get("/version", (c) => c.json({ id: process.env.VERCEL_DEPLOYMENT_ID ?? "dev", appVersion, urgentReleasedAt }))
   .route("/programs/:id/message-box", messageBoxRoutes)
   .route("/admin", adminRoutes);
 
@@ -1046,47 +697,34 @@ api.post("/_test/reset", async (c) => {
     }
   }
   const request = parseResetRequest(body);
-  if ("error" in request) {
-    return c.json({ error: request.error }, 400);
-  }
-  const result = await resetE2EUsers(request);
-  return c.json(result);
+  if ("error" in request) return c.json({ error: request.error }, 400);
+  return c.json(await resetE2EUsers(request));
 });
 
 // Vercel cron entrypoint. Vercel attaches `Authorization: Bearer
-// $CRON_SECRET` when invoking scheduled crons; we reject anything
-// else with 401. The write toggle is BUTTONDOWN_SYNC_WRITE=1 — the
-// design's "Prod-only by construction" lock #4. Unset (the default)
-// means dry-run; set means writes go through.
-// GET because Vercel cron invokes endpoints via HTTP GET.
+// $CRON_SECRET` when invoking scheduled crons; we reject anything else
+// with 401. GET because Vercel cron invokes endpoints via HTTP GET.
 api.get("/cron/buttondown-sync", async (c) => {
-  const provided = c.req.header("authorization");
   const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret || provided !== `Bearer ${cronSecret}`) {
+  if (!cronSecret || c.req.header("authorization") !== `Bearer ${cronSecret}`) {
     return c.json({ error: "unauthorized" }, 401);
   }
   const result = await runButtondownSyncForServer({
     acquiredBy: `cron:${new Date().toISOString()}`,
-    write: process.env.BUTTONDOWN_SYNC_WRITE === "1",
-    // Inline resyncs hold the lock for ~1s each. A daily cron can
-    // realistically collide with one. Skipping costs 24h of drift, so
-    // wait up to 10s for the lock — well under Vercel's 300s function
-    // timeout and far longer than any inline run. If contention
-    // persists past 10s, the prior cron is genuinely stuck and the
-    // existing Sentry warning surfaces it.
+    write: syncWriteEnabled(),
+    // Inline resyncs hold the lock for ~1s each, and a daily cron can
+    // realistically collide with one. Skipping costs 24h of drift, so wait
+    // up to 10s — well under Vercel's 300s function timeout and far longer
+    // than any inline run. Contention past that means the prior cron is
+    // genuinely stuck, and the runner's Sentry warning surfaces it.
     lockRetries: 20,
     lockRetryDelayMs: 500,
   });
-  // Surface per-profile errors to Vercel's cron health view by
-  // returning 500 when any profile failed. Vercel doesn't retry
-  // failed crons, so this is signal-only: the cron dashboard lights
-  // up and the existing Sentry capture in the runner pages someone.
-  // Skipped runs (api-key-missing, lock-held) stay 200 since they
-  // aren't failures from the cron's point of view.
-  if (result.status === "ok" && result.summary.errors > 0) {
-    return c.json(result, 500);
-  }
-  return c.json(result);
+  // A 500 when any profile failed lights up Vercel's cron dashboard (it
+  // doesn't retry, so this is signal only; the runner's Sentry capture
+  // pages). Skipped runs (api-key-missing, lock-held) stay 200: they aren't
+  // failures from the cron's point of view.
+  return c.json(result, result.status === "ok" && result.summary.errors > 0 ? 500 : 200);
 });
 
 // Hono's default error handler logs to the console and answers 500
