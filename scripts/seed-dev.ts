@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
+import { toSlug } from "../src/lib/slug.js";
 import { invites, profilePrograms, profiles, programFeatures, programs, relations } from "../src/server/schema.js";
 
 // Load .env.local so this script works standalone via `npx tsx`.
@@ -126,12 +127,11 @@ async function seedAuthUsers(): Promise<SeedResult> {
   return { inserted, skipped };
 }
 
-function toSlug(displayName: string): string {
-  return displayName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-}
+// Inserted out of `total` rows; the rest already existed.
+const counted = (inserted: unknown[], total: number): SeedResult => ({
+  inserted: inserted.length,
+  skipped: total - inserted.length,
+});
 
 async function seedProfiles(): Promise<SeedResult> {
   // Stagger intention_updated_at across the members who have an intention
@@ -140,24 +140,15 @@ async function seedProfiles(): Promise<SeedResult> {
   // members without an intention get a null timestamp.
   const now = Date.now();
   let intentionRank = 0;
-  const values = seedData.profiles.map((p) => ({
-    id: p.id,
-    displayName: p.displayName,
+  const values = seedData.profiles.map(({ email: _email, avatarUrl: _avatarUrl, ...p }) => ({
+    ...p,
     slug: p.displayName ? toSlug(p.displayName) : null,
-    bio: p.bio,
-    keywords: p.keywords,
-    location: p.location,
-    referredBy: p.referredBy,
-    referredByLegacy: p.referredByLegacy,
-    avatarUrl: p.avatarUrl,
-    emergencyContact: p.emergencyContact,
-    currentIntention: p.currentIntention,
     intentionUpdatedAt: p.currentIntention?.trim() ? new Date(now - intentionRank++ * 37 * 60 * 60 * 1000) : null,
-    isAdmin: p.isAdmin,
-    supplementaryInfo: p.supplementaryInfo,
   }));
-  const result = await db.insert(profiles).values(values).onConflictDoNothing().returning({ id: profiles.id });
-  return { inserted: result.length, skipped: values.length - result.length };
+  return counted(
+    await db.insert(profiles).values(values).onConflictDoNothing().returning({ id: profiles.id }),
+    values.length,
+  );
 }
 
 async function seedPrograms(): Promise<SeedResult> {
@@ -165,82 +156,69 @@ async function seedPrograms(): Promise<SeedResult> {
   // newly-created programs), but the dev seed represents the live state
   // of running programs — they should be joinable without admin
   // intervention. Override here so a fresh seed isn't dead on arrival.
-  const values = seedData.programs.map((p) => ({
-    id: p.id,
-    slug: p.slug,
-    name: p.name,
-    description: p.description,
-    signupsOpen: true,
-  }));
-  const result = await db.insert(programs).values(values).onConflictDoNothing().returning({ id: programs.id });
-  return { inserted: result.length, skipped: values.length - result.length };
+  const values = seedData.programs.map((p) => ({ ...p, signupsOpen: true }));
+  return counted(
+    await db.insert(programs).values(values).onConflictDoNothing().returning({ id: programs.id }),
+    values.length,
+  );
 }
 
-// Attaches program features (docs/design-programs.md). Program ids are
-// resolved by slug for the same reason as seedProfilePrograms below.
+// The database id of each seed program, by its JSON id. Resolved by slug
+// rather than trusting the JSON's hardcoded uuids: a program like
+// weekly-web-updates can already exist under a different id (slug is
+// unique), in which case the programs upsert above skipped the JSON row, and
+// a row pointing at the JSON uuid would violate the FK. A seed program with
+// no matching row (a long-lived local DB can predate its slug) is absent.
+async function programIdsByJsonId(): Promise<Map<string, string>> {
+  const idBySlug = new Map(
+    (await db.select({ id: programs.id, slug: programs.slug }).from(programs)).map((p) => [p.slug, p.id]),
+  );
+  return new Map(seedData.programs.flatMap((p) => (idBySlug.has(p.slug) ? [[p.id, idBySlug.get(p.slug)!]] : [])));
+}
+
+// Attaches program features (docs/design-programs.md).
 async function seedProgramFeatures(): Promise<SeedResult> {
-  const slugByJsonId = new Map(seedData.programs.map((p) => [p.id, p.slug]));
-  const dbPrograms = await db.select({ id: programs.id, slug: programs.slug }).from(programs);
-  const idBySlug = new Map(dbPrograms.map((p) => [p.slug, p.id]));
-  const values = seedData.programFeatures
-    .map((pf) => {
-      const slug = slugByJsonId.get(pf.programId);
-      const programId = slug ? idBySlug.get(slug) : undefined;
-      return programId ? { programId, featureKey: pf.featureKey } : null;
-    })
-    .filter((v): v is { programId: string; featureKey: string } => v !== null);
-  // A long-lived local DB can predate a seed program's slug; nothing to attach then.
+  const realId = await programIdsByJsonId();
+  const values = seedData.programFeatures.flatMap(({ programId, featureKey }) =>
+    realId.has(programId) ? [{ programId: realId.get(programId)!, featureKey }] : [],
+  );
   if (values.length === 0) return { inserted: 0, skipped: seedData.programFeatures.length };
-  const result = await db
-    .insert(programFeatures)
-    .values(values)
-    .onConflictDoNothing()
-    .returning({ programId: programFeatures.programId });
-  return { inserted: result.length, skipped: seedData.programFeatures.length - result.length };
+  return counted(
+    await db
+      .insert(programFeatures)
+      .values(values)
+      .onConflictDoNothing()
+      .returning({ programId: programFeatures.programId }),
+    seedData.programFeatures.length,
+  );
 }
 
 async function seedProfilePrograms(): Promise<SeedResult> {
-  // Resolve program ids from the DB by slug rather than trusting the
-  // JSON's hardcoded uuids. A program like weekly-web-updates can already
-  // exist under a different id (slug is unique), in which case the
-  // programs upsert above skipped the JSON row — so a membership pointing
-  // at the JSON uuid would violate the FK. Mapping JSON uuid → slug → the
-  // real db id keeps memberships attached to the program that actually
-  // exists; any slug with no matching program is dropped, not fatal.
-  const slugByJsonId = new Map(seedData.programs.map((p) => [p.id, p.slug]));
-  const dbPrograms = await db.select({ id: programs.id, slug: programs.slug }).from(programs);
-  const idBySlug = new Map(dbPrograms.map((p) => [p.slug, p.id]));
-
-  const values = seedData.profilePrograms
-    .map((pp) => {
-      const slug = slugByJsonId.get(pp.programId);
-      const programId = slug ? idBySlug.get(slug) : undefined;
-      return programId ? { profileId: pp.profileId, programId } : null;
-    })
-    .filter((v): v is { profileId: string; programId: string } => v !== null);
-
-  const result = await db
-    .insert(profilePrograms)
-    .values(values)
-    .onConflictDoNothing()
-    .returning({ profileId: profilePrograms.profileId });
-  return { inserted: result.length, skipped: seedData.profilePrograms.length - result.length };
+  const realId = await programIdsByJsonId();
+  const values = seedData.profilePrograms.flatMap(({ profileId, programId }) =>
+    realId.has(programId) ? [{ profileId, programId: realId.get(programId)! }] : [],
+  );
+  return counted(
+    await db
+      .insert(profilePrograms)
+      .values(values)
+      .onConflictDoNothing()
+      .returning({ profileId: profilePrograms.profileId }),
+    seedData.profilePrograms.length,
+  );
 }
 
 async function seedInvites(): Promise<SeedResult> {
   const values = seedData.invites.map((inv) => ({
-    id: inv.id,
-    code: inv.code,
-    createdBy: inv.createdBy,
-    note: inv.note,
+    ...inv,
     createdAt: new Date(inv.createdAt),
     expiresAt: new Date(inv.expiresAt),
-    redeemedBy: inv.redeemedBy ?? null,
     redeemedAt: inv.redeemedAt ? new Date(inv.redeemedAt) : null,
-    revokedAt: null,
   }));
-  const result = await db.insert(invites).values(values).onConflictDoNothing().returning({ id: invites.id });
-  return { inserted: result.length, skipped: values.length - result.length };
+  return counted(
+    await db.insert(invites).values(values).onConflictDoNothing().returning({ id: invites.id }),
+    values.length,
+  );
 }
 
 // Build a relational web centered on the demo account (Aria, members[0]) so
@@ -293,7 +271,7 @@ async function seedRelations(): Promise<SeedResult> {
     }
   }
 
-  const result = await db
+  const inserted = await db
     .insert(relations)
     .values(rows)
     .onConflictDoNothing()
@@ -313,37 +291,26 @@ async function seedRelations(): Promise<SeedResult> {
     })
     .where(eq(profiles.id, center.id));
 
-  return { inserted: result.length, skipped: rows.length - result.length };
-}
-
-function logResult(label: string, result: SeedResult) {
-  const padded = label.padEnd(22);
-  console.log(`  ${padded}${result.inserted} inserted, ${result.skipped} skipped`);
+  return counted(inserted, rows.length);
 }
 
 async function main() {
   console.log(`\nSeeding local database at ${supabaseUrl}...\n`);
 
-  const authResult = await seedAuthUsers();
-  logResult("auth users:", authResult);
-
-  const profileResult = await seedProfiles();
-  logResult("profiles:", profileResult);
-
-  const programResult = await seedPrograms();
-  logResult("programs:", programResult);
-
-  const featureResult = await seedProgramFeatures();
-  logResult("program_features:", featureResult);
-
-  const membershipResult = await seedProfilePrograms();
-  logResult("profile_programs:", membershipResult);
-
-  const inviteResult = await seedInvites();
-  logResult("invites:", inviteResult);
-
-  const relationResult = await seedRelations();
-  logResult("relations:", relationResult);
+  // In order: each step's rows reference the ones before.
+  const steps: [string, () => Promise<SeedResult>][] = [
+    ["auth users:", seedAuthUsers],
+    ["profiles:", seedProfiles],
+    ["programs:", seedPrograms],
+    ["program_features:", seedProgramFeatures],
+    ["profile_programs:", seedProfilePrograms],
+    ["invites:", seedInvites],
+    ["relations:", seedRelations],
+  ];
+  for (const [label, seed] of steps) {
+    const { inserted, skipped } = await seed();
+    console.log(`  ${label.padEnd(22)}${inserted} inserted, ${skipped} skipped`);
+  }
 
   console.log("\nDone.");
   process.exit(0);

@@ -1,11 +1,12 @@
 import { captureException as Sentry_captureException, captureMessage as Sentry_captureMessage } from "@sentry/nextjs";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { log } from "next-axiom";
 
 import { flushSentry } from "@/lib/sentry-flush";
 import { createClient } from "@/lib/supabase/server";
 import { db } from "@/server/db";
+import { isActiveInvite } from "@/server/invites";
 import { upsertProfile } from "@/server/profiles";
 import { autoSubscribeNewMember } from "@/server/programs";
 import { materializeInviteRelations } from "@/server/relations";
@@ -116,28 +117,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 }
 
 async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
+  const redirect = (path: string) => NextResponse.redirect(new URL(path, request.url), 303);
   const form = await request.formData();
-  const tokenHashRaw = form.get("token_hash");
-  const typeRaw = form.get("type");
-  const inviteRaw = form.get("invite");
+  const field = (name: string) => {
+    const value = form.get(name);
+    return typeof value === "string" && value.length > 0 ? value : null;
+  };
 
-  const tokenHash = typeof tokenHashRaw === "string" ? tokenHashRaw : null;
-  const type = typeof typeRaw === "string" ? typeRaw : null;
-  if (!tokenHash || !isAllowedType(type)) {
-    return NextResponse.redirect(new URL("/signin?error=missing_token", request.url), 303);
-  }
-  const invite = typeof inviteRaw === "string" && inviteRaw.length > 0 ? inviteRaw : null;
+  const tokenHash = field("token_hash");
+  const type = field("type");
+  if (!tokenHash || !isAllowedType(type)) return redirect("/signin?error=missing_token");
+  const invite = field("invite");
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-  if (error || !data.user) {
-    return NextResponse.redirect(new URL("/signin?error=verify_failed", request.url), 303);
-  }
+  if (error || !data.user) return redirect("/signin?error=verify_failed");
 
   // Password reset — skip profile upsert, redirect to set-password page.
-  if (type === "recovery") {
-    return NextResponse.redirect(new URL("/auth/reset-password", request.url), 303);
-  }
+  if (type === "recovery") return redirect("/auth/reset-password");
 
   // Ordinary sign-in — Phase 1 upsert, referredBy stays null.
   if (!invite) {
@@ -154,12 +151,10 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
         error: err instanceof Error ? err.message : String(err),
       });
       await log.flush();
-      return NextResponse.redirect(new URL("/signin?error=profile_error", request.url), 303);
+      return redirect("/signin?error=profile_error");
     }
-    if (result.created) {
-      await tryAutoSubscribe(data.user.id);
-    }
-    return NextResponse.redirect(new URL("/", request.url), 303);
+    if (result.created) await tryAutoSubscribe(data.user.id);
+    return redirect("/");
   }
 
   // Invited sign-in. Profile insert + invite redemption must land
@@ -173,7 +168,7 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
   const displayName = (data.user.user_metadata?.displayName as string | undefined) ?? null;
 
   const userId = data.user.id;
-  let result: { wasNewProfile: boolean } | null = null;
+  let result: { wasNewProfile: boolean };
   try {
     result = await db.transaction(async (tx) => {
       // `xmax = 0` distinguishes a true insert from an ON CONFLICT
@@ -195,14 +190,7 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
       const rows = await tx
         .update(invites)
         .set({ redeemedBy: userId, redeemedAt: sql`now()` })
-        .where(
-          and(
-            eq(invites.code, invite),
-            isNull(invites.redeemedAt),
-            isNull(invites.revokedAt),
-            gt(invites.expiresAt, sql`now()`),
-          ),
-        )
+        .where(and(eq(invites.code, invite), isActiveInvite))
         .returning({
           inviteId: invites.id,
           inviterId: invites.createdBy,
@@ -235,7 +223,7 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
   } catch (err) {
     if (err instanceof InviteInvalid) {
       await supabase.auth.signOut();
-      return NextResponse.redirect(new URL("/signin?error=invite_invalid", request.url), 303);
+      return redirect("/signin?error=invite_invalid");
     }
     // Anything other than InviteInvalid (the routine "code already
     // redeemed/expired" path) is a real Postgres/transaction failure —
@@ -256,11 +244,7 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
       pgCode: err instanceof Error ? (err as Error & { code?: string }).code : undefined,
     });
     await log.flush();
-    return NextResponse.redirect(new URL("/signin?error=profile_error", request.url), 303);
-  }
-
-  if (!result) {
-    return NextResponse.redirect(new URL("/signin?error=profile_error", request.url), 303);
+    return redirect("/signin?error=profile_error");
   }
 
   // #149 read-back alarm — the pooler hazard's silent mode reports
@@ -287,11 +271,8 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
   // Auto-subscribe runs outside the redemption transaction: it is
   // best-effort and a failure here must not roll back the consumed
   // invite or leave the new member signed out.
-  if (result.wasNewProfile) {
-    await tryAutoSubscribe(userId);
-  }
-
-  return NextResponse.redirect(new URL("/", request.url), 303);
+  if (result.wasNewProfile) await tryAutoSubscribe(userId);
+  return redirect("/");
 }
 
 class InviteInvalid extends Error {}
