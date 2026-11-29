@@ -32,14 +32,10 @@ export type RelatingTarget = {
 type Props = {
   target: RelatingTarget | null;
   onClose: () => void;
-  // Fires only after a relation is successfully committed, with the relatee
-  // id. Used by /myweb to advance the welcome tour and to animate the just-
-  // related card into the graph.
+  // After a relation commits.
   onRelated?: (relateeId: string) => void;
-  // When set, this dialog skips its own optimistic feed-drop and the
-  // candidates/subgraph invalidations — the caller commits those at the right
-  // moment (e.g. the end of the card-fly animation). The member-profile use
-  // leaves this off and gets the normal immediate behavior.
+  // The caller drops the card and invalidates the feed and graph itself, at the
+  // end of its fly animation.
   deferGraphCommit?: boolean;
 };
 
@@ -53,10 +49,7 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
         await apiClient.api.relations.value[":relateeId"].$put({ param: { relateeId }, json: { value } }),
         "relations/value",
       ),
-    // Optimistically drop the rated candidate from both feed sections so
-    // the card vanishes before the round-trip lands. onError rolls back.
-    // Skipped under deferGraphCommit: the caller keeps the card in place to
-    // animate it, then drops it itself at the animation's end.
+    // Drops the card optimistically; onError rolls back.
     onMutate: async ({ relateeId }) => {
       if (deferGraphCommit) return undefined;
       await queryClient.cancelQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
@@ -75,25 +68,18 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
       }
     },
     onSettled: (_data, _err, { relateeId }) => {
-      // Re-sync candidates and subgraph so any newly-revealed cards
-      // (e.g. inviter's connections opened up by relating to them) appear
-      // and the graph picks up the new edge once it exists. Under
-      // deferGraphCommit the caller fires these at the fly's end instead.
+      // Relating can reveal new candidates, such as the relatee's connections.
       if (!deferGraphCommit) {
         queryClient.invalidateQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
         queryClient.invalidateQueries({ queryKey: RELATION_SUBGRAPH_QUERY_KEY });
       }
-      // Refresh any per-member value reads (e.g. the member-profile control)
-      // so the displayed strength reflects the edit.
+      // Such as the member-profile control.
       queryClient.invalidateQueries({ queryKey: relationValueQueryKey(relateeId) });
     },
   });
 
-  // Deletes the confirmed relationship — the "No Relationship" option. No
-  // optimistic feed edit: a rated member isn't in the candidates feed, so
-  // there's nothing to drop. onSettled re-syncs once the delete lands —
-  // the edge leaves the graph, the per-member control reverts to "Not yet
-  // connected", and the member can resurface as a suggestion.
+  // "No relationship". A related member isn't in the feed, so there's nothing
+  // to drop optimistically.
   const removeMutation = useMutation({
     mutationFn: async ({ relateeId }: { relateeId: string }) =>
       readJson(await apiClient.api.relations.value[":relateeId"].$delete({ param: { relateeId } }), "relations/value"),
@@ -130,25 +116,21 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
     removeMutation.mutate(
       { relateeId: target.id },
       {
-        // No onRelated() — removing a relationship isn't the "added a
-        // person" signal the welcome tour waits on.
+        // Not onRelated(): the tour waits for an added person.
         onSuccess: () => onClose(),
       },
     );
   };
 
-  // 0–4 keyboard shortcut while the dialog is open (0 only when there's a
-  // relationship to remove). Re-attached on every render — cheap, and
-  // avoids stale closures on `relate` / `remove` / `target`. Skips when a
-  // text field would have caught the keystroke.
+  // 0–4 shortcuts, skipped when a text field has focus. Re-attached each render
+  // to avoid stale closures.
   useEffect(() => {
     if (!target) return;
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
         return;
       }
-      // 0 removes, but only when there's a relationship to remove —
-      // matches the button, which is hidden on fresh suggestion cards.
+      // Like the button, only when there's a relationship to remove.
       if (e.key === "0" && target.currentValue != null) {
         e.preventDefault();
         remove();

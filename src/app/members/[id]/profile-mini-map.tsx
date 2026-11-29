@@ -12,22 +12,15 @@ import { apiClient } from "@/lib/api";
 import type { RelationMiniMap } from "@/lib/api-types";
 import { readJson } from "@/lib/read-json";
 
-// A read-only embed of WebGraphCanvas for a member's profile: the member
-// (emphasized, unpinned), their strong connections, and the viewer's lit path
-// back to them. The canvas does all the rendering; this only fetches, derives
-// the lit sets, and wires a click to navigate.
+// A read-only WebGraphCanvas on a member's profile: the member (emphasized,
+// unpinned), their strong connections, and the viewer's lit path to them.
 
-// Roomier than the full graph's 0.10: nodes render at a fixed pixel size that
-// fitView's padding doesn't scale, so a wide path at a narrow (mobile) width
-// needs extra margin to keep the end avatars and their labels off the edges.
+// Roomier than the full graph's 0.10: avatars are fixed-size, so a wide path on
+// a narrow screen needs margin to keep the end labels in frame.
 const MINI_MAP_FIT_PADDING = 0.12;
 
-// Tighter than the full graph's neighbor-gap target: the longer axis normalizes
-// to fewer sim units, so fitView zooms in and the fixed-px avatars and names
-// render larger in this small embed. Trades a little link breathing room for
-// legibility. The mini-map keeps the bounding-box strategy (a short path of a
-// few nodes frames better by extent than by neighbor spacing), so it's a stable
-// module-level closure — the canvas never re-fits on its identity.
+// A small target, so fitView zooms in and avatars and names read larger in the
+// embed. Bounding-box framing suits a short path better than neighbor spacing.
 const MINI_MAP_NORMALIZATION_TARGET = 280;
 const miniMapNormalize: Normalize = (points) => computeNormalization(points, MINI_MAP_NORMALIZATION_TARGET);
 
@@ -37,9 +30,7 @@ const fetchMiniMap = async (profileId: string): Promise<RelationMiniMap> =>
     "relations/mini-map",
   );
 
-// Edge ids on the path, stamped both directions (we don't know which way each
-// stored edge runs) so set-membership lights whichever exists. Mirrors
-// pathToCenter in web-graph-selection.
+// Both directions per hop, as in pathToCenter.
 const pathEdgeIds = (path: readonly string[]): Set<string> => {
   const ids = new Set<string>();
   for (let i = 0; i + 1 < path.length; i++) {
@@ -63,9 +54,7 @@ export function ProfileMiniMap({ profileId, memberName }: { profileId: string; m
 
   const litNodeIds = useMemo(() => new Set(data?.pathToViewer ?? []), [data?.pathToViewer]);
   const litEdgeIds = useMemo(() => pathEdgeIds(data?.pathToViewer ?? []), [data?.pathToViewer]);
-  // This embed is a static, read-only diagram with no hover, so every node keeps
-  // its name (the full graph hides names until hover/selection instead). Pass the
-  // whole id set so the canvas labels them all.
+  // No hover here, so every node keeps its name.
   const labeledNodeIds = useMemo(() => new Set((data?.nodes ?? []).map((n) => n.id)), [data?.nodes]);
   // Memoized so the canvas's layout effect (keyed on the subgraph) doesn't
   // rebuild the simulation on every render.

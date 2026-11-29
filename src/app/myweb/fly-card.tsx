@@ -7,12 +7,9 @@ import { Avatar } from "@/components/avatar";
 
 type Rect = { left: number; top: number; width: number; height: number };
 
-// A clone of a just-related suggestion card that flies from its list slot
-// (sourceRect, viewport coords) to a target point (the graph center),
-// shrinking and decelerating in (ease-out), then fading out over the last
-// 20% via a delayed opacity transition. Portaled to <body> so it isn't
-// clipped by the list/graph. Calls onDone after durationMs so the parent can
-// close the list hole and let the new graph node ease in from the center.
+// A clone of the just-related card that flies from its slot to the graph
+// center, shrinking and fading over the last 20%. Portaled to <body> to avoid
+// clipping. onDone fires after durationMs.
 export function FlyCard({
   card,
   sourceRect,
