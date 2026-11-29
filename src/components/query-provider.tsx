@@ -10,7 +10,8 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            // Chatty queries set their own staleTime.
+            // Refetching on every mount suits most screens; chatty queries,
+            // such as the suggestion feed, set their own staleTime.
             staleTime: 0,
             refetchOnWindowFocus: false,
           },

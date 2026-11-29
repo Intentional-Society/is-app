@@ -76,7 +76,9 @@ export const runButtondownSyncForServer = async (options: RunButtondownSyncOptio
   const lockFields = { acquiredBy: runId, attempts, waitedMs: (attempts - 1) * lockRetryDelayMs };
   if (!got) {
     log.warn("buttondown sync", { action: "skipped-lock-held", ...lockFields });
-    // A lock held through every retry means a run is overdue, so it pages.
+    // A lock held through every retry means a run is overdue, so it pages. The
+    // message stays constant (runId rides in tags), so an ongoing overlap is
+    // one Sentry issue, not one per cron.
     Sentry_captureMessage("buttondown.sync_lock_held", {
       level: "warning",
       tags: { feature: "buttondown-sync", action: "skipped-lock-held", acquiredBy: runId },
@@ -93,6 +95,7 @@ export const runButtondownSyncForServer = async (options: RunButtondownSyncOptio
       write: options.write,
       scopeProfileIds: options.scopeProfileIds,
       log: (event) => {
+        // Axiom queries key on this message and fields.action (docs/doc-axiom.md).
         log.info("buttondown sync", event);
         // The run continues past a profile's error, so report each one here.
         if (event.action === "error") {

@@ -4,7 +4,8 @@ import { sessionAccounts, storageStatePath } from "./helpers/accounts";
 import { resetAccounts, TIMEOUT_MS } from "./helpers/session";
 
 // Runs after every spec. Sign-out ends all of an account's sessions, so it must
-// run last, and it kills the session tokens saved under playwright/.auth.
+// run last. It kills the session tokens saved under playwright/.auth, and its
+// reset deletes the invites whose codes the public report shows.
 
 for (const key of sessionAccounts()) {
   teardown(`sign-out ends every ${key} session`, async ({ browser, baseURL }) => {

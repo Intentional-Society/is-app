@@ -1,7 +1,9 @@
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 
 // Applies the stored theme before first paint, so dark mode never flashes
-// light. Plain JS, since it runs before any bundle; mirrors lib/theme.ts.
+// light. Plain JS, since it runs before any bundle; mirrors lib/theme.ts. It
+// runs under script-src 'unsafe-inline' (next.config.ts); a nonce-based CSP
+// must nonce it.
 const script = `(() => {
   try {
     var media = window.matchMedia("(prefers-color-scheme: dark)");

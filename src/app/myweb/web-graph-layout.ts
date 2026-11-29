@@ -80,8 +80,8 @@ export function computeNormalization(
 }
 
 // How tight the layout is internally, which a bounding box can't see. O(n²), but
-// it runs only on throttled ticks over a personal web's few hundred nodes at
-// most. 0 for fewer than two points.
+// it runs only on throttled ticks and on slider changes at rest, over a
+// personal web's few hundred nodes at most. 0 for fewer than two points.
 export function medianNearestNeighbor(points: ReadonlyArray<{ x: number; y: number }>): number {
   if (points.length < 2) return 0;
   const nearest: number[] = [];

@@ -21,6 +21,7 @@ const MINI_MAP_FIT_PADDING = 0.12;
 
 // A small target, so fitView zooms in and avatars and names read larger in the
 // embed. Bounding-box framing suits a short path better than neighbor spacing.
+// Module-level, since a new identity makes the canvas re-fit.
 const MINI_MAP_NORMALIZATION_TARGET = 280;
 const miniMapNormalize: Normalize = (points) => computeNormalization(points, MINI_MAP_NORMALIZATION_TARGET);
 

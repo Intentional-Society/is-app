@@ -333,6 +333,8 @@ export function useWebGraphSimulation(
   // Re-scales the at-rest layout with the current normalization and refits.
   // The spacing slider swaps `normalize` while the sim is usually settled, so
   // paintFromSim (which reads it only on a live tick) wouldn't pick it up.
+  // Skipped until the first settle, while the per-paint fit owns the view, and
+  // during a drag, which freezes normalization.
   const applyNormalization = useCallback(() => {
     if (!initialSettleDoneRef.current || draggedNodeIdRef.current) return;
     const simById = simNodesByIdRef.current;

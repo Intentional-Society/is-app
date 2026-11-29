@@ -219,8 +219,9 @@ export const setMessageArchived = async (
 
 export const parseArchiveUpdate = fieldParser("archived", isBoolean, "must be a boolean");
 
-// Someone else's message, or an archived one, is not_found. createdAt stays, so
-// an edit doesn't reorder the box.
+// Someone else's message, or an archived one, is not_found, which reveals
+// nothing about whether it exists. createdAt stays, so an edit doesn't reorder
+// the box.
 export const updateMessage = async (input: {
   programId: string;
   messageId: string;

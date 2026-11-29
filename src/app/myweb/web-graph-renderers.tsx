@@ -84,9 +84,10 @@ function MemberNode({ id, data }: NodeProps<Node<MemberNodeData>>) {
       </div>
       {/* Kept mounted at opacity 0 so the node's height never shifts as names
           appear. A canvas-colored halo keeps the name readable over the edge
-          lines. The halo is a stroked duplicate under the fill text, because
-          paint-order:stroke on HTML text needs Chrome 123+; older Chromes
-          rendered the names invisible. */}
+          lines. The halo is a stroked duplicate under the fill text:
+          -webkit-text-stroke on the text itself paints over the fill, and
+          paint-order:stroke on HTML text needs Chrome 123+ (older Chromes
+          rendered the names invisible). */}
       <div
         aria-hidden={!labeled}
         className="pointer-events-none relative max-w-[8rem] text-sm font-medium transition-opacity duration-150"

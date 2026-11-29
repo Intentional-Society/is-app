@@ -13,8 +13,9 @@ import { profilePrograms, profiles, programs } from "./schema";
 const AUTO_SUBSCRIBE_SLUGS = ["weekly-web-updates"];
 
 // A missing slug is reported to Sentry and skipped, so a misconfigured list
-// never breaks sign-in. Call only for a new profile: re-subscribing would undo
-// a member's leaving.
+// never breaks sign-in. Call only for a new profile, or a later sign-in would
+// enroll an existing member who never joined. A member who left stays left:
+// their row exists, so the insert does nothing.
 export const autoSubscribeNewMember = async (userId: string): Promise<void> => {
   const rows = await db
     .select({ id: programs.id, slug: programs.slug })

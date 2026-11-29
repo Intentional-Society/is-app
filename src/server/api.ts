@@ -334,7 +334,8 @@ const messageBoxRoutes = new Hono<{ Variables: FeatureVariables }>()
     });
     return c.json({ id }, 201);
   })
-  // Authors only: someone else's message is a 404, even for an admin.
+  // Authors only: someone else's message is a 404, even for an admin, so its
+  // existence isn't revealed.
   .patch("/messages/:messageId", jsonBody(parseMessageBody), async (c) => {
     if (!c.get("featureParticipant")) return c.json({ error: "not_participant" }, 403);
     const result = await updateMessage({

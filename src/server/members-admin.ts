@@ -83,8 +83,10 @@ export const setAdminStatus = async (
 };
 
 // Removes the avatar, the profile (cascading memberships, relations and hints,
-// and anonymizing invite lineage), then the auth user. Refuses self-delete and
-// fellow admins (demote first), as setAdminStatus does.
+// and anonymizing invite lineage), then the auth user. The route's requireAdmin
+// is the only authorization; this never checks the requester's role. Refuses
+// self-delete (members leave by deactivating, and admin-only state is never
+// stranded) and fellow admins (demote first), as setAdminStatus does.
 export const deleteMemberAccount = async (
   targetId: string,
   requesterId: string,
