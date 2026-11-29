@@ -112,10 +112,17 @@ import { parseResetRequest, resetE2EUsers } from "./test-reset";
 
 type ApiContext = Context<{ Variables: ApiVariables }>;
 
+// Hono's own test for a JSON media type.
+const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
+
 // The JSON body run through `parse`; a parse error answers 400. Going through
-// hono/validator also types the RPC client's `json` input.
+// hono/validator also types the RPC client's `json` input. The validator hands
+// a non-JSON Content-Type an empty body without reading it, so that is a 400
+// here rather than a silent no-op.
 const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
   validator("json", (body, c) => {
+    const mediaType = c.req.header("content-type")?.split(";")[0].trim() ?? "";
+    if (!JSON_MEDIA_TYPE.test(mediaType)) return c.json({ error: "Content-Type must be application/json" }, 400);
     const parsed = parse(body);
     if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
     return parsed;

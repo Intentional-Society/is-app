@@ -366,8 +366,8 @@ export const addParticipant = async (
   programId: string,
   profileId: string,
 ): Promise<{ ok: true } | { error: "program_not_found" | "profile_not_found" | "already_member" }> => {
-  if (!(await programExists(programId))) return { error: "program_not_found" };
   if (!isUuid(profileId)) return { error: "profile_not_found" };
+  if (!(await programExists(programId))) return { error: "program_not_found" };
   const [profile] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, profileId));
   if (!profile) return { error: "profile_not_found" };
 

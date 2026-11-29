@@ -163,6 +163,16 @@ describe("PUT /api/me", () => {
     expect((await app.request("/api/me", { ...jsonInit("PUT", null), body: "{not json" })).status).toBe(400);
   });
 
+  it("rejects a body without a JSON Content-Type instead of ignoring it", async () => {
+    const res = await app.request("/api/me", {
+      method: "PUT",
+      headers: { "content-type": "text/plain" },
+      body: JSON.stringify({ displayName: "Plain Text" }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Content-Type must be application/json" });
+  });
+
   // Slugs are stable once set (#188): renames and clears must not move
   // a member's profile URL out from under previously shared links.
   it.each([

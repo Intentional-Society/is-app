@@ -213,7 +213,7 @@ const buildManagedUniverse = async (): Promise<Set<string>> => {
     .select({ buttondownTag: programs.buttondownTag })
     .from(programs)
     .where(isNotNull(programs.buttondownTag));
-  return new Set(tagged.map((t) => t.buttondownTag as string));
+  return new Set(tagged.map((t) => t.buttondownTag as string).filter(Boolean));
 };
 
 // Current memberships in non-archived, tagged programs.
@@ -231,7 +231,7 @@ const loadCurrentTaggedMemberships = async (scopeProfileIds?: string[]): Promise
         scopeProfileIds ? inArray(profilePrograms.profileId, scopeProfileIds) : undefined,
       ),
     );
-  return rows as ProfileMembership[];
+  return (rows as ProfileMembership[]).filter((m) => m.buttondownTag);
 };
 
 // Each profile's desired managed tags and held program slugs, deduplicated.
