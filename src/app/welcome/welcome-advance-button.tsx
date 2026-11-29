@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 
@@ -41,11 +42,7 @@ export function WelcomeAdvanceButton({ step, label }: { step: keyof typeof STAMP
       <Button type="button" onClick={advance} disabled={pending}>
         {pending ? "Saving…" : label}
       </Button>
-      {failed && (
-        <p role="alert" className="text-base text-destructive">
-          Couldn&apos;t save — please try again.
-        </p>
-      )}
+      <ErrorText className="text-base">{failed && "Couldn't save — please try again."}</ErrorText>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,11 +53,7 @@ export function ForgotPasswordForm() {
       <Button type="submit" disabled={status === "sending"}>
         {status === "sending" ? "Sending…" : "Send reset link"}
       </Button>
-      {status === "error" && (
-        <p role="alert" className="text-base text-destructive">
-          {errorMsg}
-        </p>
-      )}
+      <ErrorText className="text-base">{status === "error" && errorMsg}</ErrorText>
     </form>
   );
 }

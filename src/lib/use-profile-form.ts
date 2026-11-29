@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { apiClient } from "@/lib/api";
 import { markdownHasContent } from "@/lib/markdown";
+import { readJson } from "@/lib/read-json";
 
 export type ProfileFormValues = {
   displayName: string;
@@ -54,13 +55,7 @@ export function useProfileForm(initial: ProfileFormValues) {
           currentIntention: currentIntention.trim() || null,
         },
       });
-
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setStatus({ kind: "error", message: body.error ?? "Failed to save profile." });
-        return false;
-      }
-
+      await readJson(res, "Failed to save profile.");
       setStatus({ kind: "success" });
       return true;
     } catch (err) {

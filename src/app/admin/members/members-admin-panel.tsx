@@ -5,10 +5,12 @@ import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
 import type { AdminMember } from "@/lib/api-types";
+import { readJson } from "@/lib/read-json";
 
 const QUERY_KEY = ["admin", "members"] as const;
 const STALE_TIME = 5 * 60 * 1000;
@@ -21,15 +23,17 @@ type DeleteVars = { id: string };
 type DeleteError = Error & { memberId?: string };
 type DeleteMutation = UseMutationResult<DeleteVars, DeleteError, DeleteVars>;
 
-const fetchMembers = async (): Promise<AdminMember[]> => {
-  const res = await apiClient.api.admin.members.$get();
-  if (!res.ok) throw new Error(`admin/members: ${res.status}`);
-  const body = await res.json();
-  return body.members;
+const fetchMembers = async (): Promise<AdminMember[]> =>
+  (await readJson(await apiClient.api.admin.members.$get(), "admin/members")).members;
+
+// Tags a failed row action with its member, so only that row shows the error.
+const forMember = (memberId: string) => (err: Error) => {
+  throw Object.assign(err, { memberId });
 };
 
 export function MembersAdminPanel({ currentUserId }: { currentUserId: string }) {
   const queryClient = useQueryClient();
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
 
   const membersQuery = useQuery({ queryKey: QUERY_KEY, queryFn: fetchMembers, staleTime: STALE_TIME });
 
@@ -38,42 +42,26 @@ export function MembersAdminPanel({ currentUserId }: { currentUserId: string }) 
       const res = await apiClient.api.admin.members[":id"].admin.$patch({
         param: { id: vars.member.id },
         json: { isAdmin: vars.isAdmin },
-      } as never);
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        if (res.status === 403 && body.error === "self_demotion") {
-          throw Object.assign(new Error("You cannot remove your own admin status."), { memberId: vars.member.id });
-        }
-        if (res.status === 409 && body.error === "last_admin") {
-          throw Object.assign(new Error("Cannot remove the last admin."), { memberId: vars.member.id });
-        }
-        throw Object.assign(new Error(`Something went wrong (${res.status}).`), { memberId: vars.member.id });
-      }
+      });
+      await readJson(res, `Something went wrong (${res.status}).`, {
+        self_demotion: "You cannot remove your own admin status.",
+        last_admin: "Cannot remove the last admin.",
+      }).catch(forMember(vars.member.id));
       return vars;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    },
+    onSuccess,
   });
 
   const deleteMutation = useMutation<DeleteVars, DeleteError, DeleteVars>({
     mutationFn: async (vars) => {
-      const res = await apiClient.api.admin.members[":id"].$delete({ param: { id: vars.id } } as never);
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        const message =
-          res.status === 403 && body.error === "self_delete"
-            ? "You can't delete your own account here — use deactivate."
-            : res.status === 409 && body.error === "is_admin"
-              ? "Remove this member's admin access before deleting."
-              : `Something went wrong (${res.status}).`;
-        throw Object.assign(new Error(message), { memberId: vars.id });
-      }
+      const res = await apiClient.api.admin.members[":id"].$delete({ param: { id: vars.id } });
+      await readJson(res, `Something went wrong (${res.status}).`, {
+        self_delete: "You can't delete your own account here — use deactivate.",
+        is_admin: "Remove this member's admin access before deleting.",
+      }).catch(forMember(vars.id));
       return vars;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    },
+    onSuccess,
   });
 
   return (
@@ -81,9 +69,7 @@ export function MembersAdminPanel({ currentUserId }: { currentUserId: string }) 
       {membersQuery.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : membersQuery.isError ? (
-        <p role="alert" className="text-sm text-destructive">
-          Couldn't load members.
-        </p>
+        <ErrorText>Couldn't load members.</ErrorText>
       ) : (
         <ul className="flex flex-col gap-2">
           {membersQuery.data.map((member) => (
@@ -175,11 +161,7 @@ function MemberRow({
               </Button>
             </div>
           )}
-          {toggleError && (
-            <p role="alert" className="text-sm text-destructive">
-              {toggleError}
-            </p>
-          )}
+          <ErrorText>{toggleError}</ErrorText>
         </div>
       </div>
 
@@ -213,11 +195,7 @@ function MemberRow({
               {isDeleting ? "Deleting…" : "Delete account"}
             </Button>
           </div>
-          {deleteError && (
-            <p role="alert" className="text-sm text-destructive">
-              {deleteError}
-            </p>
-          )}
+          <ErrorText>{deleteError}</ErrorText>
         </div>
       )}
     </li>

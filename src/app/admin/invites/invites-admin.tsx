@@ -3,19 +3,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ConfirmButton } from "@/components/confirm-button";
+import { ErrorText } from "@/components/error-text";
 import { apiClient } from "@/lib/api";
 import type { AdminInvite } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
+import { readJson } from "@/lib/read-json";
 import { useIdSet } from "@/lib/use-id-set";
 
 const QUERY_KEY = ["admin", "invites"] as const;
 
-const fetchInvites = async (): Promise<AdminInvite[]> => {
-  const res = await apiClient.api.admin.invites.$get();
-  if (!res.ok) throw new Error(`admin/invites: ${res.status}`);
-  const body = await res.json();
-  return body.invites;
-};
+const fetchInvites = async (): Promise<AdminInvite[]> =>
+  (await readJson(await apiClient.api.admin.invites.$get(), "admin/invites")).invites;
 
 export function InvitesAdmin() {
   const queryClient = useQueryClient();
@@ -43,17 +41,13 @@ export function InvitesAdmin() {
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-2">
-      {invitesQuery.isError && invitesQuery.data && (
-        <p role="alert" className="text-sm text-destructive">
-          Couldn't refresh invites; the list may be out of date.
-        </p>
-      )}
+      <ErrorText>
+        {invitesQuery.isError && invitesQuery.data && "Couldn't refresh invites; the list may be out of date."}
+      </ErrorText>
       {invitesQuery.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : invitesQuery.data === undefined ? (
-        <p role="alert" className="text-sm text-destructive">
-          Couldn't load invites.
-        </p>
+        <ErrorText>Couldn't load invites.</ErrorText>
       ) : invitesQuery.data.length === 0 ? (
         <p className="text-sm text-muted-foreground">No invites yet.</p>
       ) : (
@@ -80,11 +74,9 @@ export function InvitesAdmin() {
                   <span className="text-xs text-muted-foreground">
                     {meta.join(" · ")} · <span className="font-mono">{inv.code}</span>
                   </span>
-                  {failedIds.has(inv.id) && (
-                    <p role="alert" className="text-xs text-destructive">
-                      Couldn't delete this invite. Try again.
-                    </p>
-                  )}
+                  <ErrorText className="text-xs">
+                    {failedIds.has(inv.id) && "Couldn't delete this invite. Try again."}
+                  </ErrorText>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {/* Two-step delete guards an irreversible hard delete against a stray click. */}

@@ -7,6 +7,7 @@ import { relationValueQueryKey } from "@/app/myweb/query-keys";
 import type { RelatingTarget } from "@/app/myweb/relating-dialog";
 import { RelatingDialog } from "@/app/myweb/relating-dialog";
 import { apiClient } from "@/lib/api";
+import { readJson } from "@/lib/read-json";
 import { isRelationValue, RELATION_VALUE_LABELS } from "@/lib/relation-value";
 
 type Props = {
@@ -19,13 +20,11 @@ export function MemberRelationControl({ memberId, memberName }: Props) {
 
   const { data, isLoading, isError } = useQuery({
     queryKey: relationValueQueryKey(memberId),
-    queryFn: async () => {
-      const res = await apiClient.api.relations.value[":relateeId"].$get({
-        param: { relateeId: memberId },
-      });
-      if (!res.ok) throw new Error(`Failed to fetch relation: ${res.status}`);
-      return res.json();
-    },
+    queryFn: async () =>
+      readJson(
+        await apiClient.api.relations.value[":relateeId"].$get({ param: { relateeId: memberId } }),
+        "relations/value",
+      ),
   });
 
   const value = isRelationValue(data?.value) ? data.value : null;

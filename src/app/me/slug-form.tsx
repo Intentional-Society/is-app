@@ -3,9 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
+import { readJson } from "@/lib/read-json";
 import { toSlug } from "@/lib/slug";
 
 type Status = { kind: "idle" } | { kind: "submitting" } | { kind: "success" } | { kind: "error"; message: string };
@@ -37,12 +39,7 @@ export function SlugForm({ initialSlug }: { initialSlug: string | null }) {
     }
     setStatus({ kind: "submitting" });
     try {
-      const res = await apiClient.api.me.$put({ json: { slug: normalized } });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setStatus({ kind: "error", message: body.error ?? "Failed to update your profile URL." });
-        return;
-      }
+      await readJson(await apiClient.api.me.$put({ json: { slug: normalized } }), "Failed to update your profile URL.");
       setStatus({ kind: "success" });
       router.refresh();
     } catch (err) {
@@ -77,11 +74,7 @@ export function SlugForm({ initialSlug }: { initialSlug: string | null }) {
           Profile URL updated. Links to the old address no longer work.
         </p>
       )}
-      {status.kind === "error" && (
-        <p role="alert" className="text-sm text-destructive">
-          {status.message}
-        </p>
-      )}
+      <ErrorText>{status.kind === "error" && status.message}</ErrorText>
     </form>
   );
 }

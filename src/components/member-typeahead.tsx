@@ -12,15 +12,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { memberKeywords, memberSearchFilter } from "@/lib/member-search";
+import { readJson } from "@/lib/read-json";
 
 const MEMBERS_QUERY_KEY = ["members"] as const;
 
-const fetchMembers = async (): Promise<MemberSummary[]> => {
-  const res = await apiClient.api.members.$get();
-  if (!res.ok) throw new Error(`members: ${res.status}`);
-  const body = await res.json();
-  return body.members;
-};
+const fetchMembers = async (): Promise<MemberSummary[]> =>
+  (await readJson(await apiClient.api.members.$get(), "members")).members;
 
 export function MemberTypeahead({
   label,

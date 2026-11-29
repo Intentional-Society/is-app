@@ -1,4 +1,4 @@
-import type { InferResponseType } from "hono/client";
+import type { InferRequestType, InferResponseType } from "hono/client";
 
 import type { apiClient } from "@/lib/api";
 
@@ -19,6 +19,8 @@ export type Intention = IntentionsResponse["intentions"][number];
 
 export type Me = InferResponseType<(typeof apiClient.api.me)["$get"], 200>;
 
+export type MyInvite = InferResponseType<(typeof apiClient.api.invites.mine)["$get"], 200>["invites"][number];
+
 export type ProgramsResponse = InferResponseType<(typeof apiClient.api.programs)["$get"], 200>;
 
 export type Program = ProgramsResponse["programs"][number];
@@ -38,6 +40,12 @@ export type AdminProgramDetail = InferResponseType<
 >["program"];
 
 export type AdminProgramParticipant = AdminProgramDetail["participants"][number];
+
+export type AdminProgramUpdate = InferRequestType<(typeof apiClient.api.admin.programs)[":id"]["$patch"]>["json"];
+
+export type ButtondownSyncResult = InferResponseType<
+  (typeof apiClient.api.admin)["buttondown-sync"]["dry-run"]["$post"]
+>;
 
 export type RelationCandidatesFeed = InferResponseType<(typeof apiClient.api.relations.candidates)["$get"], 200>;
 

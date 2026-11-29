@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -221,11 +222,7 @@ export function SigninForm() {
         </Button>
       )}
 
-      {state.status === "error" && (
-        <p role="alert" className="text-base text-destructive">
-          {state.message}
-        </p>
-      )}
+      <ErrorText className="text-base">{state.status === "error" && state.message}</ErrorText>
 
       {process.env.NODE_ENV === "development" && (
         <div className="mt-2 flex flex-col gap-2 rounded border border-amber-500/40 bg-amber-500/10 p-3">

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 
+import { ErrorText } from "@/components/error-text";
 import { ProfileFields } from "@/components/profile-fields";
 import { Button } from "@/components/ui/button";
 import { type ProfileFormValues, useProfileForm } from "@/lib/use-profile-form";
@@ -34,11 +35,7 @@ export function WelcomeForm({ initial, onSaved }: { initial: ProfileFormValues; 
 
       {/* No success line: the settings tour's "Profile saved!" title is
           the confirmation — its overlay would hide a message here anyway. */}
-      {status.kind === "error" && (
-        <p role="alert" className="text-base text-destructive">
-          {status.message}
-        </p>
-      )}
+      <ErrorText className="text-base">{status.kind === "error" && status.message}</ErrorText>
     </form>
   );
 }

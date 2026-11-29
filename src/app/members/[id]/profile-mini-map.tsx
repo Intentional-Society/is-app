@@ -7,8 +7,10 @@ import { useMemo } from "react";
 import { relationMiniMapQueryKey } from "@/app/myweb/query-keys";
 import { WebGraphCanvas } from "@/app/myweb/web-graph-canvas";
 import { computeNormalization, type Normalize } from "@/app/myweb/web-graph-layout";
+import { ErrorText } from "@/components/error-text";
 import { apiClient } from "@/lib/api";
 import type { RelationMiniMap } from "@/lib/api-types";
+import { readJson } from "@/lib/read-json";
 
 // A read-only embed of WebGraphCanvas for a member's profile: the member
 // (emphasized, unpinned), their strong connections, and the viewer's lit path
@@ -29,11 +31,11 @@ const MINI_MAP_FIT_PADDING = 0.12;
 const MINI_MAP_NORMALIZATION_TARGET = 280;
 const miniMapNormalize: Normalize = (points) => computeNormalization(points, MINI_MAP_NORMALIZATION_TARGET);
 
-const fetchMiniMap = async (profileId: string): Promise<RelationMiniMap> => {
-  const res = await apiClient.api.relations["mini-map"][":profileId"].$get({ param: { profileId } });
-  if (!res.ok) throw new Error(`relations/mini-map: ${res.status}`);
-  return res.json();
-};
+const fetchMiniMap = async (profileId: string): Promise<RelationMiniMap> =>
+  readJson(
+    await apiClient.api.relations["mini-map"][":profileId"].$get({ param: { profileId } }),
+    "relations/mini-map",
+  );
 
 // Edge ids on the path, stamped both directions (we don't know which way each
 // stored edge runs) so set-membership lights whichever exists. Mirrors
@@ -87,9 +89,7 @@ export function ProfileMiniMap({ profileId, memberName }: { profileId: string; m
   if (isError) {
     return (
       <div className={`${BOX_CLASS} flex items-center justify-center`}>
-        <p role="alert" className="text-sm text-destructive">
-          Couldn&apos;t load the map.
-        </p>
+        <ErrorText>Couldn't load the map.</ErrorText>
       </div>
     );
   }

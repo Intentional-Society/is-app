@@ -5,8 +5,10 @@ import Cropper, { type Area } from "react-easy-crop";
 import "react-easy-crop/react-easy-crop.css";
 
 import { Avatar } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { readJson } from "@/lib/read-json";
 
 const AVATAR_CLASS =
   "flex h-32 w-32 items-center justify-center overflow-hidden rounded-full bg-muted text-3xl font-semibold text-muted-foreground";
@@ -91,6 +93,9 @@ const cropToUpload = async (src: string, area: Area): Promise<Blob> => {
 
 type Status = { kind: "idle" } | { kind: "busy" } | { kind: "error"; message: string };
 
+const tryAgain = (doing: string) =>
+  `Something went wrong ${doing} your photo. Try once more — if it keeps failing, please let us know with the Give Feedback link in the menu.`;
+
 // Profile-picture upload. Lives above the profile form and acts on its
 // own — picking and confirming a crop uploads immediately, independent
 // of the form's Save button.
@@ -140,26 +145,13 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
       form.append("file", blob, `avatar.${ext}`);
 
       const res = await fetch("/api/me/avatar", { method: "POST", body: form, credentials: "include" });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(
-          body.error ??
-            "Something went wrong saving your photo. Try once more — if it keeps failing, please let us know with the Give Feedback link in the menu.",
-        );
-      }
-      const { avatarUrl } = (await res.json()) as { avatarUrl: string };
+      const { avatarUrl } = (await readJson(res, tryAgain("saving"))) as { avatarUrl: string };
 
       setUrl(avatarUrl);
       setStatus({ kind: "idle" });
       closeCropper();
     } catch (err) {
-      setStatus({
-        kind: "error",
-        message:
-          err instanceof Error
-            ? err.message
-            : "Something went wrong saving your photo. Try once more — if it keeps failing, please let us know with the Give Feedback link in the menu.",
-      });
+      setStatus({ kind: "error", message: err instanceof Error ? err.message : tryAgain("saving") });
     }
   };
 
@@ -167,20 +159,11 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
     setStatus({ kind: "busy" });
     try {
       const res = await fetch("/api/me/avatar", { method: "DELETE", credentials: "include" });
-      if (!res.ok)
-        throw new Error(
-          "Something went wrong removing your photo. Try once more — if it keeps failing, please let us know with the Give Feedback link in the menu.",
-        );
+      if (!res.ok) throw new Error(tryAgain("removing"));
       setUrl(null);
       setStatus({ kind: "idle" });
     } catch (err) {
-      setStatus({
-        kind: "error",
-        message:
-          err instanceof Error
-            ? err.message
-            : "Something went wrong removing your photo. Try once more — if it keeps failing, please let us know with the Give Feedback link in the menu.",
-      });
+      setStatus({ kind: "error", message: err instanceof Error ? err.message : tryAgain("removing") });
     }
   };
 
@@ -207,11 +190,7 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
         onChange={handleFile}
       />
 
-      {status.kind === "error" && !cropSrc && (
-        <p role="alert" className="text-sm text-destructive">
-          {status.message}
-        </p>
-      )}
+      <ErrorText>{status.kind === "error" && !cropSrc && status.message}</ErrorText>
 
       <Dialog
         open={cropSrc !== null}
@@ -252,11 +231,7 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
                   aria-label="Zoom"
                 />
               </label>
-              {status.kind === "error" && (
-                <p role="alert" className="text-sm text-destructive">
-                  {status.message}
-                </p>
-              )}
+              <ErrorText>{status.kind === "error" && status.message}</ErrorText>
             </>
           )}
 

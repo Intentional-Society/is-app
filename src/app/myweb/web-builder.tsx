@@ -2,18 +2,17 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { ErrorText } from "@/components/error-text";
 import { apiClient } from "@/lib/api";
 import type { RelationCandidate, RelationCandidatesFeed } from "@/lib/api-types";
+import { readJson } from "@/lib/read-json";
 
 import { RELATION_CANDIDATES_QUERY_KEY } from "./query-keys";
 import type { RelatingTarget } from "./relating-dialog";
 import { SuggestionCard } from "./suggestion-card";
 
-const fetchCandidates = async (): Promise<RelationCandidatesFeed> => {
-  const res = await apiClient.api.relations.candidates.$get();
-  if (!res.ok) throw new Error(`relations/candidates: ${res.status}`);
-  return res.json();
-};
+const fetchCandidates = async (): Promise<RelationCandidatesFeed> =>
+  readJson(await apiClient.api.relations.candidates.$get(), "relations/candidates");
 
 const buildHintAttribution = (candidate: RelationCandidate): string | null => {
   const reason = candidate.reason;
@@ -60,13 +59,7 @@ export function WebBuilder({
   if (isPending) {
     return <p className="text-base text-muted-foreground">Loading suggestions…</p>;
   }
-  if (isError) {
-    return (
-      <p role="alert" className="text-base text-destructive">
-        Couldn&apos;t load suggestions.
-      </p>
-    );
-  }
+  if (isError) return <ErrorText className="text-base">Couldn't load suggestions.</ErrorText>;
 
   const { suggestions, otherMembers } = data;
   // Signal-bearing cards (sources 1–4) come first; the pink corner

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -135,11 +136,7 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
         <Button type="submit" disabled={submitting}>
           {submitting ? "Sending…" : "Verify your email"}
         </Button>
-        {step.kind === "error" && (
-          <p role="alert" className="text-base text-destructive">
-            {step.message}
-          </p>
-        )}
+        <ErrorText className="text-base">{step.kind === "error" && step.message}</ErrorText>
       </form>
     );
   } else {
@@ -173,11 +170,7 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
         <Button type="submit" disabled={checking || !ready}>
           {checking ? "Checking…" : ready ? "Sign up!" : "Enter invite code…"}
         </Button>
-        {codeError && (
-          <p role="alert" className="text-base text-destructive">
-            {codeError}
-          </p>
-        )}
+        <ErrorText className="text-base">{codeError}</ErrorText>
       </form>
     );
   }

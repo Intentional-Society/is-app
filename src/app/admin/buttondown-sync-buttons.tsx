@@ -3,8 +3,10 @@
 import { useState } from "react";
 
 import { ConfirmButton } from "@/components/confirm-button";
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
+import type { ButtondownSyncResult } from "@/lib/api-types";
 
 // Two admin-triggered Buttondown sync actions:
 //
@@ -20,36 +22,19 @@ import { apiClient } from "@/lib/api";
 // in Axiom (filter by message == "buttondown sync"). What's shown
 // here is just enough to confirm the call landed.
 
-type RunResult = { status: "ok"; summary: Record<string, unknown> } | { status: "skipped"; reason: string };
-
 export function ButtondownSyncButtons() {
   const [pending, setPending] = useState<null | "dry-run" | "write">(null);
-  const [result, setResult] = useState<RunResult | null>(null);
+  const [result, setResult] = useState<ButtondownSyncResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const runDryRun = async () => {
+  const run = async (mode: "dry-run" | "write") => {
     setError(null);
     setResult(null);
-    setPending("dry-run");
+    setPending(mode);
     try {
-      const res = await apiClient.api.admin["buttondown-sync"]["dry-run"].$post();
+      const res = await apiClient.api.admin["buttondown-sync"][mode].$post();
       if (!res.ok) throw new Error(`status ${res.status}`);
-      setResult((await res.json()) as RunResult);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "request failed");
-    } finally {
-      setPending(null);
-    }
-  };
-
-  const runWrite = async () => {
-    setError(null);
-    setResult(null);
-    setPending("write");
-    try {
-      const res = await apiClient.api.admin["buttondown-sync"].write.$post();
-      if (!res.ok) throw new Error(`status ${res.status}`);
-      setResult((await res.json()) as RunResult);
+      setResult(await res.json());
     } catch (e) {
       setError(e instanceof Error ? e.message : "request failed");
     } finally {
@@ -66,7 +51,7 @@ export function ButtondownSyncButtons() {
           size="sm"
           disabled={pending !== null}
           focusableWhenDisabled
-          onClick={runDryRun}
+          onClick={() => run("dry-run")}
         >
           {pending === "dry-run" ? "Running…" : "Sync Buttondown (dry run)"}
         </Button>
@@ -76,7 +61,7 @@ export function ButtondownSyncButtons() {
           confirmLabel="Yes, write to Buttondown"
           pendingLabel="Running…"
           pending={pending !== null}
-          onConfirm={runWrite}
+          onConfirm={() => run("write")}
           size="sm"
           triggerVariant="destructive"
         />
@@ -87,11 +72,7 @@ export function ButtondownSyncButtons() {
         applies the diff; dry-run skips every PATCH/POST.
       </p>
 
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          Sync failed: {error}
-        </p>
-      )}
+      <ErrorText>{error && `Sync failed: ${error}`}</ErrorText>
 
       {result && (
         <pre className="rounded border border-border bg-muted/50 p-3 text-xs">{JSON.stringify(result, null, 2)}</pre>

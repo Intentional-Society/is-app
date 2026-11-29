@@ -11,6 +11,7 @@ import {
 } from "@/app/programs/[slug]/message-box-actions";
 import { messageBoxArchivedQueryKey } from "@/app/programs/[slug]/query-keys";
 import { Avatar } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { UndoNotices } from "@/components/undo-notices";
@@ -86,11 +87,7 @@ export function ArchivedMessages({ programId }: { programId: string }) {
     <div className="flex flex-col gap-2">
       {/* Outside the <details> so collapsing the list can't hide a countdown or an error. */}
       <UndoNotices entries={undoQueue.entries} onUndo={(id) => void undoQueue.undo(id)} />
-      {(restoreError ?? undoQueue.error) && (
-        <p role="alert" className="text-sm text-destructive">
-          {restoreError ?? undoQueue.error}
-        </p>
-      )}
+      <ErrorText>{restoreError ?? undoQueue.error}</ErrorText>
       <details className="rounded border border-border p-2">
         <summary className="cursor-pointer text-sm font-medium">
           Archived messages{count !== undefined ? ` (${count})` : ""}
@@ -103,9 +100,7 @@ export function ArchivedMessages({ programId }: { programId: string }) {
           {query.isPending ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : query.isError ? (
-            <p role="alert" className="text-sm text-destructive">
-              Couldn't load archived messages.
-            </p>
+            <ErrorText>Couldn't load archived messages.</ErrorText>
           ) : visible && visible.length === 0 ? (
             <p className="text-sm text-muted-foreground">No archived messages.</p>
           ) : (

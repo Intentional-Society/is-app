@@ -6,17 +6,18 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
+import { RelationValueButton } from "@/components/relation-value-button";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { RelationCandidatesFeed } from "@/lib/api-types";
+import { readJson } from "@/lib/read-json";
 import {
   RELATION_REMOVE_LABEL,
-  RELATION_VALUE_LABELS,
   RELATION_VALUE_VISIBILITY_NOTE,
   RELATION_VALUES,
   type RelationValue,
 } from "@/lib/relation-value";
-import { cn } from "@/lib/utils";
 
 import { RELATION_CANDIDATES_QUERY_KEY, RELATION_SUBGRAPH_QUERY_KEY, relationValueQueryKey } from "./query-keys";
 
@@ -47,17 +48,11 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
   const [pendingValue, setPendingValue] = useState<RelationValue | null>(null);
 
   const mutation = useMutation({
-    mutationFn: async ({ relateeId, value }: { relateeId: string; value: RelationValue }) => {
-      const res = await apiClient.api.relations.value[":relateeId"].$put({
-        param: { relateeId },
-        json: { value },
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? `relations/value: ${res.status}`);
-      }
-      return res.json();
-    },
+    mutationFn: async ({ relateeId, value }: { relateeId: string; value: RelationValue }) =>
+      readJson(
+        await apiClient.api.relations.value[":relateeId"].$put({ param: { relateeId }, json: { value } }),
+        "relations/value",
+      ),
     // Optimistically drop the rated candidate from both feed sections so
     // the card vanishes before the round-trip lands. onError rolls back.
     // Skipped under deferGraphCommit: the caller keeps the card in place to
@@ -100,16 +95,8 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
   // the edge leaves the graph, the per-member control reverts to "Not yet
   // connected", and the member can resurface as a suggestion.
   const removeMutation = useMutation({
-    mutationFn: async ({ relateeId }: { relateeId: string }) => {
-      const res = await apiClient.api.relations.value[":relateeId"].$delete({
-        param: { relateeId },
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? `relations/value DELETE: ${res.status}`);
-      }
-      return res.json();
-    },
+    mutationFn: async ({ relateeId }: { relateeId: string }) =>
+      readJson(await apiClient.api.relations.value[":relateeId"].$delete({ param: { relateeId } }), "relations/value"),
     onSettled: (_data, _err, { relateeId }) => {
       queryClient.invalidateQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: RELATION_SUBGRAPH_QUERY_KEY });
@@ -246,50 +233,23 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
                 {removeMutation.isPending && <span className="ml-auto text-sm">…</span>}
               </Button>
             )}
-            {RELATION_VALUES.map((value) => {
-              const { headline, detail } = RELATION_VALUE_LABELS[value];
-              const isCurrent = target?.currentValue === value;
-              const isPending = pendingValue === value;
-              return (
-                <Button
-                  key={value}
-                  variant={isCurrent ? "secondary" : "primary"}
-                  className="h-auto justify-start gap-3 px-3 py-2 text-left whitespace-normal"
-                  disabled={busy}
-                  onClick={() => relate(value)}
-                >
-                  <span className="text-lg font-bold tabular-nums">{value}</span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="font-semibold">{headline}</span>
-                    {/* The selected value renders as `secondary` (dark teal
-                        fill), where muted-foreground gray is unreadable; switch
-                        the detail line to the light on-fill color in that state. */}
-                    <span
-                      className={cn(
-                        "text-sm leading-snug",
-                        isCurrent ? "text-primary-foreground/80" : "text-muted-foreground",
-                      )}
-                    >
-                      {detail}
-                    </span>
-                  </span>
-                  {isPending && <span className="ml-auto text-sm text-muted-foreground">…</span>}
-                </Button>
-              );
-            })}
+            {RELATION_VALUES.map((value) => (
+              <RelationValueButton
+                key={value}
+                value={value}
+                selected={target?.currentValue === value}
+                pending={pendingValue === value}
+                disabled={busy}
+                onClick={() => relate(value)}
+              />
+            ))}
           </div>
 
-          {removeMutation.isError ? (
-            <p role="alert" className="mt-3 text-sm text-destructive">
-              Couldn&apos;t remove the relationship. Click again to retry.
-            </p>
-          ) : (
-            mutation.isError && (
-              <p role="alert" className="mt-3 text-sm text-destructive">
-                Couldn&apos;t save the relationship. Click again to retry.
-              </p>
-            )
-          )}
+          <ErrorText className="mt-3">
+            {removeMutation.isError
+              ? "Couldn't remove the relationship. Click again to retry."
+              : mutation.isError && "Couldn't save the relationship. Click again to retry."}
+          </ErrorText>
 
           <p className="mt-3 text-xs text-muted-foreground">Notes: {RELATION_VALUE_VISIBILITY_NOTE}</p>
         </Dialog.Popup>

@@ -6,12 +6,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ConfirmButton } from "@/components/confirm-button";
+import { ErrorText } from "@/components/error-text";
 import { MarkdownInline } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { Program } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
 import { useIdSet } from "@/lib/use-id-set";
+
+import { joinProgram, leaveProgram } from "./membership";
 
 type ListState = { kind: "loading" } | { kind: "loaded"; programs: Program[] } | { kind: "error"; message: string };
 
@@ -30,19 +33,16 @@ function ProgramCard({
   const isOngoing = program.memberCount > 0;
   const isGearingUp = !isOngoing && program.signupsOpen;
 
-  const statusBlip = isOngoing ? (
-    <span className="relative flex h-2 w-2 shrink-0" title="Ongoing">
-      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75" />
-      <span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" />
-    </span>
-  ) : isGearingUp ? (
-    <span className="relative flex h-2 w-2 shrink-0" title="Gearing up">
-      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
-      <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500" />
-    </span>
-  ) : (
-    <span className="relative flex h-2 w-2 shrink-0" title="Ready">
-      <span className="relative inline-flex h-2 w-2 rounded-full bg-muted-foreground/30" />
+  // A dot, pulsing while the program is live or open for signups.
+  const [title, ping, dot] = isOngoing
+    ? ["Ongoing", "bg-green-400", "bg-green-500"]
+    : isGearingUp
+      ? ["Gearing up", "bg-amber-400", "bg-amber-500"]
+      : ["Ready", null, "bg-muted-foreground/30"];
+  const statusBlip = (
+    <span className="relative flex h-2 w-2 shrink-0" title={title}>
+      {ping && <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${ping}`} />}
+      <span className={`relative inline-flex h-2 w-2 rounded-full ${dot}`} />
     </span>
   );
 
@@ -155,9 +155,7 @@ async function fetchPrograms(): Promise<ListState> {
 function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="flex items-center gap-3">
-      <p role="alert" className="text-sm text-destructive">
-        {message}
-      </p>
+      <ErrorText>{message}</ErrorText>
       <Button type="button" size="sm" onClick={onRetry}>
         Retry
       </Button>
@@ -199,39 +197,15 @@ export function ProgramsList() {
   }, [reload]);
   // Join and leave hold their pending id until `reload` resolves, so a card
   // never re-enables its button over membership data the action just made stale.
-  const join = async (programId: string) => {
+  const act = async (programId: string, action: (id: string) => Promise<unknown>) => {
     setPending(programId, true);
     setActionError(null);
     try {
-      const res = await apiClient.api.programs[":id"].join.$post({ param: { id: programId } });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setActionError(
-          body.error === "already_joined"
-            ? "You've already joined this program."
-            : body.error === "signups_closed"
-              ? "Signups for this program are closed."
-              : "Failed to join program.",
-        );
-      }
-    } catch {
-      setActionError("Network error joining program.");
+      await action(programId);
+    } catch (err) {
+      setActionError((err as Error).message);
     } finally {
       // Whatever happened to the request, the server's state may have changed.
-      await reload();
-      setPending(programId, false);
-    }
-  };
-
-  const leave = async (programId: string) => {
-    setPending(programId, true);
-    setActionError(null);
-    try {
-      const res = await apiClient.api.programs[":id"].leave.$post({ param: { id: programId } });
-      if (!res.ok) setActionError("Failed to leave program.");
-    } catch {
-      setActionError("Network error leaving program.");
-    } finally {
       await reload();
       setPending(programId, false);
     }
@@ -243,19 +217,15 @@ export function ProgramsList() {
 
   return (
     <div className="flex w-full max-w-5xl flex-col gap-4">
-      {actionError && (
-        <p role="alert" className="text-sm text-destructive">
-          {actionError}
-        </p>
-      )}
+      <ErrorText>{actionError}</ErrorText>
       {loadError && <LoadError message={loadError} onRetry={() => void reload()} />}
       <ul className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {state.programs.map((program) => (
           <ProgramCard
             key={program.id}
             program={program}
-            onJoin={join}
-            onLeave={leave}
+            onJoin={(id) => act(id, joinProgram)}
+            onLeave={(id) => act(id, leaveProgram)}
             pending={pendingIds.has(program.id)}
           />
         ))}

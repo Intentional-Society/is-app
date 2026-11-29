@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { messageBoxQueryKey } from "@/app/programs/[slug]/query-keys";
+import { ErrorText } from "@/components/error-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -13,6 +14,7 @@ import {
   MESSAGE_BOX_VISIBILITIES,
   type MessageBoxVisibility,
 } from "@/lib/program-features";
+import { readJson } from "@/lib/read-json";
 
 const settingsQueryKey = (programId: string) => ["admin", "programs", programId, "message-box-settings"] as const;
 
@@ -23,11 +25,11 @@ const VISIBILITY_LABELS: Record<MessageBoxVisibility, { label: string; hint: str
 
 type Settings = { visibility: MessageBoxVisibility; prompt: string | null };
 
-const fetchSettings = async (programId: string): Promise<Settings> => {
-  const res = await apiClient.api.admin.programs[":id"]["message-box"].$get({ param: { id: programId } });
-  if (!res.ok) throw new Error(`admin/programs/${programId}/message-box: ${res.status}`);
-  return res.json();
-};
+const fetchSettings = async (programId: string): Promise<Settings> =>
+  readJson(
+    await apiClient.api.admin.programs[":id"]["message-box"].$get({ param: { id: programId } }),
+    "admin/programs/message-box",
+  );
 
 // Admin settings for the message-box feature: who can read, and the prompt.
 // Rendered by the Features panel under the feature's toggle.
@@ -40,13 +42,7 @@ export function MessageBoxSettings({ programId }: { programId: string }) {
   // The editor seeds from the loaded prompt once; remounting on a new key
   // would drop in-progress edits, so it waits for the load instead.
   if (query.isPending) return <p className="text-sm text-muted-foreground">Loading settings…</p>;
-  if (query.isError) {
-    return (
-      <p role="alert" className="text-sm text-destructive">
-        Couldn't load the message box settings.
-      </p>
-    );
-  }
+  if (query.isError) return <ErrorText>Couldn't load the message box settings.</ErrorText>;
   return <MessageBoxSettingsForm programId={programId} settings={query.data} />;
 }
 
@@ -58,17 +54,11 @@ function MessageBoxSettingsForm({ programId, settings }: { programId: string; se
   const [prompt, setPrompt] = useState(settings.prompt ?? "");
 
   const saveMutation = useMutation({
-    mutationFn: async (update: { visibility: MessageBoxVisibility; prompt: string | null }) => {
-      const res = await apiClient.api.admin.programs[":id"]["message-box"].$patch({
-        param: { id: programId },
-        json: update,
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "Failed to save the message box settings.");
-      }
-      return res.json();
-    },
+    mutationFn: async (json: Settings) =>
+      readJson(
+        await apiClient.api.admin.programs[":id"]["message-box"].$patch({ param: { id: programId }, json }),
+        "Failed to save the message box settings.",
+      ),
     // Returning the refetch keeps the mutation pending until the saved values
     // are back in `settings`, so the button never flickers to "dirty" in between.
     onSuccess: () =>
@@ -147,11 +137,7 @@ function MessageBoxSettingsForm({ programId, settings }: { programId: string; se
         )}
       </div>
 
-      {saveMutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {saveMutation.error.message}
-        </p>
-      )}
+      <ErrorText>{saveMutation.error?.message}</ErrorText>
     </div>
   );
 }

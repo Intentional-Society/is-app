@@ -7,8 +7,10 @@ import { Controls, Panel } from "@xyflow/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
+import { readJson } from "@/lib/read-json";
 import { isRelationValue, type RelationValue } from "@/lib/relation-value";
 
 import {
@@ -34,15 +36,8 @@ import { computeNeighborNormalization, NEIGHBOR_GAP_BASE } from "./web-graph-lay
 import type { EdgeInteraction } from "./web-graph-renderers";
 import { edgeEndpoints, pathToCenter, shortestPathTree } from "./web-graph-selection";
 
-const fetchSubgraph = async (opts: SubgraphViewOptions) => {
-  const res = await apiClient.api.relations.subgraph.$get({
-    query: {
-      hops: String(opts.hops),
-    },
-  });
-  if (!res.ok) throw new Error(`relations/subgraph: ${res.status}`);
-  return res.json();
-};
+const fetchSubgraph = async (opts: SubgraphViewOptions) =>
+  readJson(await apiClient.api.relations.subgraph.$get({ query: { hops: String(opts.hops) } }), "relations/subgraph");
 
 // View<->edit canvas sizing lives in useCanvasBox (measurement) and
 // fitAspectClamped (the aspect math). View mode fills the aspect-clamped box;
@@ -350,13 +345,7 @@ export function WebGraph({
 
   const empty = !data || data.nodes.length === 0;
 
-  if (isError) {
-    return (
-      <p role="alert" className="text-base text-destructive">
-        Couldn&apos;t load your web.
-      </p>
-    );
-  }
+  if (isError) return <ErrorText className="text-base">Couldn't load your web.</ErrorText>;
   // !initialReady covers the first-load hold above; isPending covers a genuine
   // empty cache. Errors are checked first so a failed refetch surfaces instead
   // of latching here forever.
