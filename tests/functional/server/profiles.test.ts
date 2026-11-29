@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { User } from "@supabase/supabase-js";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { toSlug } from "@/lib/slug";
@@ -16,6 +15,8 @@ import {
 } from "@/server/profiles";
 import { profiles } from "@/server/schema";
 
+import { cleanup, createUser, deleteUserAndProfile, fakeUser, insertAuthUser } from "./helpers";
+
 // Unique per run: toSlug(displayName) feeds the global profiles slug
 // unique constraint, and parallel test files share one DB — a fixed
 // "Test User" collides with api-me.test.ts on the derived slug. The
@@ -24,103 +25,46 @@ import { profiles } from "@/server/schema";
 // appending the -2 these tests assert.
 const TEST_DISPLAY_NAME = `Test User ${randomUUID().slice(0, 8)}z`;
 
+const profileRows = (id: string) => db.select().from(profiles).where(eq(profiles.id, id));
+
+afterEach(cleanup);
+
 describe("upsertProfile", () => {
   let testUserId: string;
+  const signingIn = (user_metadata: Record<string, unknown> = { displayName: TEST_DISPLAY_NAME }) =>
+    fakeUser(testUserId, { user_metadata });
 
+  // An auth user with no profile yet: the state at first sign-in.
   beforeEach(async () => {
     testUserId = randomUUID();
-    // auth.users owns the FK target; insert a minimal row so the
-    // profiles FK constraint is satisfied. is_sso_user / is_anonymous
-    // are NOT NULL in Supabase's schema even though they have defaults.
-    await db.execute(
-      sql`INSERT INTO auth.users (id, is_sso_user, is_anonymous) VALUES (${testUserId}::uuid, false, false)`,
-    );
+    await insertAuthUser(testUserId);
   });
 
-  afterEach(async () => {
-    await db.delete(profiles).where(eq(profiles.id, testUserId));
-    await db.execute(sql`DELETE FROM auth.users WHERE id = ${testUserId}::uuid`);
-  });
+  afterEach(() => deleteUserAndProfile(testUserId));
 
-  it("is idempotent across repeated calls for the same user", async () => {
-    const user = {
-      id: testUserId,
-      user_metadata: { displayName: TEST_DISPLAY_NAME },
-      app_metadata: {},
-      aud: "authenticated",
-      created_at: "2026-01-01T00:00:00Z",
-    } as User;
+  it("is idempotent, reporting created=true on the first call only", async () => {
+    expect(await upsertProfile(signingIn())).toEqual({ created: true });
+    expect(await upsertProfile(signingIn())).toEqual({ created: false });
 
-    await upsertProfile(user);
-    await upsertProfile(user);
-
-    const rows = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-
+    const rows = await profileRows(testUserId);
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.displayName).toBe(TEST_DISPLAY_NAME);
-  });
-
-  it("reports created=true on first call and created=false thereafter", async () => {
-    const user = {
-      id: testUserId,
-      user_metadata: { displayName: TEST_DISPLAY_NAME },
-      app_metadata: {},
-      aud: "authenticated",
-      created_at: "2026-01-01T00:00:00Z",
-    } as User;
-
-    const first = await upsertProfile(user);
-    const second = await upsertProfile(user);
-
-    expect(first).toEqual({ created: true });
-    expect(second).toEqual({ created: false });
+    expect(rows[0].displayName).toBe(TEST_DISPLAY_NAME);
   });
 
   it("stores a null displayName when user_metadata is empty", async () => {
-    const user = {
-      id: testUserId,
-      user_metadata: {},
-      app_metadata: {},
-      aud: "authenticated",
-      created_at: "2026-01-01T00:00:00Z",
-    } as User;
-
-    await upsertProfile(user);
-
-    const rows = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.displayName).toBeNull();
+    await upsertProfile(signingIn({}));
+    expect((await profileRows(testUserId))[0].displayName).toBeNull();
   });
 
   it("permutes the slug when the derived slug is already taken", async () => {
     // A sign-in must not break on a display-name twin (#188) — the
     // newcomer gets the next free permutation of the shared name.
-    const otherId = randomUUID();
-    await db.execute(
-      sql`INSERT INTO auth.users (id, is_sso_user, is_anonymous) VALUES (${otherId}::uuid, false, false)`,
-    );
-    await db.insert(profiles).values({ id: otherId, displayName: TEST_DISPLAY_NAME, slug: toSlug(TEST_DISPLAY_NAME) });
+    await createUser({ displayName: TEST_DISPLAY_NAME, slug: toSlug(TEST_DISPLAY_NAME) });
 
-    try {
-      const user = {
-        id: testUserId,
-        user_metadata: { displayName: TEST_DISPLAY_NAME },
-        app_metadata: {},
-        aud: "authenticated",
-        created_at: "2026-01-01T00:00:00Z",
-      } as User;
-
-      expect(await upsertProfile(user)).toEqual({ created: true });
-
-      const rows = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-      expect(rows).toHaveLength(1);
-      expect(rows[0]?.displayName).toBe(TEST_DISPLAY_NAME);
-      expect(rows[0]?.slug).toBe(`${toSlug(TEST_DISPLAY_NAME)}-2`);
-    } finally {
-      await db.delete(profiles).where(eq(profiles.id, otherId));
-      await db.execute(sql`DELETE FROM auth.users WHERE id = ${otherId}::uuid`);
-    }
+    expect(await upsertProfile(signingIn())).toEqual({ created: true });
+    expect(await profileRows(testUserId)).toEqual([
+      expect.objectContaining({ displayName: TEST_DISPLAY_NAME, slug: `${toSlug(TEST_DISPLAY_NAME)}-2` }),
+    ]);
   });
 });
 
@@ -166,33 +110,14 @@ describe("withSlugPermutation", () => {
   });
 });
 
-describe("getProfileForSelf", () => {
-  let testUserId: string;
-
-  beforeEach(async () => {
-    testUserId = randomUUID();
-    await db.execute(
-      sql`INSERT INTO auth.users (id, is_sso_user, is_anonymous) VALUES (${testUserId}::uuid, false, false)`,
-    );
-    await db.insert(profiles).values({ id: testUserId, displayName: "Me" });
-  });
-
-  afterEach(async () => {
-    await db.delete(profiles).where(eq(profiles.id, testUserId));
-    await db.execute(sql`DELETE FROM auth.users WHERE id = ${testUserId}::uuid`);
-  });
-
-  it("returns null for an unknown id", async () => {
+describe("profile views", () => {
+  it("getProfileForSelf returns null for an unknown id, else the full self shape", async () => {
     expect(await getProfileForSelf(randomUUID())).toBeNull();
-  });
 
-  it("returns the full self shape, including emergencyContact and isAdmin", async () => {
-    const profile = await getProfileForSelf(testUserId);
-
+    const profile = await getProfileForSelf(await createUser({ displayName: "Me" }));
     // Explicit key list guards against accidental field removal during
     // future refactors and locks in emergencyContact visibility for
     // self. Programs are deliberately NOT a profile field.
-    expect(profile).not.toBeNull();
     expect(Object.keys(profile ?? {}).sort()).toEqual(
       [
         "id",
@@ -221,29 +146,11 @@ describe("getProfileForSelf", () => {
       ].sort(),
     );
   });
-});
 
-describe("getProfileForMember", () => {
-  let memberId: string;
-
-  beforeEach(async () => {
-    memberId = randomUUID();
-    await db.execute(
-      sql`INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at, created_at, updated_at, is_sso_user, is_anonymous, confirmation_token, recovery_token, email_change_token_new, email_change)
-          VALUES (${memberId}::uuid, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', ${`member-${memberId}@test.local`}, now(), now(), now(), false, false, '', '', '', '')`,
-    );
-    await db.insert(profiles).values({ id: memberId, displayName: "Test Member", bio: "Hello" });
-  });
-
-  afterEach(async () => {
-    await db.delete(profiles).where(eq(profiles.id, memberId));
-    await db.execute(sql`DELETE FROM auth.users WHERE id = ${memberId}::uuid`);
-  });
-
-  it("returns public fields for an existing member", async () => {
-    const profile = await getProfileForMember(memberId);
-    expect(profile).not.toBeNull();
+  it("getProfileForMember returns only the public fields, and null for an unknown id", async () => {
+    const profile = await getProfileForMember(await createUser({ displayName: "Test Member", bio: "Hello" }));
     expect(profile?.displayName).toBe("Test Member");
+    // No emergencyContact or isAdmin.
     expect(Object.keys(profile ?? {}).sort()).toEqual(
       [
         "id",
@@ -260,17 +167,7 @@ describe("getProfileForMember", () => {
         "createdAt",
       ].sort(),
     );
-  });
-
-  it("does not include emergencyContact or isAdmin", async () => {
-    const profile = await getProfileForMember(memberId);
-    expect(profile).not.toHaveProperty("emergencyContact");
-    expect(profile).not.toHaveProperty("isAdmin");
-  });
-
-  it("returns null for an unknown id", async () => {
-    const profile = await getProfileForMember(randomUUID());
-    expect(profile).toBeNull();
+    expect(await getProfileForMember(randomUUID())).toBeNull();
   });
 });
 
@@ -279,46 +176,26 @@ describe("profiles.hidden", () => {
   let hiddenId: string;
 
   beforeEach(async () => {
-    visibleId = randomUUID();
-    hiddenId = randomUUID();
-    for (const id of [visibleId, hiddenId]) {
-      await db.execute(sql`INSERT INTO auth.users (id, is_sso_user, is_anonymous) VALUES (${id}::uuid, false, false)`);
-    }
-    await db.insert(profiles).values({ id: visibleId, displayName: "Visible Vera", bio: "Here to be seen" });
-    await db.insert(profiles).values({ id: hiddenId, displayName: "Hidden Henry", hidden: true });
+    visibleId = await createUser({ displayName: "Visible Vera", bio: "Here to be seen" });
+    hiddenId = await createUser({ displayName: "Hidden Henry", hidden: true });
   });
 
-  afterEach(async () => {
-    for (const id of [visibleId, hiddenId]) {
-      await db.delete(profiles).where(eq(profiles.id, id));
-      await db.execute(sql`DELETE FROM auth.users WHERE id = ${id}::uuid`);
-    }
+  it("defaults to false on insert, and getProfileForSelf surfaces it so /me can tell the member", async () => {
+    expect((await getProfileForSelf(visibleId))?.hidden).toBe(false);
+    expect((await getProfileForSelf(hiddenId))?.hidden).toBe(true);
   });
 
-  it("defaults to false on insert", async () => {
-    const [row] = await db.select({ hidden: profiles.hidden }).from(profiles).where(eq(profiles.id, visibleId));
-    expect(row.hidden).toBe(false);
-  });
-
-  it("getProfileForSelf surfaces hidden, so /me can tell the member", async () => {
-    const profile = await getProfileForSelf(hiddenId);
-    expect(profile?.hidden).toBe(true);
-  });
-
-  it("listMembers excludes hidden accounts", async () => {
-    const visible = await listMembers();
-    expect(visible.find((m) => m.id === hiddenId)).toBeUndefined();
-    expect(visible.find((m) => m.id === visibleId)).toBeDefined();
-  });
-
-  it("getProfileForMember returns null for hidden accounts", async () => {
+  it("listMembers and getProfileForMember exclude hidden accounts", async () => {
+    const ids = (await listMembers()).map((m) => m.id);
+    expect(ids).toContain(visibleId);
+    expect(ids).not.toContain(hiddenId);
     expect(await getProfileForMember(hiddenId)).toBeNull();
   });
 
   it("listHiddenMembers returns only hidden profiles", async () => {
-    const rows = await listHiddenMembers();
-    expect(rows.find((m) => m.id === hiddenId)).toBeDefined();
-    expect(rows.find((m) => m.id === visibleId)).toBeUndefined();
+    const ids = (await listHiddenMembers()).map((m) => m.id);
+    expect(ids).toContain(hiddenId);
+    expect(ids).not.toContain(visibleId);
   });
 
   it("setProfileHidden flips the flag both ways and 404s for unknown ids", async () => {
@@ -331,33 +208,17 @@ describe("profiles.hidden", () => {
 });
 
 describe("directory onboarding gate", () => {
-  let pendingId: string;
-
-  beforeEach(async () => {
-    pendingId = randomUUID();
-    await db.execute(
-      sql`INSERT INTO auth.users (id, is_sso_user, is_anonymous) VALUES (${pendingId}::uuid, false, false)`,
-    );
+  it("lists a member only once their profile has a non-blank bio", async () => {
     // The state an invite signup is in before the welcome profile step:
     // displayName from auth metadata, no bio yet.
-    await db.insert(profiles).values({ id: pendingId, displayName: "Pending Pete" });
-  });
+    const pendingId = await createUser({ displayName: "Pending Pete" });
+    const listed = async () => (await listMembers()).some((m) => m.id === pendingId);
+    expect(await listed()).toBe(false);
 
-  afterEach(async () => {
-    await db.delete(profiles).where(eq(profiles.id, pendingId));
-    await db.execute(sql`DELETE FROM auth.users WHERE id = ${pendingId}::uuid`);
-  });
-
-  it("listMembers omits a member who has not set up their profile yet", async () => {
-    const visible = await listMembers();
-    expect(visible.find((m) => m.id === pendingId)).toBeUndefined();
-  });
-
-  it("a saved bio makes the member visible (whitespace alone does not)", async () => {
     await db.update(profiles).set({ bio: "   " }).where(eq(profiles.id, pendingId));
-    expect((await listMembers()).find((m) => m.id === pendingId)).toBeUndefined();
+    expect(await listed()).toBe(false);
 
     await db.update(profiles).set({ bio: "Hello, I exist now" }).where(eq(profiles.id, pendingId));
-    expect((await listMembers()).find((m) => m.id === pendingId)).toBeDefined();
+    expect(await listed()).toBe(true);
   });
 });

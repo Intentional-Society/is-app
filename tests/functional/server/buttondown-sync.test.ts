@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { eq, inArray, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ButtondownSubscriber } from "@/server/buttondown";
 import {
@@ -10,9 +10,10 @@ import {
   type UnsubscribeAlert,
 } from "@/server/buttondown-sync";
 import { db } from "@/server/db";
-import { profilePrograms, profiles, programs } from "@/server/schema";
+import { profilePrograms, profiles, type programs } from "@/server/schema";
 
 import { createFakeButtondownClient, type FakeButtondownEffect } from "./buttondown-fake";
+import { cleanup, createProgram, createUser, type UserOptions } from "./helpers";
 
 // Every test scopes runButtondownSync to its own profile ids via
 // `scopeProfileIds`. Without that, parallel test files race on the
@@ -21,47 +22,13 @@ import { createFakeButtondownClient, type FakeButtondownEffect } from "./buttond
 // query sometimes returns nothing for this worker's profile. Both
 // flakes resolve once each test only touches what it created.
 
-const insertUserAndProfile = async (
-  id: string,
-  opts: {
-    displayName?: string | null;
-    saved?: boolean;
-    buttondownSubscriberId?: string | null;
-    email?: string;
-    hidden?: boolean;
-  } = {},
-) => {
-  const email = opts.email ?? `${id}@testfake.local`;
-  await db.execute(
-    sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${id}::uuid, ${email}, false, false)`,
-  );
-  await db.insert(profiles).values({
-    id,
-    displayName: opts.displayName ?? null,
-    lastUpdatedProfile: opts.saved === false ? null : new Date(),
-    buttondownSubscriberId: opts.buttondownSubscriberId ?? null,
-    hidden: opts.hidden ?? false,
-  });
-};
+// A member saved unless `saved` is false: the sync creates subscribers only
+// for saved profiles.
+const makeProfile = ({ saved = true, ...opts }: UserOptions & { saved?: boolean } = {}) =>
+  createUser({ ...opts, lastUpdatedProfile: saved ? new Date() : null });
 
-const deleteUserAndProfile = async (id: string) => {
-  await db.delete(profiles).where(eq(profiles.id, id));
-  await db.execute(sql`DELETE FROM auth.users WHERE id = ${id}::uuid`);
-};
-
-const seedProgram = async (
-  opts: { name?: string; slug?: string; buttondownTag?: string | null; archived?: boolean } = {},
-): Promise<string> => {
-  const id = randomUUID();
-  await db.insert(programs).values({
-    id,
-    slug: opts.slug ?? `prog-${id.slice(0, 8)}`,
-    name: opts.name ?? "Test Program",
-    buttondownTag: opts.buttondownTag ?? null,
-    archivedAt: opts.archived ? new Date() : null,
-  });
-  return id;
-};
+const makeProgram = ({ archived, ...opts }: Partial<typeof programs.$inferInsert> & { archived?: boolean } = {}) =>
+  createProgram({ ...opts, archivedAt: archived ? new Date() : null });
 
 const join = async (profileId: string, programId: string) => {
   await db.insert(profilePrograms).values({ profileId, programId });
@@ -91,38 +58,7 @@ const effectsForSubscriberId = (effects: FakeButtondownEffect[], id: string): Fa
   effects.filter((e) => (e.kind === "update" ? e.id === id : false));
 
 describe("runButtondownSync (daily reconciler)", () => {
-  let profileIds: string[];
-  let programIds: string[];
-
-  beforeEach(() => {
-    profileIds = [];
-    programIds = [];
-  });
-
-  afterEach(async () => {
-    if (profileIds.length > 0) {
-      await db.delete(profilePrograms).where(inArray(profilePrograms.profileId, profileIds));
-    }
-    if (programIds.length > 0) {
-      await db.delete(programs).where(inArray(programs.id, programIds));
-    }
-    for (const id of profileIds) {
-      await deleteUserAndProfile(id);
-    }
-  });
-
-  const makeProfile = async (opts: Parameters<typeof insertUserAndProfile>[1] = {}): Promise<string> => {
-    const id = randomUUID();
-    profileIds.push(id);
-    await insertUserAndProfile(id, opts);
-    return id;
-  };
-
-  const makeProgram = async (opts: Parameters<typeof seedProgram>[0] = {}): Promise<string> => {
-    const id = await seedProgram(opts);
-    programIds.push(id);
-    return id;
-  };
+  afterEach(cleanup);
 
   it("creates a subscriber when none exists, with isweb-member + new tags", async () => {
     const profileId = await makeProfile({ email: "alice@example.com" });
@@ -675,26 +611,14 @@ describe("runButtondownSync (daily reconciler)", () => {
 // other workers. Asserting the strategy at the helper level keeps
 // the test deterministic.
 describe("buildSubscriberLookup", () => {
-  const sub = (over: Partial<ButtondownSubscriber> & { id: string; email_address: string }): ButtondownSubscriber => ({
-    type: "regular",
-    tags: [],
-    ...over,
-  });
-
-  type SpyClient = {
-    listSubscribers: ReturnType<typeof vi.fn>;
-    getSubscriber: ReturnType<typeof vi.fn>;
-  };
-
-  const makeSpyClient = (subscribers: ButtondownSubscriber[]): SpyClient => ({
+  const sub = sampleSubscriber;
+  const makeSpyClient = (subscribers: ButtondownSubscriber[]) => ({
     listSubscribers: vi.fn(async () => subscribers),
-    getSubscriber: vi.fn(async (idOrEmail: string) => {
-      for (const s of subscribers) {
-        if (s.id === idOrEmail) return s;
-        if (s.email_address.toLowerCase() === idOrEmail.toLowerCase()) return s;
-      }
-      return null;
-    }),
+    getSubscriber: vi.fn(
+      async (idOrEmail: string) =>
+        subscribers.find((s) => s.id === idOrEmail || s.email_address.toLowerCase() === idOrEmail.toLowerCase()) ??
+        null,
+    ),
   });
 
   it("broad path: lists subscribers once and serves all lookups from the in-memory map", async () => {

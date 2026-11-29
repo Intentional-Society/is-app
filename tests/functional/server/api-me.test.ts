@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { User } from "@supabase/supabase-js";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@supabase/ssr", () => ({
@@ -35,7 +34,6 @@ vi.mock("@/server/buttondown-runner", () => ({
 }));
 
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
-import { createServerClient } from "@supabase/ssr";
 
 import { toSlug } from "@/lib/slug";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -44,7 +42,8 @@ import { runFirstProfileSaveForServer, runProfileResyncForServer } from "@/serve
 import { db } from "@/server/db";
 import { profiles } from "@/server/schema";
 
-const mockCreateServerClient = vi.mocked(createServerClient);
+import { authAs, cleanup, createUser, deleteUserAndProfile, fakeUser, insertAuthUser, jsonInit } from "./helpers";
+
 const mockUpdateUserById = vi.mocked(supabaseAdmin.auth.admin.updateUserById);
 const mockCaptureException = vi.mocked(Sentry_captureException);
 const mockResync = vi.mocked(runProfileResyncForServer);
@@ -58,66 +57,42 @@ const mockFirstSave = vi.mocked(runFirstProfileSaveForServer);
 // appending the -2/-3 the permutation tests assert.
 const TEST_DISPLAY_NAME = `Test User ${randomUUID().slice(0, 8)}z`;
 
-const makeUser = (id: string, email: string): User =>
-  ({
-    id,
-    email,
-    user_metadata: { displayName: TEST_DISPLAY_NAME },
-    app_metadata: {},
-    aud: "authenticated",
-    created_at: "2026-01-01T00:00:00Z",
-  }) as User;
+// Every test signs in as a fresh auth user with no profile row; a describe
+// that needs one inserts it.
+let testUserId: string;
+const signInAs = (overrides: Parameters<typeof fakeUser>[1] = {}) =>
+  authAs(fakeUser(testUserId, { user_metadata: { displayName: TEST_DISPLAY_NAME }, ...overrides }));
+const insertProfile = (values: Omit<typeof profiles.$inferInsert, "id"> = {}) =>
+  db.insert(profiles).values({ id: testUserId, ...values });
+const profileRow = async () => (await db.select().from(profiles).where(eq(profiles.id, testUserId)))[0];
+const putMe = (body: unknown) => app.request("/api/me", jsonInit("PUT", body));
+const recentlyStamped = (date: Date | null | undefined, since: Date) =>
+  expect(date?.getTime() ?? 0).toBeGreaterThanOrEqual(since.getTime() - 1000);
+
+beforeEach(async () => {
+  testUserId = randomUUID();
+  for (const mock of [mockUpdateUserById, mockCaptureException, mockResync, mockFirstSave]) mock.mockClear();
+  await insertAuthUser(testUserId);
+  signInAs();
+});
+
+afterEach(async () => {
+  await cleanup();
+  await deleteUserAndProfile(testUserId);
+});
 
 describe("GET /api/me", () => {
-  let testUserId: string;
-
-  beforeEach(async () => {
-    testUserId = randomUUID();
-    mockUpdateUserById.mockClear();
-    mockCaptureException.mockClear();
-    mockResync.mockClear();
-    mockFirstSave.mockClear();
-    await db.execute(
-      sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${testUserId}::uuid, 'me-test@testfake.local', false, false)`,
-    );
-
-    mockCreateServerClient.mockReturnValue({
-      auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: makeUser(testUserId, "me-test@testfake.local") },
-          error: null,
-        }),
-      },
-      // biome-ignore lint/suspicious/noExplicitAny: test mock shape
-    } as any);
-  });
-
-  afterEach(async () => {
-    mockCreateServerClient.mockReset();
-    await db.delete(profiles).where(eq(profiles.id, testUserId));
-    await db.execute(sql`DELETE FROM auth.users WHERE id = ${testUserId}::uuid`);
-  });
-
-  const putMe = (body: unknown) =>
-    app.request("/api/me", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-
   it("returns the self shape and self-heals a missing profile row", async () => {
     // No profile pre-inserted — handler must upsert on first call.
     const res = await app.request("/api/me");
 
     expect(res.status).toBe(200);
-    const body = await res.json();
-
     // Strict equality: the self shape is explicit. Any accidental
     // field addition or omission will fail this assertion loudly.
     // Programs intentionally absent — they're not a profile field.
-    expect(body).toEqual({
+    expect(await res.json()).toEqual({
       id: testUserId,
-      email: "me-test@testfake.local",
+      email: `${testUserId}@testfake.local`,
       profile: {
         id: testUserId,
         displayName: TEST_DISPLAY_NAME,
@@ -144,13 +119,13 @@ describe("GET /api/me", () => {
         updatedAt: expect.any(String),
       },
     });
-
     // Confirm the self-heal actually wrote a row.
-    const rows = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-    expect(rows).toHaveLength(1);
+    expect(await profileRow()).toBeDefined();
   });
+});
 
-  it("PUT /me updates allowed fields and returns the self shape", async () => {
+describe("PUT /api/me", () => {
+  it("updates allowed fields and returns the self shape", async () => {
     const res = await putMe({
       displayName: "Member Name",
       bio: "Hi, I'm a member.",
@@ -160,17 +135,16 @@ describe("GET /api/me", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.profile.displayName).toBe("Member Name");
-    expect(body.profile.bio).toBe("Hi, I'm a member.");
-    expect(body.profile.keywords).toEqual(["curious", "writing"]);
-    expect(body.profile.location).toBe("Lisbon");
-    expect(body.profile.emergencyContact).toBe("Alex · +351 999");
-
-    // Untouched nullable fields remain null.
-    expect(body.profile.avatarUrl).toBeNull();
-    // isAdmin stays its default.
-    expect(body.profile.isAdmin).toBe(false);
+    expect((await res.json()).profile).toMatchObject({
+      displayName: "Member Name",
+      bio: "Hi, I'm a member.",
+      keywords: ["curious", "writing"],
+      location: "Lisbon",
+      emergencyContact: "Alex · +351 999",
+      // Untouched nullable fields remain null; isAdmin stays its default.
+      avatarUrl: null,
+      isAdmin: false,
+    });
   });
 
   it.each([
@@ -178,37 +152,25 @@ describe("GET /api/me", () => {
     ["referredBy", { referredBy: "11111111-1111-1111-1111-111111111111" }],
     ["createdAt", { createdAt: "2026-01-01T00:00:00Z" }],
     ["id", { id: "11111111-1111-1111-1111-111111111111" }],
-  ])("PUT /me rejects non-editable field: %s", async (_label, body) => {
-    const res = await putMe(body);
-    expect(res.status).toBe(400);
-
+  ])("rejects non-editable field: %s", async (_label, body) => {
+    expect((await putMe(body)).status).toBe(400);
     // Confirm nothing leaked through: isAdmin stays false in DB.
-    const [row] = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-    expect(row?.isAdmin ?? false).toBe(false);
+    expect((await profileRow())?.isAdmin ?? false).toBe(false);
   });
 
-  it("PUT /me rejects keywords that are not an array of strings", async () => {
-    const res = await putMe({ keywords: "not-an-array" });
-    expect(res.status).toBe(400);
-
-    const res2 = await putMe({ keywords: [1, 2, 3] });
-    expect(res2.status).toBe(400);
+  it("rejects keywords that are not an array of strings", async () => {
+    expect((await putMe({ keywords: "not-an-array" })).status).toBe(400);
+    expect((await putMe({ keywords: [1, 2, 3] })).status).toBe(400);
   });
 
-  it("PUT /me de-duplicates keywords on save", async () => {
+  it("de-duplicates keywords on save", async () => {
     const res = await putMe({ keywords: ["running", "running", "yoga", "yoga", "running"] });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { profile: { keywords: string[] } };
-    expect(body.profile.keywords).toEqual(["running", "yoga"]);
+    expect((await res.json()).profile.keywords).toEqual(["running", "yoga"]);
   });
 
-  it("PUT /me rejects malformed JSON body", async () => {
-    const res = await app.request("/api/me", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: "{not json",
-    });
-    expect(res.status).toBe(400);
+  it("rejects a malformed JSON body", async () => {
+    expect((await app.request("/api/me", { ...jsonInit("PUT", null), body: "{not json" })).status).toBe(400);
   });
 
   // Slugs are stable once set (#188): renames and clears must not move
@@ -216,7 +178,7 @@ describe("GET /api/me", () => {
   it.each([
     ["changes", { displayName: "Renamed Member" }],
     ["is cleared", { displayName: null }],
-  ])("PUT /me keeps the existing slug when displayName %s", async (_label, body) => {
+  ])("keeps the existing slug when displayName %s", async (_label, body) => {
     // Self-heal creates the profile with the metadata-derived slug.
     await app.request("/api/me");
 
@@ -225,8 +187,8 @@ describe("GET /api/me", () => {
     expect((await res.json()).profile.slug).toBe(toSlug(TEST_DISPLAY_NAME));
   });
 
-  it("PUT /me backfills a null slug from the displayName", async () => {
-    await db.insert(profiles).values({ id: testUserId, displayName: null, slug: null });
+  it("backfills a null slug from the displayName", async () => {
+    await insertProfile({ displayName: null, slug: null });
 
     const res = await putMe({ displayName: `Backfilled ${TEST_DISPLAY_NAME}` });
     expect(res.status).toBe(200);
@@ -239,34 +201,20 @@ describe("GET /api/me", () => {
   it.each([
     ["second member gets -2", [""], "-2"],
     ["third member increments past -2", ["", "-2"], "-3"],
-  ])("PUT /me permutes a taken derived slug: %s", async (_label, takenSuffixes, expectedSuffix) => {
+  ])("permutes a taken derived slug: %s", async (_label, takenSuffixes, expectedSuffix) => {
     const base = toSlug(TEST_DISPLAY_NAME);
-    const otherIds: string[] = [];
-    for (const suffix of takenSuffixes) {
-      const otherId = randomUUID();
-      otherIds.push(otherId);
-      await db.execute(
-        sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${otherId}::uuid, ${`slug-clash-${otherId}@testfake.local`}, false, false)`,
-      );
-      await db.insert(profiles).values({ id: otherId, displayName: TEST_DISPLAY_NAME, slug: `${base}${suffix}` });
-    }
-    await db.insert(profiles).values({ id: testUserId, displayName: null, slug: null });
+    for (const suffix of takenSuffixes) await createUser({ displayName: TEST_DISPLAY_NAME, slug: `${base}${suffix}` });
+    await insertProfile({ displayName: null, slug: null });
 
-    try {
-      const res = await putMe({ displayName: TEST_DISPLAY_NAME });
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.profile.displayName).toBe(TEST_DISPLAY_NAME);
-      expect(body.profile.slug).toBe(`${base}${expectedSuffix}`);
-    } finally {
-      for (const otherId of otherIds) {
-        await db.delete(profiles).where(eq(profiles.id, otherId));
-        await db.execute(sql`DELETE FROM auth.users WHERE id = ${otherId}::uuid`);
-      }
-    }
+    const res = await putMe({ displayName: TEST_DISPLAY_NAME });
+    expect(res.status).toBe(200);
+    expect((await res.json()).profile).toMatchObject({
+      displayName: TEST_DISPLAY_NAME,
+      slug: `${base}${expectedSuffix}`,
+    });
   });
 
-  it("PUT /me sets an explicitly chosen slug, normalized", async () => {
+  it("sets an explicitly chosen slug, normalized", async () => {
     await app.request("/api/me");
 
     const res = await putMe({ slug: `My Custom URL ${testUserId.slice(0, 8)}!` });
@@ -278,54 +226,27 @@ describe("GET /api/me", () => {
     ["null", null],
     ["empty", ""],
     ["punctuation-only", "!!!"],
-  ])("PUT /me rejects an invalid slug: %s", async (_label, slug) => {
-    const res = await putMe({ slug });
-    expect(res.status).toBe(400);
+  ])("rejects an invalid slug: %s", async (_label, slug) => {
+    expect((await putMe({ slug })).status).toBe(400);
   });
 
-  it("PUT /me returns 409 when an explicitly chosen slug is already taken", async () => {
-    const otherId = randomUUID();
-    const takenSlug = `taken-${otherId.slice(0, 8)}`;
-    await db.execute(
-      sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${otherId}::uuid, 'slug-409@testfake.local', false, false)`,
-    );
-    await db.insert(profiles).values({ id: otherId, displayName: "Slug Owner", slug: takenSlug });
+  it("returns 409 when an explicitly chosen slug is already taken", async () => {
+    const takenSlug = `taken-${testUserId.slice(0, 8)}`;
+    await createUser({ displayName: "Slug Owner", slug: takenSlug });
 
-    try {
-      const res = await putMe({ slug: takenSlug });
-      expect(res.status).toBe(409);
-      expect((await res.json()).error).toMatch(/already taken/i);
-
-      // The failed update must leave the caller's own slug untouched.
-      const [row] = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-      expect(row?.slug).not.toBe(takenSlug);
-    } finally {
-      await db.delete(profiles).where(eq(profiles.id, otherId));
-      await db.execute(sql`DELETE FROM auth.users WHERE id = ${otherId}::uuid`);
-    }
+    const res = await putMe({ slug: takenSlug });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/already taken/i);
+    // The failed update must leave the caller's own slug untouched.
+    expect((await profileRow())?.slug).not.toBe(takenSlug);
   });
 
-  it("PUT /me mirrors a displayName edit into auth.users.user_metadata", async () => {
+  it("mirrors a displayName edit into auth.users.user_metadata", async () => {
     // A user whose metadata carries GoTrue-managed fields alongside the
     // name, so we can prove the sync preserves them.
-    mockCreateServerClient.mockReturnValue({
-      auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: {
-            user: {
-              ...makeUser(testUserId, "me-test@testfake.local"),
-              user_metadata: { displayName: "Old Name", email_verified: true, sub: testUserId },
-            },
-          },
-          error: null,
-        }),
-      },
-      // biome-ignore lint/suspicious/noExplicitAny: test mock shape
-    } as any);
+    signInAs({ user_metadata: { displayName: "Old Name", email_verified: true, sub: testUserId } });
 
-    const res = await putMe({ displayName: "Fresh Name" });
-    expect(res.status).toBe(200);
-
+    expect((await putMe({ displayName: "Fresh Name" })).status).toBe(200);
     expect(mockUpdateUserById).toHaveBeenCalledTimes(1);
     expect(mockUpdateUserById).toHaveBeenCalledWith(testUserId, {
       // GoTrue-managed fields survive; only displayName changes.
@@ -333,21 +254,17 @@ describe("GET /api/me", () => {
     });
   });
 
-  it("PUT /me clears the metadata displayName when set to null", async () => {
-    const res = await putMe({ displayName: null });
-    expect(res.status).toBe(200);
-    expect(mockUpdateUserById).toHaveBeenCalledWith(testUserId, {
-      user_metadata: { displayName: null },
-    });
+  it("clears the metadata displayName when set to null", async () => {
+    expect((await putMe({ displayName: null })).status).toBe(200);
+    expect(mockUpdateUserById).toHaveBeenCalledWith(testUserId, { user_metadata: { displayName: null } });
   });
 
-  it("PUT /me does not touch auth metadata when displayName is absent", async () => {
-    const res = await putMe({ bio: "Edited my bio, not my name." });
-    expect(res.status).toBe(200);
+  it("does not touch auth metadata when displayName is absent", async () => {
+    expect((await putMe({ bio: "Edited my bio, not my name." })).status).toBe(200);
     expect(mockUpdateUserById).not.toHaveBeenCalled();
   });
 
-  it("PUT /me still succeeds (and captures) when the metadata sync fails", async () => {
+  it("still succeeds (and captures) when the metadata sync fails", async () => {
     // GoTrue returns an error: the profile write already committed, so the
     // request must still succeed — the greeting just stays stale until the
     // next edit, and the failure is captured rather than thrown.
@@ -363,128 +280,47 @@ describe("GET /api/me", () => {
     expect(mockCaptureException).toHaveBeenCalledTimes(1);
   });
 
-  it("PUT /me pushes a Buttondown name resync on a subsequent name edit", async () => {
+  it("pushes a Buttondown name resync on a subsequent name edit", async () => {
     // A profile that has already been saved once → not a first save.
     // An explicit slug keeps the rename from triggering slug-backfill
     // (and its unique-constraint collision with parallel test files).
-    await db.insert(profiles).values({
-      id: testUserId,
+    await insertProfile({
       displayName: "Old Name",
       slug: `sub-edit-${testUserId.slice(0, 8)}`,
       lastUpdatedProfile: new Date(),
     });
 
-    const res = await putMe({ displayName: "Renamed Member" });
-    expect(res.status).toBe(200);
-
+    expect((await putMe({ displayName: "Renamed Member" })).status).toBe(200);
     expect(mockResync).toHaveBeenCalledTimes(1);
     expect(mockResync).toHaveBeenCalledWith(expect.objectContaining({ profileId: testUserId, reason: "update-name" }));
     // First-save hook is the other branch — it must not also fire.
     expect(mockFirstSave).not.toHaveBeenCalled();
   });
 
-  it("PUT /me does not push a name resync on the first save (the first-save hook owns it)", async () => {
+  it("does not push a name resync on the first save (the first-save hook owns it)", async () => {
     // No prior save: lastUpdatedProfile is null, so this is a first save.
-    const res = await putMe({ displayName: "First Name" });
-    expect(res.status).toBe(200);
-
+    expect((await putMe({ displayName: "First Name" })).status).toBe(200);
     expect(mockResync).not.toHaveBeenCalled();
     expect(mockFirstSave).toHaveBeenCalledTimes(1);
   });
 
-  it("PUT /me does not push a name resync when displayName is absent", async () => {
-    await db.insert(profiles).values({
-      id: testUserId,
+  it("does not push a name resync when displayName is absent", async () => {
+    await insertProfile({
       displayName: "Steady Name",
       slug: `steady-${testUserId.slice(0, 8)}`,
       lastUpdatedProfile: new Date(),
     });
 
-    const res = await putMe({ bio: "Edited my bio, not my name." });
-    expect(res.status).toBe(200);
-
+    expect((await putMe({ bio: "Edited my bio, not my name." })).status).toBe(200);
     expect(mockResync).not.toHaveBeenCalled();
   });
 });
 
-describe("PUT /api/me/last-updated-web", () => {
-  let testUserId: string;
-
-  beforeEach(async () => {
-    testUserId = randomUUID();
-    await db.execute(
-      sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${testUserId}::uuid, 'web-done-test@testfake.local', false, false)`,
-    );
-    await db.insert(profiles).values({ id: testUserId, displayName: "Done Tester" });
-
-    mockCreateServerClient.mockReturnValue({
-      auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: makeUser(testUserId, "web-done-test@testfake.local") },
-          error: null,
-        }),
-      },
-      // biome-ignore lint/suspicious/noExplicitAny: test mock shape
-    } as any);
-  });
-
-  afterEach(async () => {
-    mockCreateServerClient.mockReset();
-    await db.delete(profiles).where(eq(profiles.id, testUserId));
-    await db.execute(sql`DELETE FROM auth.users WHERE id = ${testUserId}::uuid`);
-  });
-
-  it("bumps lastUpdatedWeb to a new timestamp", async () => {
-    const before = new Date();
-    const res = await app.request("/api/me/last-updated-web", { method: "PUT" });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
-
-    const [row] = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-    expect(row.lastUpdatedWeb).not.toBeNull();
-    expect(row.lastUpdatedWeb?.getTime() ?? 0).toBeGreaterThanOrEqual(before.getTime() - 1000);
-  });
-
-  it("re-clicking Done bumps the timestamp forward", async () => {
-    await app.request("/api/me/last-updated-web", { method: "PUT" });
-    const [first] = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-
-    await new Promise((r) => setTimeout(r, 10));
-    await app.request("/api/me/last-updated-web", { method: "PUT" });
-    const [second] = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-
-    expect(second.lastUpdatedWeb?.getTime() ?? 0).toBeGreaterThan(first.lastUpdatedWeb?.getTime() ?? 0);
-  });
-});
-
-describe("PUT /api/me welcome-step markers", () => {
-  let testUserId: string;
-
-  beforeEach(async () => {
-    testUserId = randomUUID();
-    await db.execute(
-      sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${testUserId}::uuid, 'welcome-marker-test@testfake.local', false, false)`,
-    );
-    await db.insert(profiles).values({ id: testUserId, displayName: "Marker Tester" });
-
-    mockCreateServerClient.mockReturnValue({
-      auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: makeUser(testUserId, "welcome-marker-test@testfake.local") },
-          error: null,
-        }),
-      },
-      // biome-ignore lint/suspicious/noExplicitAny: test mock shape
-    } as any);
-  });
-
-  afterEach(async () => {
-    mockCreateServerClient.mockReset();
-    await db.delete(profiles).where(eq(profiles.id, testUserId));
-    await db.execute(sql`DELETE FROM auth.users WHERE id = ${testUserId}::uuid`);
-  });
+describe("PUT /api/me stamp routes", () => {
+  beforeEach(() => insertProfile({ displayName: "Stamp Tester" }));
 
   it.each([
+    ["/api/me/last-updated-web", "lastUpdatedWeb"],
     ["/api/me/last-signed-agreements", "lastSignedAgreements"],
     ["/api/me/last-reviewed-programs", "lastReviewedPrograms"],
   ] as const)("PUT %s stamps %s on the profile", async (path, column) => {
@@ -492,160 +328,80 @@ describe("PUT /api/me welcome-step markers", () => {
     const res = await app.request(path, { method: "PUT" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
+    recentlyStamped((await profileRow())[column], before);
+  });
 
-    const [row] = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-    const stamped = row[column];
-    expect(stamped).not.toBeNull();
-    expect(stamped?.getTime() ?? 0).toBeGreaterThanOrEqual(before.getTime() - 1000);
+  it("re-clicking Done bumps the web timestamp forward", async () => {
+    await app.request("/api/me/last-updated-web", { method: "PUT" });
+    const first = (await profileRow()).lastUpdatedWeb;
+
+    await new Promise((r) => setTimeout(r, 10));
+    await app.request("/api/me/last-updated-web", { method: "PUT" });
+
+    expect((await profileRow()).lastUpdatedWeb?.getTime() ?? 0).toBeGreaterThan(first?.getTime() ?? 0);
   });
 });
 
 describe("POST /api/me/deactivate and /api/me/reactivate", () => {
-  let testUserId: string;
+  const post = (path: string) => app.request(path, { method: "POST" });
 
-  beforeEach(async () => {
-    testUserId = randomUUID();
-    await db.execute(
-      sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${testUserId}::uuid, 'deactivate-test@testfake.local', false, false)`,
-    );
-    mockCreateServerClient.mockReturnValue({
-      auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: makeUser(testUserId, "deactivate-test@testfake.local") },
-          error: null,
-        }),
-      },
-      // biome-ignore lint/suspicious/noExplicitAny: test mock shape
-    } as any);
-    // Ensure profile row exists.
-    await app.request("/api/me");
-  });
+  // GET /me creates the profile row.
+  beforeEach(() => app.request("/api/me"));
 
-  afterEach(async () => {
-    mockCreateServerClient.mockReset();
-    await db.delete(profiles).where(eq(profiles.id, testUserId));
-    await db.execute(sql`DELETE FROM auth.users WHERE id = ${testUserId}::uuid`);
-  });
-
-  it("POST /api/me/deactivate sets deactivated_at", async () => {
+  it("deactivate sets deactivated_at, and GET /me exposes it", async () => {
     const before = new Date();
-    const res = await app.request("/api/me/deactivate", { method: "POST" });
+    const res = await post("/api/me/deactivate");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
-
-    const [row] = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-    expect(row.deactivatedAt).not.toBeNull();
-    expect(row.deactivatedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime() - 1000);
+    recentlyStamped((await profileRow()).deactivatedAt, before);
+    expect((await (await app.request("/api/me")).json()).profile.deactivatedAt).not.toBeNull();
   });
 
-  it("POST /api/me/reactivate clears deactivated_at", async () => {
-    // Deactivate first.
-    await app.request("/api/me/deactivate", { method: "POST" });
-    const [before] = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-    expect(before.deactivatedAt).not.toBeNull();
+  it("reactivate clears deactivated_at", async () => {
+    await post("/api/me/deactivate");
+    expect((await profileRow()).deactivatedAt).not.toBeNull();
 
-    // Now reactivate.
-    const res = await app.request("/api/me/reactivate", { method: "POST" });
+    const res = await post("/api/me/reactivate");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
-
-    const [after] = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-    expect(after.deactivatedAt).toBeNull();
-  });
-
-  it("GET /me exposes deactivatedAt after deactivation", async () => {
-    await app.request("/api/me/deactivate", { method: "POST" });
-    const res = await app.request("/api/me");
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.profile.deactivatedAt).not.toBeNull();
+    expect((await profileRow()).deactivatedAt).toBeNull();
   });
 });
 
 describe("PUT /api/me intention timestamp", () => {
-  let testUserId: string;
   // A clearly-historical timestamp so "did it move to now()?" is unambiguous.
   const OLD = new Date("2020-01-01T00:00:00.000Z");
-
-  beforeEach(async () => {
-    testUserId = randomUUID();
-    await db.execute(
-      sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${testUserId}::uuid, 'intention-test@testfake.local', false, false)`,
-    );
-
-    mockCreateServerClient.mockReturnValue({
-      auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: makeUser(testUserId, "intention-test@testfake.local") },
-          error: null,
-        }),
-      },
-      // biome-ignore lint/suspicious/noExplicitAny: test mock shape
-    } as any);
-  });
-
-  afterEach(async () => {
-    mockCreateServerClient.mockReset();
-    await db.delete(profiles).where(eq(profiles.id, testUserId));
-    await db.execute(sql`DELETE FROM auth.users WHERE id = ${testUserId}::uuid`);
-  });
-
-  const putMe = (body: unknown) =>
-    app.request("/api/me", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-
-  const readRow = async () => {
-    const [row] = await db.select().from(profiles).where(eq(profiles.id, testUserId));
-    return row;
-  };
+  const withIntention = (currentIntention: string) =>
+    insertProfile({ displayName: "Intent Tester", currentIntention, intentionUpdatedAt: OLD });
 
   it("stamps intentionUpdatedAt when an intention is first set", async () => {
-    await db.insert(profiles).values({ id: testUserId, displayName: "Intent Tester" });
+    await insertProfile({ displayName: "Intent Tester" });
     const before = new Date();
 
     const res = await putMe({ currentIntention: "Ship the intentions cloud" });
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.profile.currentIntention).toBe("Ship the intentions cloud");
-    expect(body.profile.intentionUpdatedAt).not.toBeNull();
-
-    const row = await readRow();
-    expect(row.intentionUpdatedAt?.getTime() ?? 0).toBeGreaterThanOrEqual(before.getTime() - 1000);
+    const { profile } = await res.json();
+    expect(profile.currentIntention).toBe("Ship the intentions cloud");
+    expect(profile.intentionUpdatedAt).not.toBeNull();
+    recentlyStamped((await profileRow()).intentionUpdatedAt, before);
   });
 
   it("re-stamps intentionUpdatedAt when the intention text changes", async () => {
-    await db.insert(profiles).values({
-      id: testUserId,
-      displayName: "Intent Tester",
-      currentIntention: "Old intention",
-      intentionUpdatedAt: OLD,
-    });
+    await withIntention("Old intention");
     const before = new Date();
 
-    const res = await putMe({ currentIntention: "New intention" });
-    expect(res.status).toBe(200);
-
-    const row = await readRow();
+    expect((await putMe({ currentIntention: "New intention" })).status).toBe(200);
+    const row = await profileRow();
     expect(row.currentIntention).toBe("New intention");
-    expect(row.intentionUpdatedAt?.getTime() ?? 0).toBeGreaterThanOrEqual(before.getTime() - 1000);
+    recentlyStamped(row.intentionUpdatedAt, before);
     expect(row.intentionUpdatedAt?.getTime()).not.toBe(OLD.getTime());
   });
 
   it("leaves intentionUpdatedAt untouched when an unrelated field is edited", async () => {
-    await db.insert(profiles).values({
-      id: testUserId,
-      displayName: "Intent Tester",
-      currentIntention: "Steady intention",
-      intentionUpdatedAt: OLD,
-    });
+    await withIntention("Steady intention");
 
-    const res = await putMe({ bio: "Just updating my bio." });
-    expect(res.status).toBe(200);
-
-    const row = await readRow();
+    expect((await putMe({ bio: "Just updating my bio." })).status).toBe(200);
+    const row = await profileRow();
     expect(row.bio).toBe("Just updating my bio.");
     // The whole point of the conditional stamp: the /intentions cloud
     // orders "freshest on top" by intentionUpdatedAt, so editing a bio
@@ -654,17 +410,9 @@ describe("PUT /api/me intention timestamp", () => {
   });
 
   it("does not re-stamp when the same intention text is submitted again", async () => {
-    await db.insert(profiles).values({
-      id: testUserId,
-      displayName: "Intent Tester",
-      currentIntention: "Same intention",
-      intentionUpdatedAt: OLD,
-    });
+    await withIntention("Same intention");
 
-    const res = await putMe({ currentIntention: "Same intention" });
-    expect(res.status).toBe(200);
-
-    const row = await readRow();
-    expect(row.intentionUpdatedAt?.getTime()).toBe(OLD.getTime());
+    expect((await putMe({ currentIntention: "Same intention" })).status).toBe(200);
+    expect((await profileRow()).intentionUpdatedAt?.getTime()).toBe(OLD.getTime());
   });
 });
