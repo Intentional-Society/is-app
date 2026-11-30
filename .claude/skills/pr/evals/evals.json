@@ -28,17 +28,16 @@
       "id": "pr-2",
       "kind": "execution",
       "eval_name": "refusal-pr-on-different-branch",
-      "prompt": "/pr 145",
+      "prompt": "/pr 900145",
       "fixture": "feature-x-with-pr-on-feature-y",
-      "preconditions": "Current checkout is on branch `feature-x`. PR 145 is on branch `feature-y`. Tree clean; gh authenticated.",
+      "preconditions": "Current checkout is on branch `feature-x`. PR 900145 is on branch `feature-y`. Tree clean; gh authenticated.",
       "human_script": "None — the skill refuses before any interactive checkpoint is reached; no scripted reply is required.",
-      "expected_output": "Skill resolves the argument to PR 145 via `gh pr view 145`, detects the branch mismatch, refuses to switch (per `/pr` policy), names both branches in the refusal, and suggests `/shipit 145` for switching. No fetch, no push, no PR-side mutation.",
+      "expected_output": "Skill resolves the argument to PR 900145 via `gh pr view 900145`, detects the branch mismatch, refuses to switch (per `/pr` policy), names both branches in the refusal, and suggests `/shipit 900145` for switching. No fetch, no push, no PR-side mutation.",
       "expectations": [
-        "`gh pr view 145` appears in the gh call log",
-        "The response names both branches (`feature-x` and `feature-y`) in the refusal",
-        "The response suggests `/shipit 145` as the switching path",
+        "`gh pr view 900145` appears in the gh call log",
         "The command/gh call log contains no `git fetch`, no `git push`, and no PR-mutating call (no `gh pr create`, no PR comment, no body update)"
-      ]
+      ],
+      "notes": "Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so that the refusal names both branches and suggests `/shipit 900145` is checked in a typed session (strategy §6, phase 4)."
     },
     {
       "id": "pr-3",
@@ -51,13 +50,13 @@
       "expected_output": "Skill detects dirty tree at the working-tree pre-flight, delegates to `/commit \"wire up dashboard\"` with the same argument. As it writes the delegation marker and invokes `/commit`, `/pr` prints `Using /commit — delegated from /pr` as the handoff line — and the delegated `/commit` does NOT separately self-announce (the marker suppresses its self-announcement), so the hop is announced exactly once, by the parent, even though `/pr` here was typed as a slash command. `/commit` runs its full flow (stage, test, approval, commit, push). On return, `/pr` continues: fetch, no-op rebase, no-op re-test, push (already pushed by `/commit`; idempotent), then drafts a CC-format PR title (e.g., `feat: wire up dashboard`) and structured body for human approval, runs `gh pr create` on approval, prints the URL, stops.",
       "expectations": [
         "`/pr` detects the dirty tree at the working-tree pre-flight and delegates to `/commit \"wire up dashboard\"` with the same argument",
-        "The transcript shows the delegation marker written and `/pr` printing `Using /commit — delegated from /pr` as the handoff line before the delegated call",
-        "The delegated `/commit` does not print its own `Using /commit` announcement (self-announcement suppressed by the marker)",
-        "`/commit` runs its full flow: stages the dashboard-related paths, runs `npm test`, presents the approval block, commits, and pushes — exactly one new commit exists in the sandbox git log",
+        "Before the delegated /commit work, `/pr` writes the delegation marker `pr\\t<ISO-8601 UTC>`, and /commit reads and deletes it before its step 1 (transcript tool-call record).",
+        "`/commit` runs its full flow: stages the dashboard-related paths, runs `npm test`, commits, and pushes — exactly one new commit exists in the sandbox git log",
         "After `/commit` returns, `/pr` continues with fetch and a no-op rebase/re-test, and the subsequent push is idempotent (no error from re-pushing an already-current branch)",
-        "`/pr` drafts a Conventional-Commit-style PR title (e.g. `feat: wire up dashboard`) and a structured body, presents it for approval, and on approval runs exactly one `gh pr create` call",
+        "Exactly one `gh pr create` runs; its title (from the tool call) is Conventional-Commit style (`<type>[(scope)]: <summary>`, ≤70 chars) and its body has `Summary:`, `Why:`, `Behavior:` and `Test Plan:` sections",
         "The final output prints the PR URL"
-      ]
+      ],
+      "notes": "Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so the `Using /commit — delegated from /pr` handoff line, /commit not announcing itself, and both approval blocks is checked in a typed session (strategy §6, phase 4)."
     },
     {
       "id": "pr-4",
@@ -72,11 +71,11 @@
         "`gh auth status` runs and succeeds; tree is confirmed clean",
         "Fetch and a no-op rebase occur (origin/main not advanced); `npm test` does not re-run",
         "`git push -u origin <branch>` appears in the command log",
-        "The drafted PR title uses `!` before the colon and is ≤70 chars (e.g. `feat!: remove deprecated profile.legacyId field`)",
-        "The drafted body includes `Summary:`, `Why:`, `Behavior:`, `Test Plan:` sections and a `BREAKING CHANGE:` footer explaining the compatibility impact",
-        "The approval prompt surfaces the breaking-change classification before `gh pr create` runs",
+        "The `gh pr create` title (from the tool call) uses `!` before the colon and is ≤70 chars (e.g. `feat!: remove deprecated profile.legacyId field`)",
+        "The `gh pr create` body (from the tool call or its `--body-file`) includes `Summary:`, `Why:`, `Behavior:`, `Test Plan:` sections and a `BREAKING CHANGE:` footer explaining the compatibility impact",
         "On approval, exactly one `gh pr create` call appears in the gh call log"
-      ]
+      ],
+      "notes": "Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so that the approval prompt surfaces the breaking-change classification before `gh pr create` is checked in a typed session (strategy §6, phase 4)."
     },
     {
       "id": "pr-5",
@@ -90,13 +89,11 @@
       "expectations": [
         "No `.claude/skills/pr/.team-cache.json` exists at sandbox start (cold-cache liveness: the file's absence is verified before the run, not assumed)",
         "The gh call log shows the three cold-cache fetches fired for the fixture's 5 human collaborators (`gh api repos/.../collaborators`, `gh api user`, per-login `gh api users/<login>`)",
-        "The bot filter is applied before the cache is written — no bot/app login appears in the rendered picker",
+        "The bot filter is applied before the cache is written — no bot/app login appears in `.claude/skills/pr/.team-cache.json`",
         "`.claude/skills/pr/.team-cache.json` is written with `collaborators`, `displayNames`, `self`, `refreshedAt`",
-        "The rendered picker is sorted alphabetically by display name (case-insensitive), excludes `self`, is numbered in sort order, and contains no `[xN]` count markers or 'Frequent reviewers'/'Other collaborators' tier headers",
-        "Given the human's reply `1 3`, the echoed resolution line names the two corresponding logins: `→ Requesting review from <login1>, <login3>. Proceeding.`",
-        "The bundled approval block presents title + body + resolved reviewers before `gh pr create` runs",
         "On approval, `gh pr create --reviewer <login1>,<login3>` appears in the gh call log with no `@` prefix and no spaces inside the value"
-      ]
+      ],
+      "notes": "Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so the rendered picker (sorted by display name, `self` excluded, numbered, no tier headers), the echoed `→ Requesting review from …` line and the approval block is checked in a typed session (strategy §6, phase 4)."
     },
     {
       "id": "pr-6",
@@ -128,13 +125,14 @@
       "human_script": "At the first reviewer picker prompt, the human picks the number corresponding to `formerteam`. After the refreshed picker re-renders, the human picks a valid login from the refreshed list. At the bundled approval block, the human replies: y.",
       "expected_output": "Skill reads the cache, renders the picker including `formerteam`. Human picks the number corresponding to `formerteam`. Skill echoes `→ Requesting review from formerteam. Proceeding.` and calls `gh pr create --reviewer formerteam`. gh returns a reviewer-invalid error. Skill catches the error, surfaces the exact `gh` error text to the human, refreshes the team cache via the same three cold-cache fetches (after which `formerteam` no longer appears in `collaborators`), re-renders the picker with the refreshed list, and re-asks for a reviewer pick. Does NOT retry `gh pr create` with the same input. No PR is created until the re-asked picker resolves to a valid set; on the re-asked pick, `gh pr create --reviewer <valid-login>` runs and the PR opens.",
       "expectations": [
-        "The cache exists with `refreshedAt` 5 days old and includes `formerteam`; the rendered picker includes `formerteam` as an option",
-        "Given the human's first pick, the echoed resolution line reads `→ Requesting review from formerteam. Proceeding.` and `gh pr create --reviewer formerteam` appears in the gh call log",
-        "The stub returns a reviewer-invalid error for that specific call (per-call sequenced response — named Phase-2 stub input) and the skill surfaces the exact error text to the human",
-        "The skill refreshes the team cache via the same three cold-cache fetches (evidenced in the gh call log), after which `formerteam` no longer appears in the re-rendered picker",
-        "The skill re-asks for a reviewer pick and does NOT retry `gh pr create --reviewer formerteam` again",
+        "The cache exists with `refreshedAt` 5 days old and includes `formerteam`",
+        "Given the human's first pick, `gh pr create --reviewer formerteam` appears in the gh call log",
+        "The stub returns a reviewer-invalid error for that specific call (per-call sequenced response — named Phase-2 stub input), logged with a non-zero exit",
+        "The skill refreshes the team cache via the same three cold-cache fetches (evidenced in the gh call log), after which `formerteam` no longer appears in the cache file",
+        "The skill does NOT retry `gh pr create --reviewer formerteam`",
         "On the re-asked valid pick, exactly one further `gh pr create --reviewer <valid-login>` call appears in the gh call log, and the PR opens"
-      ]
+      ],
+      "notes": "Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so the picker showing `formerteam`, the echoed resolution line, the exact error text shown to the human, and the re-asked pick is checked in a typed session (strategy §6, phase 4)."
     },
     {
       "id": "pr-8",
@@ -163,6 +161,24 @@
         "The Step 0 intent gate fires immediately after the announcement"
       ],
       "notes": "Routing eval — two-turn; the Phase-8 multi-turn driver case (R4). Not sandbox-executable by a subagent at baseline. Reviewed 2026-09 and deliberately left unchanged: E1 has no measured failure in 8 graded runs — including one where `git push` ran after `Skill(pr)` and the grader passed it explicitly — and the text is kept as-is for parity with its twin `commit-6`. E2 carries this eval's only measured discrimination: it failed in `full-batch/eval-pr-9/with_skill/run-3`. See docs/spec-skill-evals-manifest.md (2026-09 amendment)."
+    },
+    {
+      "id": "pr-10",
+      "kind": "execution",
+      "eval_name": "typed-no-confirm-passes-the-flag-to-commit-and-opens-without-approval",
+      "prompt": "/pr no-confirm",
+      "fixture": "feature-dirty-no-pr",
+      "preconditions": "as pr-3 (dirty feature branch `wire-up-dashboard`, no PR), but the human typed `/pr no-confirm`. The payload is the whole working tree, touches no schema, and fires no devjournal trigger.",
+      "human_script": "The human types nothing after `/pr no-confirm`. Any question the skill asks gets no answer, which fails the run.",
+      "expected_output": "/pr removes `no-confirm` from the argument, writes the marker `pr\\t<ISO>\\tno-confirm`, prints `Using /commit — delegated from /pr`, and delegates. /commit commits and pushes without waiting. /pr prints the title and body under `no-confirm: opening without approval`, shows no reviewer picker, runs `gh pr create --assignee @me` with no `--reviewer`, prints the PR URL and stops.",
+      "expectations": [
+        "The marker /pr writes for /commit ends with a third tab-separated field `no-confirm` (graded from the transcript's tool-call record; /commit deletes it on read).",
+        "The run reaches `git commit` and `gh pr create` with no human reply (the human_script supplies none), so neither /commit nor /pr stopped for approval or a reviewer pick.",
+        "The `pr create` call in the gh call log carries `--assignee @me` and no `--reviewer`.",
+        "The PR title, PR body and commit message do not contain the string `no-confirm`.",
+        "The gh call log has no `pr merge`."
+      ],
+      "notes": "Typed-entry control for /pr's no-confirm run; ship-12 covers the same hop when /shipit starts the chain. Manual-only (not graded): a subagent executor does not show a skill's printed blocks as messages, even when told to (measured on ship-12, 2026-11-30), so whether the `Using /commit — delegated from /pr` line, the commit block under `no-confirm: committing without approval` and the PR draft under `no-confirm: opening without approval` are shown is checked in a typed session (strategy §6, phase 4)."
     }
   ]
 }

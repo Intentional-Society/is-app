@@ -175,9 +175,23 @@ describe("skill contract — .claude/skills/{commit,pr,shipit,handoff}", () => {
     // the assertion to make it pass.
     const ALLOWED_KINDS = new Set(["execution", "routing"]);
     const EXPECTED_EXECUTION_IDS: Record<SkillName, string[]> = {
-      commit: ["commit-1", "commit-2", "commit-3a", "commit-3b"],
-      pr: ["pr-1", "pr-2", "pr-3", "pr-4", "pr-5", "pr-6", "pr-7"],
-      shipit: ["ship-1", "ship-2a", "ship-2b", "ship-3", "ship-6", "ship-7", "ship-8", "ship-9", "ship-10", "ship-11"],
+      commit: ["commit-1", "commit-2", "commit-3a", "commit-3b", "commit-9"],
+      pr: ["pr-1", "pr-2", "pr-3", "pr-4", "pr-5", "pr-6", "pr-7", "pr-10"],
+      shipit: [
+        "ship-1",
+        "ship-2a",
+        "ship-2b",
+        "ship-3",
+        "ship-6",
+        "ship-7",
+        "ship-8",
+        "ship-9",
+        "ship-10",
+        "ship-11",
+        "ship-12",
+        "ship-13",
+        "ship-14",
+      ],
       handoff: [
         "handoff-1",
         "handoff-2",

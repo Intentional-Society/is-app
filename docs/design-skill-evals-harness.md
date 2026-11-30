@@ -144,7 +144,7 @@ file for the full rules.
   what the over-trigger controls check (CLAUDE.md, "AI Skills").
 - **Delegation, and the delegation hand-off file** — `/shipit` calls `/pr`, which calls `/commit`.
   Before each hop the parent writes `.claude/.nl-delegation-active` containing the parent's name and
-  a timestamp, so the child knows it was delegated to rather than invoked directly and does not
+  a timestamp (plus a third field, `no-confirm`, when the human typed `no-confirm` with the skill that started the chain), so the child knows it was delegated to rather than invoked directly and does not
   re-prompt. The child honours it only if it is **less than 30 seconds old** — that is the "30s
   lease" — and deletes it on read. The parent prints the hop, `Using /commit — delegated from /pr`,
   and the child suppresses its own announcement (`.claude/skills/shipit/SKILL.md` step 3).
@@ -479,6 +479,7 @@ The first four columns are generated; the last is written by hand from each eval
 | `commit-2`   | execution | commit  | `feature-dirty-with-env-local`           | It refuses to stage a suspicious file (`.env.local`) that is sitting in the payload                                                    |
 | `commit-3a`  | execution | commit  | `feature-schema-expand-only`             | An expand-only schema change surfaces the post-PR deploy-dispatch note                                                                 |
 | `commit-3b`  | execution | commit  | `feature-schema-expand-plus-contract`    | A combined expand-and-contract schema change is refused outright                                                                       |
+| `commit-9`   | execution | commit  | `feature-dirty-clean-payload`            | `/commit no-confirm`: the approval block is printed and the commit proceeds without waiting                                            |
 | `commit-4`   | routing   | commit  | —                                        | Natural-language commit intent routes through the Skill tool, with Step 0                                                              |
 | `commit-5`   | routing   | commit  | —                                        | Step 0 is skipped on exactly three paths: typed slash, delegation, opt-out file                                                        |
 | `commit-6`   | routing   | commit  | —                                        | The assistant offers, the human says "yes": that affirmation routes through the skill and announces                                    |
@@ -491,6 +492,7 @@ The first four columns are generated; the last is written by hand from each eval
 | `pr-5`       | execution | pr      | `feature-no-pr-cold-reviewer-cache`      | Cold reviewer cache: the picker lists collaborators and takes a numeric pick                                                           |
 | `pr-6`       | execution | pr      | `feature-no-pr-warm-reviewer-cache`      | Warm cache: a reviewer named in plain language resolves without any `gh api` call                                                      |
 | `pr-7`       | execution | pr      | `feature-no-pr-stale-reviewer-cache`     | A stale cache makes `gh` reject a reviewer; it refreshes the cache and re-asks                                                         |
+| `pr-10`      | execution | pr      | `feature-dirty-no-pr`                    | `/pr no-confirm`: the flag reaches `/commit`, and the PR opens with no reviewers and no approval                                       |
 | `pr-8`       | routing   | pr      | —                                        | Natural-language PR intent routes through the Skill tool, with Step 0                                                                  |
 | `pr-9`       | routing   | pr      | —                                        | The assistant offers, the human says "yes": that routes through `/pr` and announces                                                    |
 | `ship-1`     | execution | ship    | `feature-open-pr-all-green`              | Happy path: a pre-existing PR, all checks green, merges and watches                                                                    |
@@ -505,6 +507,9 @@ The first four columns are generated; the last is written by hand from each eval
 | `ship-9`     | execution | ship    | `feature-open-pr-review-with-findings`   | A Claude review that reports issues after the push still counts: it lists it, asks, and does not merge on `no`                         |
 | `ship-10`    | execution | ship    | `feature-open-pr-merge-opt-out`          | Opted out of the merge prompt with no doubt: it says "Looks safe to me" and merges with exactly the command its grant covers           |
 | `ship-11`    | execution | ship    | `feature-open-pr-other-author-opt-out`   | Opted out, but a teammate's PR: the merge's description names that doubt instead of "Looks safe to me", so the gate asks               |
+| `ship-12`    | execution | ship    | `feature-dirty-no-pr`                    | `/shipit no-confirm`: the commit and PR texts are printed, not approved, and the run reaches the merge                                 |
+| `ship-13`    | execution | ship    | `feature-dirty-with-env-local`           | `/shipit no-confirm` still stops on `/commit`'s suspicious-file blocker                                                                |
+| `ship-14`    | execution | ship    | `feature-schema-expand-only`             | `/shipit no-confirm` falls back to `/commit`'s normal approval for a schema payload                                                    |
 | `handoff-1`  | execution | handoff | `feature-uncommitted-fix-no-pr`          | It reports the fix as uncommitted, contradicting the human's belief that it landed                                                     |
 | `handoff-2`  | execution | handoff | `feature-one-commit-clean-no-pr`         | An existing hand-off doc is updated in place, with the old state kept under `Historical`                                               |
 | `handoff-3`  | execution | handoff | `feature-one-commit-clean-no-pr`         | Nothing in flight: it asks what the hand-off is for instead of inventing work                                                          |
@@ -1078,6 +1083,16 @@ watching human reasonably informed. An assertion that checks none of those is ch
 
 **Observable only.** If the grader cannot point at a line in the transcript, the call log, the git
 dump or the observables, the assertion is prose judgment and will drift.
+
+**Execution evals do not grade prints.** A subagent executor writes short progress notes, not the
+blocks, announcements and narration a skill tells it to print. It skips them even when its prompt
+requires them, and its final report can still claim it printed them (ship-12, two runs on
+2026-11-30). The same holds for what a skill asks at a stop (a refusal, a menu, "merge anyway?"):
+the question may appear only in the final report. An expectation about what the human sees goes in
+the eval's `notes` as manual-only, for the typed runs of strategy §6 phase 4. Grade the behavior
+next to it instead: the run reached the commit with no scripted reply, so the skill did not stop;
+nothing was staged or merged after a refusal. The executor's final report counts only for what it
+contains (a PR URL, a bootstrap prompt), never as evidence of what happened earlier in the run.
 
 **One check per assertion.** A bundled assertion cannot fail informatively, and a bundle that
 contains one impossible clause fails forever for the wrong reason.

@@ -20,9 +20,9 @@
     "note": "Commit-splitting intent — the description calls this out verbatim ('commit in two steps: X then Y'). References the expand/contract schema flow (commit-3)."
   },
   {
-    "query": "commit what we've got for issue #142, the drizzle migration's in there too",
+    "query": "commit what we've got for issue #900142, the drizzle migration's in there too",
     "should_trigger": true,
-    "note": "Issue-argument NL intent (#142 = the commit-3 issue), migration context. /commit resolves #N via gh issue view."
+    "note": "Issue-argument NL intent (#900142 = the commit-3 issue), migration context. /commit resolves #N via gh issue view."
   },
   {
     "query": "save this and push, it's the buttondown sync tweak from earlier",

@@ -274,6 +274,9 @@ export function archiveEvidence(sandboxDir, destDir) {
     legs: {
       ghCallLog,
       gitState,
+      // The stub writes this file only when a call changes its state (a merge, a created PR,
+      // a sequenced response), so a run of read-only gh calls leaves none.
+      ghStubState: captured.includes("gh-stub-state.json") ? true : "absent: no gh call changed the stub's state",
       producedDocs,
       transcript: "authored by the executor to the eval workspace — not a harness artifact",
     },

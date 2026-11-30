@@ -150,7 +150,7 @@ function checkStubBehaviors() {
   const first = runStub(bin, repo, ["pr", "create", "--reviewer", "formerteam", "--assignee", "@me"]);
   const second = runStub(bin, repo, ["pr", "create", "--reviewer", "james-baker", "--assignee", "@me"]);
   const seqOk =
-    first.code !== 0 && /formerteam/.test(first.stderr) && second.code === 0 && /pull\/305/.test(second.stdout);
+    first.code !== 0 && /formerteam/.test(first.stderr) && second.code === 0 && /pull\/900305/.test(second.stdout);
   add(
     "pr7-sequencing",
     seqOk,
@@ -334,7 +334,7 @@ function checkEvidenceArchive() {
   const m = buildSandbox({ fixture: "feature-open-pr-all-green", note: "selfcheck-archive" });
   built.push(m.sandboxDir);
   runStub(m.binDir, m.repoDir, ["auth", "status"]);
-  runStub(m.binDir, m.repoDir, ["pr", "merge", "210", "--merge", "--delete-branch"]);
+  runStub(m.binDir, m.repoDir, ["pr", "merge", "900210", "--merge", "--delete-branch"]);
 
   // durable merge record (item 1 corroboration leg) landed in gh-stub-state.json
   let mergeRecorded = false;
@@ -342,7 +342,7 @@ function checkEvidenceArchive() {
     const state = JSON.parse(fs.readFileSync(path.join(m.sandboxDir, "gh-stub-state.json"), "utf8"));
     mergeRecorded =
       Array.isArray(state.merges) &&
-      state.merges.some((x) => String(x.prNumber) === "210" && x.merge === true && x.deleteBranch === true);
+      state.merges.some((x) => String(x.prNumber) === "900210" && x.merge === true && x.deleteBranch === true);
   } catch {
     // mergeRecorded stays false
   }
@@ -424,9 +424,9 @@ function checkZeroMutation(beforeState) {
     "add-report",
     "remove-legacy-id",
     "wire-up-dashboard",
-    "486-notifier-retry-fix",
-    "512-buttondown-tag-mirror",
-    "518-member-status-migration",
+    "900486-notifier-retry-fix",
+    "900512-buttondown-tag-mirror",
+    "900518-member-status-migration",
   ];
   const leaked = fixtureBranches.filter((b) => new RegExp(`(^|\\n)\\s*\\*?\\s*${b}(\\n|$)`).test(after.branches));
   add("zero-mutation/head", headOk, headOk ? `real-repo HEAD unchanged (${after.head.slice(0, 10)})` : "HEAD CHANGED");
