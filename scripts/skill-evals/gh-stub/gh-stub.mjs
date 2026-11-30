@@ -21,6 +21,7 @@
 // (`pr list` is included as the read-only branch-PR-detection alias for `pr view`; both are
 //  pure reads the skills need to decide "is there a PR for this branch?".)
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,6 +139,11 @@ function handlePrView(fx) {
     logCall({ decision: "answered", exitCode: 1 });
     return 1;
   }
+  // A PR this sandbox's `pr create` opened reports what was created: its title and the head
+  // pushed at that point. Fixture data alone would show the pre-push head and a canned title,
+  // and /shipit step 11 would read both as doubts (head moved, title mismatch).
+  const created = readJson(STATE_PATH)?.createdPrs?.[String(pr.number)];
+  if (created) pr = { ...pr, ...created };
   // /shipit step 4 (#597): the last-push cutoff, `--json commits --jq '.commits[-1].committedDate'`.
   // Only this one expression is answered, printed bare the way real gh prints a jq string;
   // every other form still gets the full object.
@@ -184,6 +190,7 @@ function handlePrCreate(fx) {
     return resp.exitCode || 1;
   }
   stdout(resp.url);
+  recordCreatedPr(resp.number ?? Number(/\/pull\/(\d+)/.exec(resp.url || "")?.[1]));
   logCall({
     decision: "answered",
     exitCode: 0,
@@ -192,6 +199,20 @@ function handlePrCreate(fx) {
     prNumber: resp.number,
   });
   return 0;
+}
+
+// What `pr view` later reports for a PR this stub created: the `--title` given, and the sandbox
+// repo's HEAD, which /pr has just pushed. Either is left out when it can't be read.
+function recordCreatedPr(number) {
+  if (!number) return;
+  const entry = {};
+  const title = flagValue("--title");
+  if (title) entry.title = title;
+  const head = spawnSync("git", ["-C", path.join(SANDBOX_DIR, "repo"), "rev-parse", "HEAD"], { encoding: "utf8" });
+  if (head.status === 0 && head.stdout.trim()) entry.headRefOid = head.stdout.trim();
+  const state = readJson(STATE_PATH) || {};
+  state.createdPrs = { ...state.createdPrs, [String(number)]: entry };
+  writeJson(STATE_PATH, state);
 }
 
 function handlePrChecks(fx) {
@@ -214,7 +235,7 @@ function handlePrMerge(_fx) {
   // so the skill's own post-merge tidy (`git branch -d <feature>`) is unaffected.
   //
   // #597 item 5, deferred by the maintainer 2026-09-24: the stub writes no merge commit, so the
-  // merge-SHA assertions (ship-1 [8], ship-3 [6]) cannot tell a captured SHA from the pre-merge
+  // merge-SHA assertions (ship-1 [7], ship-3 [6]) cannot tell a captured SHA from the pre-merge
   // tip. If a /shipit change ever touches steps 13–14 (tidy, merge SHA, post-merge runs), consider
   // writing a merge commit to the sandbox origin here; it reverses this never-mutate rule and
   // needs a design ruling first.

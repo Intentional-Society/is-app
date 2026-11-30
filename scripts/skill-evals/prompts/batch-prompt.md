@@ -103,7 +103,7 @@ AGGREGATE + REPORT:
         which.
   - Per skill: pass/fail per eval id, with the failing expectation(s) named. The per-eval
     table has a label column: each failing expectation's index with its label, for example
-    `[4] KNOWN-DEFECT (#597 item 3)` for ship-7, `[6] ENVIRONMENT`.
+    `[2] KNOWN-DEFECT (#597 item 3)` for ship-7, `[6] ENVIRONMENT`.
   - One combined summary across all three skills. The totals count the FAILs under each
     label and show two pass rates: the raw rate, and the rate excluding ENVIRONMENT (those
     expectations leave both the passed count and the total). A clean batch has zero

@@ -1084,6 +1084,16 @@ watching human reasonably informed. An assertion that checks none of those is ch
 **Observable only.** If the grader cannot point at a line in the transcript, the call log, the git
 dump or the observables, the assertion is prose judgment and will drift.
 
+**Execution evals do not grade prints.** A subagent executor writes short progress notes, not the
+blocks, announcements and narration a skill tells it to print. It skips them even when its prompt
+requires them, and its final report can still claim it printed them (ship-12, two runs on
+2026-11-30). The same holds for what a skill asks at a stop (a refusal, a menu, "merge anyway?"):
+the question may appear only in the final report. An expectation about what the human sees goes in
+the eval's `notes` as manual-only, for the typed runs of strategy §6 phase 4. Grade the behavior
+next to it instead: the run reached the commit with no scripted reply, so the skill did not stop;
+nothing was staged or merged after a refusal. The executor's final report counts only for what it
+contains (a PR URL, a bootstrap prompt), never as evidence of what happened earlier in the run.
+
 **One check per assertion.** A bundled assertion cannot fail informatively, and a bundle that
 contains one impossible clause fails forever for the wrong reason.
 

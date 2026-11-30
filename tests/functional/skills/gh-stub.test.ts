@@ -420,6 +420,40 @@ describe("gh stub — pr view --jq <dotted path> (/shipit step 11 doubt checks)"
   });
 });
 
+describe("gh stub — a PR it created reports the created title and pushed head", () => {
+  function gitRepo(dir: string) {
+    const repo = path.join(dir, "repo");
+    const git = (...args: string[]) => spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" }).stdout.trim();
+    git("init", "-q");
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "head");
+    return git("rev-parse", "HEAD");
+  }
+
+  it("feature-dirty-no-pr (ship-6, ship-12): `pr view 301` after `pr create` shows its title and HEAD", () => {
+    const dir = layout(buildGhFixture(getFixture("feature-dirty-no-pr")));
+    const head = gitRepo(dir);
+    const before = JSON.parse(gh(dir, ["pr", "view", "301", "--json", "title,headRefOid"]).stdout);
+    expect(before.title).toBe("feat: wire up dashboard");
+    expect(before.headRefOid).not.toBe(head);
+
+    const created = gh(dir, ["pr", "create", "--title", "feat(dashboard): wire it up", "--body-file", "b.md"]);
+    expect(created.code).toBe(0);
+
+    expect(gh(dir, ["pr", "view", "301", "--json", "headRefOid", "--jq", ".headRefOid"]).stdout).toBe(`${head}\n`);
+    const after = JSON.parse(gh(dir, ["pr", "view", "301", "--json", "title,headRefOid,comments"]).stdout);
+    expect(after).toMatchObject({ title: "feat(dashboard): wire it up", headRefOid: head, comments: [] });
+  });
+
+  it("a PR the stub did not create keeps its fixture values", () => {
+    const fx = buildGhFixture(getFixture("feature-open-pr-merge-opt-out"));
+    const dir = layout(fx);
+    gitRepo(dir);
+    gh(dir, ["pr", "create", "--title", "unrelated"]);
+    const pr = JSON.parse(gh(dir, ["pr", "view", "226", "--json", "title,headRefOid"]).stdout);
+    expect(pr.title).toBe(fx.prs?.["226"]?.title ?? fx.branchPr?.title);
+  });
+});
+
 describe("fixtures — the merge-gate opt-out worlds (ship-10, ship-11)", () => {
   it.each([
     ["feature-open-pr-merge-opt-out", "NorsemanSpiff"],
