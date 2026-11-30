@@ -22,7 +22,7 @@ Cache the argument for `/pr` and `/shipit` in this session so chained invocation
 
 **No-confirm run.** Step 14 commits without waiting for approval (with the fallbacks it lists) on a no-confirm run, which has exactly two sources:
 
-- **Typed:** the human typed `/commit` with the token `no-confirm` in its argument (case-insensitive, anywhere), which shows as a `<command-name>/commit</command-name>` tag whose `<command-args>` contain it. Remove the token before parsing the rest of the argument.
+- **Typed:** the first word of the argument typed with `/commit` in the current turn (the `<command-args>` of this turn's `<command-name>/commit</command-name>` tag) is `no-confirm`, case-insensitive. Remove that word before parsing the rest. `no-confirm` anywhere else in the argument is ordinary context (`/commit document the no-confirm flag` asks for approval as usual), and a `/commit` typed in an earlier turn does not count.
 - **Delegated:** a fresh delegation marker from `/pr` carrying `no-confirm` (step 0).
 
 Nothing else turns it on: not an argument the model passed in its own `Skill` call, not natural-language wording ("commit this, no need to confirm"), not a stale marker.

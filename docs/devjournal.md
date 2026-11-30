@@ -8,7 +8,7 @@ Each entry: **Date** | **Author** | **Title**, followed by at most 360 character
 
 ## 2026-11-29 | James (with Opus 5.5) | /shipit can run without prompts
 
-The `gh pr merge` ask rule is now a PreToolUse hook that prompts by default. Create the gitignored `.claude/skip-merge-confirm.local` and typing `/shipit` becomes the approval, unless a doubt check hits (SKILL.md step 11). A typed `no-confirm` on `/shipit`, `/pr` or `/commit` skips the commit and PR description approvals.
+The `gh pr merge` ask rule is now a PreToolUse hook that prompts by default. Create the gitignored `.claude/skip-merge-confirm.local` and typing `/shipit` becomes the approval, unless a doubt check hits. A typed `no-confirm` on `/shipit`, `/pr` or `/commit` skips the commit and PR description approvals, so `/shipit no-confirm` merges unattended.
 
 ## 2026-11-27 | James (with Opus 5.5) | /ship is now /shipit
 

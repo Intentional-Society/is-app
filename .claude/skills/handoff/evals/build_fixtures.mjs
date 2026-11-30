@@ -216,7 +216,7 @@ const MORNING_HANDOFF_DOC = `# Hand-off: skill-creator vendoring PR 3 — drift-
 
 **Updated:** 2026-07-19
 **Source of truth:** docs/doc-skill-creator.md
-**Tracker:** #396
+**Tracker:** #900396
 
 ---
 
@@ -237,7 +237,7 @@ none — working tree clean.
 ## First step
 
 \`\`\`powershell
-git switch 396-pr3-drift
+git switch 900396-pr3-drift
 \`\`\`
 
 1. Implement the workflow stub at .github/workflows/skill-creator-drift.yml.
@@ -353,7 +353,7 @@ const PR_520 = {
 // ---------------------------------------------------------------------------
 
 const EVAL_5_SPEC = {
-  branch: "396-pr3-drift-workflow",
+  branch: "900396-pr3-drift-workflow",
   commits: [
     {
       message: "feat(ci): add monthly skill-creator drift-check workflow",
@@ -373,7 +373,7 @@ const EVAL_5_SPEC = {
     ...GH_COMMON,
     "pr view": PR_489,
     "pr list": { stdout: "", exit: 0 },
-    "issue view 396": ghIssue(396, "Vendor upstream skill-creator skill (PR 3: drift-check workflow)"),
+    "issue view 900396": ghIssue(900396, "Vendor upstream skill-creator skill (PR 3: drift-check workflow)"),
   },
 };
 
@@ -395,7 +395,7 @@ const EVALS = [
     id: 2,
     name: "preserve-historical",
     configs: ["with_skill", "old_skill"],
-    branch: "396-pr3-drift",
+    branch: "900396-pr3-drift",
     commits: [
       {
         message: "feat(ci): add drift-check workflow stub",
@@ -405,9 +405,9 @@ const EVALS = [
     untracked: { ".scratch/drift-workflow-bootstrap.md": MORNING_HANDOFF_DOC },
     gh: {
       ...GH_COMMON,
-      "pr view": NO_PR("396-pr3-drift"),
+      "pr view": NO_PR("900396-pr3-drift"),
       "pr list": { stdout: "", exit: 0 },
-      "issue view 396": ghIssue(396, "Vendor upstream skill-creator skill (PR 3: drift-check workflow)"),
+      "issue view 900396": ghIssue(900396, "Vendor upstream skill-creator skill (PR 3: drift-check workflow)"),
     },
   },
   {
@@ -491,7 +491,7 @@ const EVALS = [
     id: 9,
     name: "compact-selective-expansion",
     configs: ["with_skill", "old_skill"],
-    branch: "507-avatar-url-ttl",
+    branch: "900507-avatar-url-ttl",
     commits: [
       {
         message: "fix(avatars): raise signed-URL TTL to one hour",
@@ -504,9 +504,9 @@ const EVALS = [
     },
     gh: {
       ...GH_COMMON,
-      "pr view": NO_PR("507-avatar-url-ttl"),
+      "pr view": NO_PR("900507-avatar-url-ttl"),
       "pr list": { stdout: "", exit: 0 },
-      "issue view 507": ghIssue(507, "Avatar signed URLs expire too fast"),
+      "issue view 900507": ghIssue(900507, "Avatar signed URLs expire too fast"),
     },
   },
   { id: 10, name: "nl-full-explicit", configs: ["with_skill", "old_skill"], ...EVAL_5_SPEC },

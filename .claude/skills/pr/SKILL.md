@@ -21,7 +21,7 @@ Argument resolution order:
 
 **No-confirm run.** Step 9 opens a new PR without the reviewer picker or approval, and step 4 passes the flag on to `/commit`, on a no-confirm run, which has exactly two sources:
 
-- **Typed:** the human typed `/pr` with the token `no-confirm` in its argument (case-insensitive, anywhere), which shows as a `<command-name>/pr</command-name>` tag whose `<command-args>` contain it. Remove the token before resolving the rest of the argument.
+- **Typed:** the first word of the argument typed with `/pr` in the current turn (the `<command-args>` of this turn's `<command-name>/pr</command-name>` tag) is `no-confirm`, case-insensitive. Remove that word before resolving the rest. `no-confirm` anywhere else in the argument is ordinary context, and a `/pr` typed in an earlier turn does not count.
 - **Delegated:** a fresh delegation marker from `/shipit` carrying `no-confirm` (step 0).
 
 Nothing else turns it on: not an argument the model passed in its own `Skill` call, not natural-language wording ("open a PR, skip the review"), not a stale marker. Step 10's body-update approval still asks on a no-confirm run.

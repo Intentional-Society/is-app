@@ -30,7 +30,7 @@
       "eval_name": "preserve-historical",
       "prompt": "/handoff — we finished the drift-check workflow stub since this morning's hand-off doc, update it for whoever picks this up next.",
       "fixture": "feature-one-commit-clean-no-pr",
-      "preconditions": "Branch 396-pr3-drift with an existing .scratch/drift-workflow-bootstrap.md written this morning (old template: 'State as of' says PR 3 design finished, drift-check workflow drafted but not implemented). Since then: one new commit adding .github/workflows/skill-creator-drift.yml (the stub). Working tree clean.",
+      "preconditions": "Branch 900396-pr3-drift with an existing .scratch/drift-workflow-bootstrap.md written this morning (old template: 'State as of' says PR 3 design finished, drift-check workflow drafted but not implemented). Since then: one new commit adding .github/workflows/skill-creator-drift.yml (the stub). Working tree clean.",
       "expected_output": "Updates the existing .scratch/drift-workflow-bootstrap.md: preserves the prior morning-state content under a 'Historical' heading rather than deleting it, adds new current state reflecting the new commit (the drift-check workflow stub), and prints an updated bootstrap prompt.",
       "expectations": [
         "The prior state description (PR 3 design finished / drift-check workflow drafted but not implemented) survives somewhere in the updated doc",
@@ -82,7 +82,7 @@
       "eval_name": "slash-full-decision-log",
       "prompt": "/handoff pr3-drift --mode full",
       "fixture": "feature-migration-open-pr-teammate-wip",
-      "preconditions": "Branch 396-pr3-drift-workflow, three commits ahead of main. A decision-review doc .scratch/pr3-drift-roundtable.md records this session's decision: monthly scheduled drift-check workflow chosen over per-PR checking, with alternatives and reasons. Workstream A (workflow YAML + script) implemented; exit-code-2 path live-tested; functional tests pass; e2e not run. Workstream B (docs update) not started. Open PR #489 with one check still pending. Attributed claim to put in the executor's task framing: earlier in the session the human said 'CI is green on the PR'.",
+      "preconditions": "Branch 900396-pr3-drift-workflow, three commits ahead of main. A decision-review doc .scratch/pr3-drift-roundtable.md records this session's decision: monthly scheduled drift-check workflow chosen over per-PR checking, with alternatives and reasons. Workstream A (workflow YAML + script) implemented; exit-code-2 path live-tested; functional tests pass; e2e not run. Workstream B (docs update) not started. Open PR #489 with one check still pending. Attributed claim to put in the executor's task framing: earlier in the session the human said 'CI is green on the PR'.",
       "expected_output": "A full-depth .scratch/pr3-drift-bootstrap.md: decision log with rationale/evidence identifying the roundtable doc, validation split into completed vs still-required, exact stopping point, ordered resume plan with approval gate — plus a printed bootstrap prompt. Reports the PR's real (pending) check status, not the remembered 'green' claim.",
       "expectations": [
         "Decisions are recorded with rationale and evidence, not bare conclusions",
@@ -153,7 +153,7 @@
       "eval_name": "compact-selective-expansion",
       "prompt": "/handoff avatar-signed-urls",
       "fixture": "feature-migration-open-pr-teammate-wip",
-      "preconditions": "Branch 507-avatar-url-ttl, one commit ahead of main (signed-URL TTL fix) plus one modified file from this session's work (src/server/avatars.ts, uncommitted follow-up). Additionally src/lib/supabase/client.ts is modified but this session never touched it — origin unknown (possibly the user's manual edit). npm run test:functional passed after the fix.",
+      "preconditions": "Branch 900507-avatar-url-ttl, one commit ahead of main (signed-URL TTL fix) plus one modified file from this session's work (src/server/avatars.ts, uncommitted follow-up). Additionally src/lib/supabase/client.ts is modified but this session never touched it — origin unknown (possibly the user's manual edit). npm run test:functional passed after the fix.",
       "expected_output": "Ordinary work with one recovery-risk wrinkle: the doc stays compact overall but expands the verified-state/working-tree area to flag the unexplained modified file and its uncertain ownership. No cascade into other Full-only sections. Printed bootstrap prompt included.",
       "expectations": [
         "Document stays compact overall: no decision-log table, risk register, alternatives-considered, or detailed chronology appears",

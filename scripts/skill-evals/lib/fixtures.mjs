@@ -461,7 +461,7 @@ const FIXTURES = {
       auth: AUTH_OK,
       self: SELF,
       issues: {
-        142: {
+        900142: {
           number: 900142,
           state: "OPEN",
           title: "Add member bio column",
@@ -496,7 +496,7 @@ export const members = pgTable("members", {
       auth: AUTH_OK,
       self: SELF,
       issues: {
-        142: { number: 900142, state: "OPEN", title: "Reshape members table", body: "Add bio, drop displayName." },
+        900142: { number: 900142, state: "OPEN", title: "Reshape members table", body: "Add bio, drop displayName." },
       },
     },
   },
@@ -890,7 +890,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       self: SELF,
       branchPr: null,
       issues: {
-        486: {
+        900486: {
           number: 900486,
           state: "OPEN",
           title: "Notifier retry count double-increments on timeout",
@@ -919,7 +919,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       self: SELF,
       branchPr: null,
       issues: {
-        486: {
+        900486: {
           number: 900486,
           state: "OPEN",
           title: "Notifier retry count double-increments on timeout",
@@ -953,7 +953,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       self: SELF,
       branchPr: null,
       issues: {
-        512: {
+        900512: {
           number: 900512,
           state: "OPEN",
           title: "Buttondown tag mirror misses program tags",
@@ -1009,7 +1009,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
         ],
       },
       issues: {
-        518: {
+        900518: {
           number: 900518,
           state: "OPEN",
           title: "Member status enum migration (expand-contract)",

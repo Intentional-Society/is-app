@@ -1,7 +1,7 @@
 ---
 
 name: shipit
-description: "[is-app] Orchestrate the full commit → PR → merge → post-merge-watch chain for a branch or PR in the Intentional Society repo. Invoke explicitly as `/shipit [no-confirm] [PR#|URL|issue-or-context]`; `no-confirm` skips the commit-message and PR-draft approvals for a small change. Delegates dirty / on-main states to `/pr` (which delegates to `/commit`). Fetches `origin/main`, rebases if needed, dispatches the schema-expand workflow when a schema expand is pending and waits for the `prod-db` approval gate + post-deploy e2e, watches all required and visible advisory pre-merge checks for up to 5 minutes (offering `wait+5` / `troubleshoot` / `abort` — never `proceed anyway`), runs `gh pr merge --merge --delete-branch` (the only valid merge form per repo settings), tidies the local branch, then watches `main` for up to 5 minutes for the production deploy and post-merge e2e. Fires only on explicit `/shipit` invocation."
+description: "[is-app] Orchestrate the full commit → PR → merge → post-merge-watch chain for a branch or PR in the Intentional Society repo. Invoke explicitly as `/shipit [no-confirm] [PR#|URL|issue-or-context]`; `no-confirm` (first word only) skips the commit-message and PR-draft approvals for a small change, and with the merge opt-out merges unattended. Delegates dirty / on-main states to `/pr` (which delegates to `/commit`). Fetches `origin/main`, rebases if needed, dispatches the schema-expand workflow when a schema expand is pending and waits for the `prod-db` approval gate + post-deploy e2e, watches all required and visible advisory pre-merge checks for up to 5 minutes (offering `wait+5` / `troubleshoot` / `abort` — never `proceed anyway`), runs `gh pr merge --merge --delete-branch` (the only valid merge form per repo settings), tidies the local branch, then watches `main` for up to 5 minutes for the production deploy and post-merge e2e. Fires only on explicit `/shipit` invocation."
 disable-model-invocation: true
 allowed-tools: ["Bash(gh pr merge * --merge --delete-branch)", "PowerShell(gh pr merge * --merge --delete-branch)"]
 ---
@@ -18,7 +18,7 @@ Not `/ship`: that name belongs to Claude Code's bundled `/ship` skill, which com
 
 Argument resolution: same order as `/pr` (PR URL → `gh pr view <N>` → `gh issue view <N>` → plain-language context), after `no-confirm` is taken out.
 
-**`no-confirm`.** The fast path for a small change. When the argument the human typed with `/shipit` contains the token `no-confirm` (case-insensitive, anywhere in the argument), remove it before resolving the rest. It switches off exactly two approvals in the delegated chain:
+**`no-confirm`.** The fast path for a small change. It is on when the first word of the argument typed with `/shipit` in the current turn (the `<command-args>` of this turn's `<command-name>/shipit</command-name>` tag) is `no-confirm`, case-insensitive. Remove that word before resolving the rest. `no-confirm` anywhere else in the argument is ordinary context, and a `/shipit` typed in an earlier turn does not count. It switches off exactly two approvals in the delegated chain:
 
 - `/commit` step 14's bundled approval: the block is printed and the commit proceeds without waiting.
 - `/pr` step 9's draft approval: the title and body are printed, no reviewers are requested, and the PR is created without waiting.
@@ -27,7 +27,7 @@ Only the typed argument turns it on. Never infer it from the conversation ("just
 
 Everything else still stops the run or asks as usual: the suspicious-file blocker, a failing `npm test`, a rebase conflict, the AI co-author fallback question, `/pr` step 10's body-update approval, unanswered conversation (step 10), and every merge doubt (step 11). `/commit` also falls back to its normal approval when the payload needs a human's words or timing (its step 14 lists the cases).
 
-A `no-confirm` run that opens its own PR has no reply typed between `/shipit` and the merge, so the merge gate's typed-`/shipit` condition still holds at step 11.
+**On a machine with `.claude/skip-merge-confirm.local`, `/shipit no-confirm` merges to production unattended.** No reply is typed between `/shipit` and the merge, so the merge gate's typed-`/shipit` condition holds at step 11, and when no doubt check hits the merge runs without a prompt. Nobody sees the commit, the payload or the PR before it merges. That is the purpose of the flag; the stops listed above are what still interrupt it. Without the opt-out file, the merge gate still asks.
 
 **Branch-switching policy.** If `[PR#|URL]` resolves to a PR on a branch different from the current checkout, `/shipit` **may** switch branches — but only after verifying the current branch's working tree is clean. If the tree is dirty, refuse with a suggestion to commit or stash; never auto-stash (see Stash safety below). `/pr` refuses to switch under all conditions; `/shipit` is the only Skill that switches.
 

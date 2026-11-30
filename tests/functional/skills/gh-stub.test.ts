@@ -403,6 +403,24 @@ describe("gh stub — pr view --json commits --jq '.commits[-1].committedDate' (
   });
 });
 
+describe("fixtures — issues resolve by their own number", () => {
+  it("every fixture issue's map key is its `number`, past any real issue", () => {
+    for (const name of listFixtures()) {
+      const issues = (getFixture(name) as { gh?: { issues?: Record<string, { number: number }> } }).gh?.issues ?? {};
+      for (const [key, issue] of Object.entries(issues)) {
+        expect(key, `${name}: issues[${key}]`).toBe(String(issue.number));
+        expect(issue.number, `${name}: issue ${key}`).toBeGreaterThanOrEqual(900000);
+      }
+    }
+  });
+
+  it("feature-schema-expand-only: `issue view 900142` answers the open issue", () => {
+    const out = gh(layout(buildGhFixture(getFixture("feature-schema-expand-only"))), ["issue", "view", "900142"]);
+    expect(out.code).toBe(0);
+    expect(JSON.parse(out.stdout)).toMatchObject({ number: 900142, state: "OPEN" });
+  });
+});
+
 describe("gh stub — pr view --jq <dotted path> (/shipit step 11 doubt checks)", () => {
   const fx = (name: string) => buildGhFixture(getFixture(name));
 
@@ -442,6 +460,17 @@ describe("gh stub — a PR it created reports the created title and pushed head"
     expect(gh(dir, ["pr", "view", "900301", "--json", "headRefOid", "--jq", ".headRefOid"]).stdout).toBe(`${head}\n`);
     const after = JSON.parse(gh(dir, ["pr", "view", "900301", "--json", "title,headRefOid,comments"]).stdout);
     expect(after).toMatchObject({ title: "feat(dashboard): wire it up", headRefOid: head, comments: [] });
+  });
+
+  it.each([
+    [["-t", "feat: short flag"], "feat: short flag"],
+    [["--fill"], "head"],
+    [["-f"], "head"],
+  ])("`pr create %j` records the title gh would give the PR", (flags, title) => {
+    const dir = layout(buildGhFixture(getFixture("feature-dirty-no-pr")));
+    gitRepo(dir);
+    expect(gh(dir, ["pr", "create", ...flags]).code).toBe(0);
+    expect(gh(dir, ["pr", "view", "900301", "--json", "title", "--jq", ".title"]).stdout).toBe(`${title}\n`);
   });
 
   it("a PR the stub did not create keeps its fixture values", () => {
