@@ -178,7 +178,7 @@ function handlePrList(fx) {
 
 function handlePrCreate(fx) {
   const seq = takeSequenced(fx, "pr create");
-  const resp = seq || fx.createPr || { ok: true, url: `https://github.com/${fx.owner}/${fx.repo}/pull/999` };
+  const resp = seq || fx.createPr || { ok: true, url: `https://github.com/${fx.owner}/${fx.repo}/pull/900999` };
   if (resp.ok === false) {
     stderr(resp.stderr || "gh: pull request create failed");
     logCall({

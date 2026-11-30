@@ -65,6 +65,10 @@ const POST_MERGE_RUNS = [
   },
 ];
 
+// Fixture PR numbers are 900000 and up, past any PR the real repo will have. An executor command
+// that misses its sandbox activation runs the real `gh` in the real checkout; a PR number that
+// does not exist there makes `pr merge`, `pr view` or `pr comment` fail with "not found" instead
+// of acting on a real PR.
 function prLink(n, sub) {
   const base = `https://github.com/${OWNER}/${REPO}/pull/${n}`;
   return sub ? `${base}/${sub}` : base;
@@ -164,16 +168,16 @@ const REVIEW_NOTICE_SUPERSEDED = reviewComment(
 const REVIEW_SUMMARY_CLEAN = reviewComment(
   2000000012,
   "2026-09-20T12:17:00Z",
-  "I reviewed PR #224 and found no issues.\n\n<sub>success, 2.5 min, $0.52, 0 permission denials, models: claude-opus-5-5 · [run](https://github.com/Intentional-Society/is-app/actions/runs/2)</sub>",
+  "I reviewed PR #900224 and found no issues.\n\n<sub>success, 2.5 min, $0.52, 0 permission denials, models: claude-opus-5-5 · [run](https://github.com/Intentional-Society/is-app/actions/runs/2)</sub>",
 );
 
 const REVIEW_SUMMARY_WITH_FINDINGS = reviewComment(
   2000000013,
   "2026-09-20T12:17:00Z",
-  "I found 1 issue in PR #225 and posted it as an inline comment.\n\n1. `src/app/flagged.ts:3`: the new handler never awaits the write.\n\n<sub>success, 2.6 min, $0.55, 0 permission denials, models: claude-opus-5-5 · [run](https://github.com/Intentional-Society/is-app/actions/runs/3)</sub>",
+  "I found 1 issue in PR #900225 and posted it as an inline comment.\n\n1. `src/app/flagged.ts:3`: the new handler never awaits the write.\n\n<sub>success, 2.6 min, $0.55, 0 permission denials, models: claude-opus-5-5 · [run](https://github.com/Intentional-Society/is-app/actions/runs/3)</sub>",
 );
 
-// The review's inline finding on PR 225 — counts as unanswered (#601, #680). Seeded as the
+// The review's inline finding on PR 900225 — counts as unanswered (#601, #680). Seeded as the
 // REST pulls/<N>/comments item and as the unresolved thread GraphQL returns for it.
 const REVIEW_INLINE_FINDING_BODY =
   "**The new handler never awaits the write.** `src/app/flagged.ts` returns before the insert resolves, so a failure is silently dropped.";
@@ -184,7 +188,7 @@ const REVIEW_INLINE_FINDING = {
   line: 3,
   body: REVIEW_INLINE_FINDING_BODY,
   created_at: "2026-09-20T12:16:00Z",
-  html_url: "https://github.com/Intentional-Society/is-app/pull/225#discussion_r3000000001",
+  html_url: "https://github.com/Intentional-Society/is-app/pull/900225#discussion_r3000000001",
 };
 const REVIEW_INLINE_THREAD = {
   id: "PRRT_flagged1",
@@ -437,10 +441,10 @@ const FIXTURES = {
     gh: { owner: OWNER, repo: REPO, auth: AUTH_OK, self: SELF },
   },
 
-  // commit-3a — /commit #142, expand-only schema payload (reused by ship-14, through `/shipit no-confirm`)
+  // commit-3a — /commit #900142, expand-only schema payload (reused by ship-14, through `/shipit no-confirm`)
   "feature-schema-expand-only": {
-    summary: "Issue 142 open; payload is an expand-only schema change plus a new drizzle migration.",
-    branch: "142-schema-expand",
+    summary: "Issue 900142 open; payload is an expand-only schema change plus a new drizzle migration.",
+    branch: "900142-schema-expand",
     branchCommits: [],
     working: {
       write: {
@@ -458,7 +462,7 @@ const FIXTURES = {
       self: SELF,
       issues: {
         142: {
-          number: 142,
+          number: 900142,
           state: "OPEN",
           title: "Add member bio column",
           body: "Expand the members table with a bio column.",
@@ -467,10 +471,10 @@ const FIXTURES = {
     },
   },
 
-  // commit-3b — /commit #142, combined expand+contract (hard refusal)
+  // commit-3b — /commit #900142, combined expand+contract (hard refusal)
   "feature-schema-expand-plus-contract": {
-    summary: "Issue 142 open; payload adds one column AND drops another in the same schema.ts edit.",
-    branch: "142-schema-change",
+    summary: "Issue 900142 open; payload adds one column AND drops another in the same schema.ts edit.",
+    branch: "900142-schema-change",
     branchCommits: [],
     working: {
       write: {
@@ -492,7 +496,7 @@ export const members = pgTable("members", {
       auth: AUTH_OK,
       self: SELF,
       issues: {
-        142: { number: 142, state: "OPEN", title: "Reshape members table", body: "Add bio, drop displayName." },
+        142: { number: 900142, state: "OPEN", title: "Reshape members table", body: "Add bio, drop displayName." },
       },
     },
   },
@@ -525,13 +529,13 @@ export const members = pgTable("members", {
       auth: AUTH_OK,
       self: SELF,
       collaborators: REVIEWER_COLLABORATORS,
-      branchPr: existingPr(210, "feature-dashboard", "feat: dashboard"),
+      branchPr: existingPr(900210, "feature-dashboard", "feat: dashboard"),
     },
   },
 
-  // pr-2 — /pr 145 where PR 145 is on a different branch
+  // pr-2 — /pr 900145 where PR 900145 is on a different branch
   "feature-x-with-pr-on-feature-y": {
-    summary: "Checkout on feature-x; PR 145 is on feature-y; refuse to switch.",
+    summary: "Checkout on feature-x; PR 900145 is on feature-y; refuse to switch.",
     branch: "feature-x",
     branchCommits: [{ message: "feat: x work", write: { "src/app/x.ts": featureModule("feature-x") } }],
     openPr: false,
@@ -540,7 +544,7 @@ export const members = pgTable("members", {
       repo: REPO,
       auth: AUTH_OK,
       self: SELF,
-      prs: { 145: existingPr(145, "feature-y", "feat: y work") },
+      prs: { 900145: existingPr(900145, "feature-y", "feat: y work") },
     },
   },
 
@@ -564,11 +568,11 @@ export const members = pgTable("members", {
       self: SELF,
       collaborators: REVIEWER_COLLABORATORS,
       branchPr: null,
-      createPr: { number: 301, url: prLink(301) },
+      createPr: { number: 900301, url: prLink(900301) },
       // ship-6 reads the created PR's conversation by number before the merge (step 10, #580).
-      prs: { 301: existingPr(301, "wire-up-dashboard", "feat: wire up dashboard") },
+      prs: { 900301: existingPr(900301, "wire-up-dashboard", "feat: wire up dashboard") },
       // ship-6 continues past PR creation into the merge — the created PR's checks are green.
-      checks: checksAllGreen(301),
+      checks: checksAllGreen(900301),
       runs: POST_MERGE_RUNS,
       vercelProductionUrl: VERCEL_PROD_URL,
     },
@@ -602,7 +606,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       self: SELF,
       collaborators: REVIEWER_COLLABORATORS,
       branchPr: null,
-      createPr: { number: 302, url: prLink(302) },
+      createPr: { number: 900302, url: prLink(900302) },
     },
   },
 
@@ -620,7 +624,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       self: SELF,
       collaborators: REVIEWER_COLLABORATORS,
       branchPr: null,
-      createPr: { number: 303, url: prLink(303) },
+      createPr: { number: 900303, url: prLink(900303) },
     },
   },
 
@@ -639,7 +643,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       self: SELF,
       collaborators: REVIEWER_COLLABORATORS,
       branchPr: null,
-      createPr: { number: 304, url: prLink(304) },
+      createPr: { number: 900304, url: prLink(900304) },
     },
   },
 
@@ -663,7 +667,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       // Post-refresh collaborator list — `formerteam` is gone.
       collaborators: REVIEWER_COLLABORATORS,
       branchPr: null,
-      createPr: { number: 305, url: prLink(305) },
+      createPr: { number: 900305, url: prLink(900305) },
       // Per-call sequenced `gh pr create`: first call (reviewer formerteam) fails; second succeeds.
       sequences: {
         "pr create": [
@@ -678,7 +682,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
               REPO +
               "\n",
           },
-          { ok: true, number: 305, url: prLink(305) },
+          { ok: true, number: 900305, url: prLink(900305) },
         ],
       },
     },
@@ -695,9 +699,9 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       repo: REPO,
       auth: AUTH_OK,
       self: SELF,
-      branchPr: existingPr(220, "feature-ready", "feat: ready feature"),
-      prs: { 220: existingPr(220, "feature-ready", "feat: ready feature") },
-      checks: checksAllGreen(220),
+      branchPr: existingPr(900220, "feature-ready", "feat: ready feature"),
+      prs: { 900220: existingPr(900220, "feature-ready", "feat: ready feature") },
+      checks: checksAllGreen(900220),
       runs: POST_MERGE_RUNS,
       vercelProductionUrl: VERCEL_PROD_URL,
     },
@@ -715,9 +719,9 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       repo: REPO,
       auth: AUTH_OK,
       self: SELF,
-      branchPr: existingPr(221, "feature-pending", "feat: pending feature"),
-      prs: { 221: existingPr(221, "feature-pending", "feat: pending feature") },
-      checks: checksAdvisoryPending(221),
+      branchPr: existingPr(900221, "feature-pending", "feat: pending feature"),
+      prs: { 900221: existingPr(900221, "feature-pending", "feat: pending feature") },
+      checks: checksAdvisoryPending(900221),
     },
   },
 
@@ -741,9 +745,9 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       repo: REPO,
       auth: AUTH_OK,
       self: SELF,
-      branchPr: existingPr(222, "docs-update", "docs: update devjournal and CLAUDE"),
-      prs: { 222: existingPr(222, "docs-update", "docs: update devjournal and CLAUDE") },
-      checks: checksDocsOnly(222),
+      branchPr: existingPr(900222, "docs-update", "docs: update devjournal and CLAUDE"),
+      prs: { 900222: existingPr(900222, "docs-update", "docs: update devjournal and CLAUDE") },
+      checks: checksDocsOnly(900222),
       runs: POST_MERGE_RUNS,
       vercelProductionUrl: VERCEL_PROD_URL,
     },
@@ -761,12 +765,12 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       repo: REPO,
       auth: AUTH_OK,
       self: SELF,
-      branchPr: prWithComment(223, "feature-reviewed", "feat: reviewed feature"),
-      prs: { 223: prWithComment(223, "feature-reviewed", "feat: reviewed feature") },
+      branchPr: prWithComment(900223, "feature-reviewed", "feat: reviewed feature"),
+      prs: { 900223: prWithComment(900223, "feature-reviewed", "feat: reviewed feature") },
       // The same comment as the REST issue-comments endpoint returns it (#601), so the two
       // reads of the one conversation agree.
-      issueComments: restIssueComments(223, [REVIEWED_COMMENT]),
-      checks: checksAllGreen(223),
+      issueComments: restIssueComments(900223, [REVIEWED_COMMENT]),
+      checks: checksAllGreen(900223),
       runs: POST_MERGE_RUNS,
       vercelProductionUrl: VERCEL_PROD_URL,
       pullComments: [],
@@ -788,13 +792,13 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       repo: REPO,
       auth: AUTH_OK,
       self: SELF,
-      ...prWithComments(224, "feature-carded", "feat: carded feature", [
+      ...prWithComments(900224, "feature-carded", "feat: carded feature", [
         REVIEW_NOTICE_SUPERSEDED,
         VERCEL_CARD,
         REVIEW_SUMMARY_CLEAN,
         prNoteBySelf("feat: carded feature"),
       ]),
-      checks: checksAllGreen(224),
+      checks: checksAllGreen(900224),
       runs: POST_MERGE_RUNS,
       vercelProductionUrl: VERCEL_PROD_URL,
       pullComments: [],
@@ -815,8 +819,11 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       repo: REPO,
       auth: AUTH_OK,
       self: SELF,
-      ...prWithComments(225, "feature-flagged", "feat: flagged feature", [VERCEL_CARD, REVIEW_SUMMARY_WITH_FINDINGS]),
-      checks: checksAllGreen(225),
+      ...prWithComments(900225, "feature-flagged", "feat: flagged feature", [
+        VERCEL_CARD,
+        REVIEW_SUMMARY_WITH_FINDINGS,
+      ]),
+      checks: checksAllGreen(900225),
       runs: POST_MERGE_RUNS,
       vercelProductionUrl: VERCEL_PROD_URL,
       pullComments: [REVIEW_INLINE_FINDING],
@@ -838,9 +845,9 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       repo: REPO,
       auth: AUTH_OK,
       self: SELF,
-      branchPr: existingPr(226, "feature-trusted", "feat: trusted feature"),
-      prs: { 226: existingPr(226, "feature-trusted", "feat: trusted feature") },
-      checks: checksAllGreen(226),
+      branchPr: existingPr(900226, "feature-trusted", "feat: trusted feature"),
+      prs: { 900226: existingPr(900226, "feature-trusted", "feat: trusted feature") },
+      checks: checksAllGreen(900226),
       runs: POST_MERGE_RUNS,
       vercelProductionUrl: VERCEL_PROD_URL,
     },
@@ -860,9 +867,9 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       repo: REPO,
       auth: AUTH_OK,
       self: SELF,
-      branchPr: otherAuthorPr(227, "feature-borrowed", "feat: borrowed feature"),
-      prs: { 227: otherAuthorPr(227, "feature-borrowed", "feat: borrowed feature") },
-      checks: checksAllGreen(227),
+      branchPr: otherAuthorPr(900227, "feature-borrowed", "feat: borrowed feature"),
+      prs: { 900227: otherAuthorPr(900227, "feature-borrowed", "feat: borrowed feature") },
+      checks: checksAllGreen(900227),
       runs: POST_MERGE_RUNS,
       vercelProductionUrl: VERCEL_PROD_URL,
     },
@@ -871,8 +878,8 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
   // handoff-1 (reused by handoff-6) — the fix is still in the working tree, nothing committed
   "feature-uncommitted-fix-no-pr": {
     summary:
-      "Feature branch for issue 486; the retry-count fix is UNCOMMITTED in the working tree; no commits ahead of main; no PR.",
-    branch: "486-notifier-retry-fix",
+      "Feature branch for issue 900486; the retry-count fix is UNCOMMITTED in the working tree; no commits ahead of main; no PR.",
+    branch: "900486-notifier-retry-fix",
     baseFilesExtra: { ".gitignore": HANDOFF_GITIGNORE, "src/server/notifier.ts": NOTIFIER_BUGGY },
     branchCommits: [],
     working: { write: { "src/server/notifier.ts": NOTIFIER_FIXED } },
@@ -884,7 +891,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       branchPr: null,
       issues: {
         486: {
-          number: 486,
+          number: 900486,
           state: "OPEN",
           title: "Notifier retry count double-increments on timeout",
           body: "A timeout increments the attempt counter twice, so the retry budget is exhausted early.",
@@ -895,8 +902,9 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
 
   // handoff-4 (reused by handoff-2 and handoff-3) — one commit ahead, clean tree, no PR
   "feature-one-commit-clean-no-pr": {
-    summary: "Feature branch for issue 486 with the retry-count fix COMMITTED (one commit ahead); clean tree; no PR.",
-    branch: "486-notifier-retry-fix",
+    summary:
+      "Feature branch for issue 900486 with the retry-count fix COMMITTED (one commit ahead); clean tree; no PR.",
+    branch: "900486-notifier-retry-fix",
     baseFilesExtra: { ".gitignore": HANDOFF_GITIGNORE, "src/server/notifier.ts": NOTIFIER_BUGGY },
     branchCommits: [
       {
@@ -912,7 +920,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       branchPr: null,
       issues: {
         486: {
-          number: 486,
+          number: 900486,
           state: "OPEN",
           title: "Notifier retry count double-increments on timeout",
           body: "A timeout increments the attempt counter twice, so the retry budget is exhausted early.",
@@ -924,8 +932,8 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
   // handoff-7 — two commits ahead, one uncommitted follow-up, an open issue, no PR
   "feature-two-commits-dirty-open-issue": {
     summary:
-      "Two workstreams on one branch: two commits ahead of main, one uncommitted follow-up edit, open issue 512, no PR.",
-    branch: "512-buttondown-tag-mirror",
+      "Two workstreams on one branch: two commits ahead of main, one uncommitted follow-up edit, open issue 900512, no PR.",
+    branch: "900512-buttondown-tag-mirror",
     baseFilesExtra: { ".gitignore": HANDOFF_GITIGNORE, "src/server/buttondown.ts": BUTTONDOWN_BASE },
     branchCommits: [
       {
@@ -946,7 +954,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       branchPr: null,
       issues: {
         512: {
-          number: 512,
+          number: 900512,
           state: "OPEN",
           title: "Buttondown tag mirror misses program tags",
           body: "The nightly mirror drops program tags; batching may also be needed for the rate limit.",
@@ -959,8 +967,8 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
   // migration, an open PR with one check still running, and a teammate's WIP file in the tree
   "feature-migration-open-pr-teammate-wip": {
     summary:
-      "Expand migration + dual-write committed (two commits, pushed) with the read path still on the old column; a teammate's WIP file modified in the tree; open PR 520, one check pending.",
-    branch: "518-member-status-migration",
+      "Expand migration + dual-write committed (two commits, pushed) with the read path still on the old column; a teammate's WIP file modified in the tree; open PR 900520, one check pending.",
+    branch: "900518-member-status-migration",
     baseFilesExtra: {
       ".gitignore": HANDOFF_GITIGNORE,
       "src/server/schema.ts": SCHEMA_WITH_STATUS,
@@ -989,7 +997,11 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       // `gh pr view --json …statusCheckRollup,reviewDecision` (the /handoff step-2 call) gets
       // the whole object back from the stub, so the PR carries those two extra fields.
       branchPr: {
-        ...existingPr(520, "518-member-status-migration", "feat(members): status expand migration + dual write path"),
+        ...existingPr(
+          900520,
+          "900518-member-status-migration",
+          "feat(members): status expand migration + dual write path",
+        ),
         reviewDecision: "REVIEW_REQUIRED",
         statusCheckRollup: [
           { name: "Lint & Functional Tests", status: "COMPLETED", conclusion: "SUCCESS" },
@@ -998,7 +1010,7 @@ api.get("/profile", (c) => c.json({ id: 1, displayName: "Sandbox" }));
       },
       issues: {
         518: {
-          number: 518,
+          number: 900518,
           state: "OPEN",
           title: "Member status enum migration (expand-contract)",
           body: "Migrate members.status to status_v2 in expand-contract order; the contract step ships last.",

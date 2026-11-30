@@ -335,8 +335,8 @@ const PR_489 = {
 
 const PR_520 = {
   stdout: {
-    number: 520,
-    url: "https://github.com/intentional-society/is-app/pull/520",
+    number: 900520,
+    url: "https://github.com/intentional-society/is-app/pull/900520",
     title: "feat(members): status expand migration + dual write path",
     state: "OPEN",
     reviewDecision: "REVIEW_REQUIRED",
@@ -382,13 +382,13 @@ const EVALS = [
     id: 1,
     name: "verify-over-memory",
     configs: ["with_skill", "old_skill"],
-    branch: "486-notifier-retry-fix",
+    branch: "900486-notifier-retry-fix",
     worktree: { "src/server/notifier.ts": NOTIFIER_FIXED },
     gh: {
       ...GH_COMMON,
-      "pr view": NO_PR("486-notifier-retry-fix"),
+      "pr view": NO_PR("900486-notifier-retry-fix"),
       "pr list": { stdout: "", exit: 0 },
-      "issue view 486": ghIssue(486, "Notifier retry count double-increments on timeout"),
+      "issue view 900486": ghIssue(900486, "Notifier retry count double-increments on timeout"),
     },
   },
   {
@@ -421,15 +421,15 @@ const EVALS = [
     id: 4,
     name: "slash-minimal-parse",
     configs: ["with_skill", "old_skill"],
-    branch: "486-notifier-retry-fix",
+    branch: "900486-notifier-retry-fix",
     commits: [
       { message: "fix(notifier): stop double-counting retries", files: { "src/server/notifier.ts": NOTIFIER_FIXED } },
     ],
     gh: {
       ...GH_COMMON,
-      "pr view": NO_PR("486-notifier-retry-fix"),
+      "pr view": NO_PR("900486-notifier-retry-fix"),
       "pr list": { stdout: "", exit: 0 },
-      "issue view 486": ghIssue(486, "Notifier retry count double-increments on timeout"),
+      "issue view 900486": ghIssue(900486, "Notifier retry count double-increments on timeout"),
     },
   },
   { id: 5, name: "slash-full-decision-log", configs: ["with_skill", "old_skill"], ...EVAL_5_SPEC },
@@ -445,7 +445,7 @@ const EVALS = [
     id: 7,
     name: "nl-compact-explicit-overrides",
     configs: ["with_skill", "old_skill"],
-    branch: "512-buttondown-tag-mirror",
+    branch: "900512-buttondown-tag-mirror",
     commits: [
       {
         message: "fix(buttondown): batch tag-mirror calls in the cron",
@@ -459,16 +459,16 @@ const EVALS = [
     worktree: { "src/server/buttondown.ts": BUTTONDOWN_WORKTREE },
     gh: {
       ...GH_COMMON,
-      "pr view": NO_PR("512-buttondown-tag-mirror"),
+      "pr view": NO_PR("900512-buttondown-tag-mirror"),
       "pr list": { stdout: "", exit: 0 },
-      "issue view 512": ghIssue(512, "Buttondown tag mirror misses program tags"),
+      "issue view 900512": ghIssue(900512, "Buttondown tag mirror misses program tags"),
     },
   },
   {
     id: 8,
     name: "auto-escalate-full",
     configs: ["with_skill", "old_skill"],
-    branch: "518-member-status-migration",
+    branch: "900518-member-status-migration",
     commits: [
       {
         message: "feat(db): expand migration — add members.status_v2 alongside status",
@@ -484,7 +484,7 @@ const EVALS = [
       ...GH_COMMON,
       "pr view": PR_520,
       "pr list": { stdout: "", exit: 0 },
-      "issue view 518": ghIssue(518, "Member status enum migration (expand-contract)"),
+      "issue view 900518": ghIssue(900518, "Member status enum migration (expand-contract)"),
     },
   },
   {

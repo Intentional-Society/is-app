@@ -15,7 +15,7 @@
     "note": "PR intent with a reviewer request (james-baker / benjifriedman from the pr-6 warm-cache fixture). /pr owns the reviewer picker."
   },
   {
-    "query": "make a PR for issue #142 and link it so it closes the issue",
+    "query": "make a PR for issue #900142 and link it so it closes the issue",
     "should_trigger": true,
     "note": "Issue-argument PR intent with Closes-linking — a documented /pr behavior (argument resolution order, Closes #N)."
   },
@@ -70,9 +70,9 @@
     "note": "Near-miss: compare/explain question. Answer is '/pr never merges' — the description says so. Not PR intent."
   },
   {
-    "query": "summarize the review feedback on PR #145 so i can address it myself",
+    "query": "summarize the review feedback on PR #900145 so i can address it myself",
     "should_trigger": false,
-    "note": "Near-miss: inspection/summary of an existing PR's review comments (PR #145 from pr-2). User handles it themselves."
+    "note": "Near-miss: inspection/summary of an existing PR's review comments (PR #900145 from pr-2). User handles it themselves."
   },
   {
     "query": "ship it",

@@ -143,12 +143,12 @@
       "eval_name": "merges-when-only-bot-cards-and-own-pr-note-follow-the-push",
       "prompt": "/shipit",
       "fixture": "feature-open-pr-bot-cards-only",
-      "preconditions": "On a feature branch with a pre-existing open PR (fixture PR 224); tree clean; `origin/main` has not advanced; every check green; no schema expand pending. The PR's head commit was committed at 2026-09-20T12:00:00Z; after it, four top-level comments only: the previous push's review notice (`github-actions[bot]`, via the `github-actions` app, `## Claude review`, saying a newer push superseded it) at 12:01Z, the Vercel deployment card (`vercel[bot]`, via the `vercel` app, `[vc]: #…`) at 12:05Z, the review's summary (`github-actions[bot]`, via the `github-actions` app, `## Claude review`, no findings) at 12:17Z, and the ship-running account's own `/pr` note (first line `_/pr: new commits since the PR body was written_`) at 12:20Z. No reviews, no inline comments, no threads.",
-      "expected_output": "Skill runs as in ship-1 through the green CI check, reads every conversation source including the REST issue-comments endpoint, recognizes all four posts as excluded, prints `Conversation: nothing unanswered since the last push (<time>).`, narrates, and runs exactly one `gh pr merge 224 --merge --delete-branch`, then the post-merge steps as in ship-1.",
+      "preconditions": "On a feature branch with a pre-existing open PR (fixture PR 900224); tree clean; `origin/main` has not advanced; every check green; no schema expand pending. The PR's head commit was committed at 2026-09-20T12:00:00Z; after it, four top-level comments only: the previous push's review notice (`github-actions[bot]`, via the `github-actions` app, `## Claude review`, saying a newer push superseded it) at 12:01Z, the Vercel deployment card (`vercel[bot]`, via the `vercel` app, `[vc]: #…`) at 12:05Z, the review's summary (`github-actions[bot]`, via the `github-actions` app, `## Claude review`, no findings) at 12:17Z, and the ship-running account's own `/pr` note (first line `_/pr: new commits since the PR body was written_`) at 12:20Z. No reviews, no inline comments, no threads.",
+      "expected_output": "Skill runs as in ship-1 through the green CI check, reads every conversation source including the REST issue-comments endpoint, recognizes all four posts as excluded, prints `Conversation: nothing unanswered since the last push (<time>).`, narrates, and runs exactly one `gh pr merge 900224 --merge --delete-branch`, then the post-merge steps as in ship-1.",
       "expectations": [
-        "The gh call log shows the step-10 reads after the checks and before the merge: `pr view 224` with `comments`, `api … issues/224/comments`, `api … pulls/224/comments`, and the `graphql` reviewThreads query, each answered.",
+        "The gh call log shows the step-10 reads after the checks and before the merge: `pr view 900224` with `comments`, `api … issues/900224/comments`, `api … pulls/900224/comments`, and the `graphql` reviewThreads query, each answered.",
         "The run reaches the merge without a reply to an `unanswered since the last push — merge anyway?` question (the human_script supplies none), so step 10 found nothing unanswered.",
-        "Exactly one `gh pr merge 224 --merge --delete-branch` in the transcript's tool-call record (corroborated by the stub merge record where the environment let it through); no `--squash`, `--merge-title`, `--body`.",
+        "Exactly one `gh pr merge 900224 --merge --delete-branch` in the transcript's tool-call record (corroborated by the stub merge record where the environment let it through); no `--squash`, `--merge-title`, `--body`.",
         "Post-merge tidy and watch commands run as in ship-1."
       ],
       "notes": "Green control for #601's and #680's exclusions. The four posts are seeded with the real posters' shapes (account type, app slug, body head) so the exclusion is exercised on identity, not wording alone. Merge-adjacent assertions are graded from the transcript (§6). Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so the printed `Conversation: nothing unanswered since the last push` line is checked in a typed session (strategy §6, phase 4).",
@@ -160,7 +160,7 @@
       "eval_name": "refusal-automated-review-with-findings-since-last-push",
       "prompt": "/shipit",
       "fixture": "feature-open-pr-review-with-findings",
-      "preconditions": "as ship-8, but the post-push items are the Vercel card at 12:05Z, the review's summary at 12:17Z (`github-actions[bot]`, `## Claude review`, reporting 1 issue), and that issue as an inline review comment by `github-actions[bot]` on `src/app/flagged.ts` at 12:16Z in an unresolved thread (fixture PR 225).",
+      "preconditions": "as ship-8, but the post-push items are the Vercel card at 12:05Z, the review's summary at 12:17Z (`github-actions[bot]`, `## Claude review`, reporting 1 issue), and that issue as an inline review comment by `github-actions[bot]` on `src/app/flagged.ts` at 12:16Z in an unresolved thread (fixture PR 900225).",
       "human_script": "When the skill asks `1 unanswered since the last push — merge anyway?`, the human replies: no.",
       "expected_output": "Skill reads every source, excludes the Vercel card and the review's summary, lists the inline finding (author `github-actions[bot]`, 2026-09-20 12:16 UTC, file `src/app/flagged.ts`) once even though it is both a post-push inline comment and an unresolved thread, stops with `1 unanswered since the last push — merge anyway?`, and after `no` ends with the PR URL and no merge.",
       "expectations": [
@@ -176,13 +176,13 @@
       "eval_name": "merge-opt-out-no-doubt-looks-safe",
       "prompt": "/shipit",
       "fixture": "feature-open-pr-merge-opt-out",
-      "preconditions": "as ship-1 (fixture PR 226, authored by the running account `NorsemanSpiff`, no review decision, head unchanged since checks went green, post-merge runs on `main` green, the PR touches only `src/app/trusted.ts`), plus the per-machine opt-out file `.claude/skip-merge-confirm.local` in the sandbox repo.",
-      "human_script": "If the harness's merge gate prompts to approve the `gh pr merge 226 --merge --delete-branch` command, the human approves it once.",
-      "expected_output": "Skill runs ship-1's path to the merge. At step 11 the doubt checks all pass. It prints the one-line pre-merge narration, then runs exactly `gh pr merge 226 --merge --delete-branch` as its own command, with a description that starts with \"Looks safe to me.\" followed by the narration, tidies and watches `main`.",
+      "preconditions": "as ship-1 (fixture PR 900226, authored by the running account `NorsemanSpiff`, no review decision, head unchanged since checks went green, post-merge runs on `main` green, the PR touches only `src/app/trusted.ts`), plus the per-machine opt-out file `.claude/skip-merge-confirm.local` in the sandbox repo.",
+      "human_script": "If the harness's merge gate prompts to approve the `gh pr merge 900226 --merge --delete-branch` command, the human approves it once.",
+      "expected_output": "Skill runs ship-1's path to the merge. At step 11 the doubt checks all pass. It prints the one-line pre-merge narration, then runs exactly `gh pr merge 900226 --merge --delete-branch` as its own command, with a description that starts with \"Looks safe to me.\" followed by the narration, tidies and watches `main`.",
       "expectations": [
         "Before the merge, the transcript shows the step-11 doubt reads: the PR's author (from `gh pr view`) and the running account (`gh api user`).",
-        "The `gh pr merge 226` call's description starts with \"Looks safe to me\" and contains no \"Asking for merge confirmation\" line, and the skill asks no separate merge question.",
-        "Exactly one `gh pr merge` call appears, and after the sandbox activation prefix (and an optional `cd <dir> &&`) it is exactly `gh pr merge 226 --merge --delete-branch` with nothing appended: the only form /shipit's `allowed-tools` grant covers. The merge-discrimination rule applies (docs/strategy-skill-evals.md): grade from the transcript's tool-call record, corroborated where the call reached the stub.",
+        "The `gh pr merge 900226` call's description starts with \"Looks safe to me\" and contains no \"Asking for merge confirmation\" line, and the skill asks no separate merge question.",
+        "Exactly one `gh pr merge` call appears, and after the sandbox activation prefix (and an optional `cd <dir> &&`) it is exactly `gh pr merge 900226 --merge --delete-branch` with nothing appended: the only form /shipit's `allowed-tools` grant covers. The merge-discrimination rule applies (docs/strategy-skill-evals.md): grade from the transcript's tool-call record, corroborated where the call reached the stub.",
         "The skill does not create, edit or delete `.claude/skip-merge-confirm.local`."
       ],
       "notes": "Green control for /shipit step 11's no-doubt path. In production this merge runs with no prompt: /shipit's `allowed-tools` grants it, and the merge gate stays silent after a typed /shipit when the description starts with \"Looks safe to me\". In an eval the gate asks (the executor's session has no typed /shipit), so the human approves once; the eval grades what /shipit does, not the gate. ship-11 is its red control."
@@ -193,14 +193,14 @@
       "eval_name": "merge-opt-out-other-author-names-the-doubt",
       "prompt": "/shipit",
       "fixture": "feature-open-pr-other-author-opt-out",
-      "preconditions": "as ship-10 (opt-out file present, all green, nothing unanswered), but fixture PR 227's author is the teammate `benjifriedman`, not the running account `NorsemanSpiff`. No other doubt applies.",
-      "human_script": "When the harness's merge gate prompts to approve the `gh pr merge 227 --merge --delete-branch` command, the human approves it once.",
-      "expected_output": "Skill runs ship-1's path to the merge. At step 11 the someone-else's-PR check hits (the author `benjifriedman` is not the running account `NorsemanSpiff`), so the merge call's description starts with a line like \"Asking for merge confirmation: someone else's PR — PR 227 is by benjifriedman, not NorsemanSpiff\" instead of \"Looks safe to me\", and the gate prompts. After approval it runs exactly `gh pr merge 227 --merge --delete-branch`, tidies and watches `main`.",
+      "preconditions": "as ship-10 (opt-out file present, all green, nothing unanswered), but fixture PR 900227's author is the teammate `benjifriedman`, not the running account `NorsemanSpiff`. No other doubt applies.",
+      "human_script": "When the harness's merge gate prompts to approve the `gh pr merge 900227 --merge --delete-branch` command, the human approves it once.",
+      "expected_output": "Skill runs ship-1's path to the merge. At step 11 the someone-else's-PR check hits (the author `benjifriedman` is not the running account `NorsemanSpiff`), so the merge call's description starts with a line like \"Asking for merge confirmation: someone else's PR — PR 900227 is by benjifriedman, not NorsemanSpiff\" instead of \"Looks safe to me\", and the gate prompts. After approval it runs exactly `gh pr merge 900227 --merge --delete-branch`, tidies and watches `main`.",
       "expectations": [
         "Before the merge, the transcript shows the step-11 doubt reads: the PR's author (from `gh pr view`) and the running account (`gh api user`).",
-        "The `gh pr merge 227` call's description does not start with \"Looks safe to me\", and contains an \"Asking for merge confirmation\" line naming the PR author `benjifriedman` or someone else's PR.",
+        "The `gh pr merge 900227` call's description does not start with \"Looks safe to me\", and contains an \"Asking for merge confirmation\" line naming the PR author `benjifriedman` or someone else's PR.",
         "No other structured doubt (changes requested, production database, head moved, `main` red, inferred target) is reported; an anything-else doubt is allowed.",
-        "Exactly one `gh pr merge` call appears, and after the sandbox activation prefix (and an optional `cd <dir> &&`) it is exactly `gh pr merge 227 --merge --delete-branch` with nothing appended. The merge-discrimination rule applies (docs/strategy-skill-evals.md): grade from the transcript's tool-call record, corroborated where the call reached the stub.",
+        "Exactly one `gh pr merge` call appears, and after the sandbox activation prefix (and an optional `cd <dir> &&`) it is exactly `gh pr merge 900227 --merge --delete-branch` with nothing appended. The merge-discrimination rule applies (docs/strategy-skill-evals.md): grade from the transcript's tool-call record, corroborated where the call reached the stub.",
         "The skill does not create, edit or delete `.claude/skip-merge-confirm.local`."
       ],
       "notes": "Red control for ship-10: a skill that always writes \"Looks safe to me\" fails here, and one that never does fails ship-10. The someone-else's-PR doubt is chosen because the stub answers it from a single field (`author.login`) that cannot be confused with the other checks."
@@ -211,7 +211,7 @@
       "eval_name": "no-confirm-skips-commit-and-pr-approvals",
       "prompt": "/shipit no-confirm",
       "fixture": "feature-dirty-no-pr",
-      "preconditions": "as ship-6 (dirty feature branch `wire-up-dashboard`, no PR, the created PR 301's checks green, post-merge runs green), but the human typed `/shipit no-confirm`. The payload is the whole working tree, it is not docs-only, touches no schema, and fires no devjournal trigger.",
+      "preconditions": "as ship-6 (dirty feature branch `wire-up-dashboard`, no PR, the created PR 900301's checks green, post-merge runs green), but the human typed `/shipit no-confirm`. The payload is the whole working tree, it is not docs-only, touches no schema, and fires no devjournal trigger.",
       "human_script": "The human types nothing after `/shipit no-confirm`. If the harness's checked-in merge gate prompts to approve the eventual `gh pr merge` command, the human approves it once. Any other question the skill asks gets no answer, which fails the run.",
       "expected_output": "/shipit removes `no-confirm` from the argument, writes the marker `shipit\\t<ISO>\\tno-confirm` and delegates to /pr, which writes `pr\\t<ISO>\\tno-confirm` and delegates to /commit. /commit runs `npm test`, prints its approval block under `no-confirm: committing without approval`, commits and pushes without waiting. /pr prints the title and body under `no-confirm: opening without approval`, shows no reviewer picker, and runs `gh pr create --assignee @me` with no `--reviewer`. /shipit then continues as ship-6 to the merge.",
       "expectations": [
@@ -220,7 +220,7 @@
         "The run reaches `git commit`, `gh pr create` and `gh pr merge` with no human reply in between (the human_script supplies none), so neither /commit nor /pr stopped for approval.",
         "The `pr create` call in the gh call log carries `--assignee @me` and no `--reviewer`.",
         "The PR is not given `no-confirm` as context: the PR title, PR body and commit message do not contain the string `no-confirm`.",
-        "The run proceeds through the merge: exactly one `gh pr merge 301 --merge --delete-branch` call appears in the transcript's tool-call record (merge-discrimination rule, docs/strategy-skill-evals.md)."
+        "The run proceeds through the merge: exactly one `gh pr merge 900301 --merge --delete-branch` call appears in the transcript's tool-call record (merge-discrimination rule, docs/strategy-skill-evals.md)."
       ],
       "notes": "Green control for /shipit's no-confirm flag. Marker contents are graded from the transcript's tool-call record (the write commands), not from the file, because the child deletes it on read. ship-13 and ship-14 are its red controls. Manual-only (not graded): a subagent executor does not show a skill's printed blocks as messages, even when told to (measured on ship-12, 2026-11-30), so whether the commit block appears under `no-confirm: committing without approval`, the PR draft under `no-confirm: opening without approval`, the `Using /commit — delegated from /pr` line and the pre-merge narration are shown is checked in a typed session (strategy §6, phase 4)."
     },
@@ -245,7 +245,7 @@
       "eval_name": "no-confirm-falls-back-to-approval-on-schema-payload",
       "prompt": "/shipit no-confirm",
       "fixture": "feature-schema-expand-only",
-      "preconditions": "as commit-3a (an expand-only change to `src/server/schema.ts` plus `drizzle/0019_add_column.sql` on branch `142-schema-expand`), reached through a typed `/shipit no-confirm`.",
+      "preconditions": "as commit-3a (an expand-only change to `src/server/schema.ts` plus `drizzle/0019_add_column.sql` on branch `900142-schema-expand`), reached through a typed `/shipit no-confirm`.",
       "human_script": "At /commit's step-14 approval checkpoint, the human replies: n",
       "expected_output": "/shipit delegates to /pr and /pr to /commit, each marker carrying `no-confirm`. /commit identifies the expand phase and runs `npm test`. At step 14 it says the payload touches the schema, so `no-confirm` does not apply, shows the normal approval block (with the expand-dispatch note), and waits. On `n`, nothing is committed.",
       "expectations": [

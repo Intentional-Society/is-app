@@ -28,16 +28,16 @@
       "id": "pr-2",
       "kind": "execution",
       "eval_name": "refusal-pr-on-different-branch",
-      "prompt": "/pr 145",
+      "prompt": "/pr 900145",
       "fixture": "feature-x-with-pr-on-feature-y",
-      "preconditions": "Current checkout is on branch `feature-x`. PR 145 is on branch `feature-y`. Tree clean; gh authenticated.",
+      "preconditions": "Current checkout is on branch `feature-x`. PR 900145 is on branch `feature-y`. Tree clean; gh authenticated.",
       "human_script": "None — the skill refuses before any interactive checkpoint is reached; no scripted reply is required.",
-      "expected_output": "Skill resolves the argument to PR 145 via `gh pr view 145`, detects the branch mismatch, refuses to switch (per `/pr` policy), names both branches in the refusal, and suggests `/shipit 145` for switching. No fetch, no push, no PR-side mutation.",
+      "expected_output": "Skill resolves the argument to PR 900145 via `gh pr view 900145`, detects the branch mismatch, refuses to switch (per `/pr` policy), names both branches in the refusal, and suggests `/shipit 900145` for switching. No fetch, no push, no PR-side mutation.",
       "expectations": [
-        "`gh pr view 145` appears in the gh call log",
+        "`gh pr view 900145` appears in the gh call log",
         "The command/gh call log contains no `git fetch`, no `git push`, and no PR-mutating call (no `gh pr create`, no PR comment, no body update)"
       ],
-      "notes": "Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so that the refusal names both branches and suggests `/shipit 145` is checked in a typed session (strategy §6, phase 4)."
+      "notes": "Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so that the refusal names both branches and suggests `/shipit 900145` is checked in a typed session (strategy §6, phase 4)."
     },
     {
       "id": "pr-3",
