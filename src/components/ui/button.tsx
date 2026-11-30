@@ -50,10 +50,7 @@ function Button({
   render,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
-  // Base UI's Button defaults nativeButton=true (assumes a real <button>).
-  // When render replaces the element with something else (e.g. <Link/>), it
-  // logs a warning unless nativeButton=false. Default that for the caller so
-  // every <Button render={<Link/>}> doesn't have to repeat it.
+  // Base UI warns when `render` swaps in a non-button without nativeButton=false.
   const computedNativeButton = nativeButton ?? render === undefined;
 
   return (

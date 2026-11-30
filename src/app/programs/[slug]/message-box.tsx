@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
@@ -14,19 +15,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { UndoNotices } from "@/components/undo-notices";
 import { apiClient } from "@/lib/api";
 import type { MessageBoxMessage, MessageBoxResponse } from "@/lib/api-types";
-import { errorFrom, MESSAGE_UNAVAILABLE } from "@/lib/message-box-errors";
+import { MESSAGE_UNAVAILABLE, messageBoxErrors } from "@/lib/message-box-errors";
 import { MESSAGE_BOX_MAX_LENGTH } from "@/lib/program-features";
+import { readJson } from "@/lib/read-json";
 import { useUndoQueue } from "@/lib/use-undo-queue";
 
 import { deleteForever, patchArchived, refreshArchive, refreshMessageBox } from "./message-box-actions";
 import { MESSAGE_BOX_CARD_CLASSNAME } from "./message-box-card";
 import { HYDRATED_STALE_TIME, messageBoxQueryKey } from "./query-keys";
 
-const fetchMessageBox = async (programId: string): Promise<MessageBoxResponse> => {
-  const res = await apiClient.api.programs[":id"]["message-box"].$get({ param: { id: programId } });
-  if (!res.ok) throw new Error(`programs/${programId}/message-box: ${res.status}`);
-  return res.json();
-};
+const fetchMessageBox = async (programId: string): Promise<MessageBoxResponse> =>
+  readJson(
+    await apiClient.api.programs[":id"]["message-box"].$get({ param: { id: programId } }),
+    "programs/message-box",
+  );
 
 type UndoQueue = ReturnType<typeof useUndoQueue>;
 
@@ -49,19 +51,15 @@ export function MessageBox({ programId }: { programId: string }) {
       </h3>
       {/* When a refetch fails, keep showing the last good data (so an Undo that is
           still counting down never disappears from under the admin) and say so. */}
-      {query.data && query.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          Couldn't refresh the message box. What you see may be out of date.
-        </p>
-      )}
+      <ErrorText>
+        {query.data && query.isError && "Couldn't refresh the message box. What you see may be out of date."}
+      </ErrorText>
       {query.data ? (
         <MessageBoxBody programId={programId} data={query.data} undoQueue={undoQueue} />
       ) : query.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : (
-        <p role="alert" className="text-sm text-destructive">
-          Couldn't load the message box.
-        </p>
+        <ErrorText>Couldn't load the message box.</ErrorText>
       )}
     </section>
   );
@@ -85,21 +83,25 @@ function MessageBoxBody({
         <p className="text-sm text-muted-foreground">Join this program to leave a message.</p>
       )}
       <UndoNotices entries={undoQueue.entries} onUndo={(id) => void undoQueue.undo(id)} />
-      {undoQueue.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {undoQueue.error}
-        </p>
-      )}
-      {data.canRead ? (
-        <MessageList
-          programId={programId}
-          messages={data.messages}
-          canModerate={data.canModerate}
-          canEdit={data.canPost}
-          undoQueue={undoQueue}
-        />
-      ) : (
+      <ErrorText>{undoQueue.error}</ErrorText>
+      {!data.canRead ? (
         <p className="text-sm text-muted-foreground">Messages sent here are read by the program's admins.</p>
+      ) : data.messages.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No messages yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {data.messages.map((m) => (
+            <MessageItem
+              key={m.id}
+              programId={programId}
+              message={m}
+              canModerate={data.canModerate}
+              // The viewer may edit their own messages while a participant.
+              canEdit={data.canPost && m.mine}
+              undoQueue={undoQueue}
+            />
+          ))}
+        </ul>
       )}
     </>
   );
@@ -110,14 +112,12 @@ function MessageForm({ programId }: { programId: string }) {
   const [text, setText] = useState("");
 
   const sendMutation = useMutation({
-    mutationFn: async (body: string) => {
-      const res = await apiClient.api.programs[":id"]["message-box"].$post({
-        param: { id: programId },
-        json: { body },
-      });
-      if (!res.ok) throw new Error(await errorFrom(res, "Couldn't send your message."));
-      return res.json();
-    },
+    mutationFn: async (body: string) =>
+      readJson(
+        await apiClient.api.programs[":id"]["message-box"].$post({ param: { id: programId }, json: { body } }),
+        "Couldn't send your message.",
+        messageBoxErrors(),
+      ),
     onSuccess: () => {
       setText("");
       queryClient.invalidateQueries({ queryKey: messageBoxQueryKey(programId) });
@@ -159,45 +159,8 @@ function MessageForm({ programId }: { programId: string }) {
           </span>
         )}
       </div>
-      {sendMutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {sendMutation.error.message}
-        </p>
-      )}
+      <ErrorText>{sendMutation.error?.message}</ErrorText>
     </form>
-  );
-}
-
-function MessageList({
-  programId,
-  messages,
-  canModerate,
-  canEdit,
-  undoQueue,
-}: {
-  programId: string;
-  messages: MessageBoxMessage[];
-  canModerate: boolean;
-  // The viewer may edit their own messages (they are a participant).
-  canEdit: boolean;
-  undoQueue: UndoQueue;
-}) {
-  if (messages.length === 0) {
-    return <p className="text-sm text-muted-foreground">No messages yet.</p>;
-  }
-  return (
-    <ul className="flex flex-col gap-3">
-      {messages.map((m) => (
-        <MessageItem
-          key={m.id}
-          programId={programId}
-          message={m}
-          canModerate={canModerate}
-          canEdit={canEdit && m.mine}
-          undoQueue={undoQueue}
-        />
-      ))}
-    </ul>
   );
 }
 
@@ -256,9 +219,8 @@ function MessageItem({
       }
     },
     onSuccess: () => refreshMessageBox(queryClient, programId),
-    // If the action failed because the message is already gone (say another admin
-    // removed it), the refresh drops this row, and the row's own error with it. So
-    // the error is reported at the list level, next to the Undo notices.
+    // Reported at the list level: if the message is already gone, the refresh
+    // drops the row and any error shown on it.
     onError: (error) => {
       undoQueue.reportError(error.message);
       return refreshMessageBox(queryClient, programId);
@@ -358,14 +320,15 @@ function EditForm({
   const trimmed = text.trim();
 
   const saveMutation = useMutation({
-    mutationFn: async (body: string) => {
-      const res = await apiClient.api.programs[":id"]["message-box"].messages[":messageId"].$patch({
-        param: { id: programId, messageId: message.id },
-        json: { body },
-      });
-      if (!res.ok) throw new Error(await errorFrom(res, "Couldn't save your changes.", MESSAGE_UNAVAILABLE));
-      return res.json();
-    },
+    mutationFn: async (body: string) =>
+      readJson(
+        await apiClient.api.programs[":id"]["message-box"].messages[":messageId"].$patch({
+          param: { id: programId, messageId: message.id },
+          json: { body },
+        }),
+        "Couldn't save your changes.",
+        messageBoxErrors(MESSAGE_UNAVAILABLE),
+      ),
     // Wait for the refetch so the list shows the new text before the editor closes.
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: messageBoxQueryKey(programId) });
@@ -409,11 +372,7 @@ function EditForm({
           {text.length}/{MESSAGE_BOX_MAX_LENGTH}
         </span>
       </div>
-      {saveMutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {saveMutation.error.message}
-        </p>
-      )}
+      <ErrorText>{saveMutation.error?.message}</ErrorText>
     </form>
   );
 }

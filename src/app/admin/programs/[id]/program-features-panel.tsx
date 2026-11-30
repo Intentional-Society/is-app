@@ -3,20 +3,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ComponentType } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { AdminProgramFeature } from "@/lib/api-types";
 import { MESSAGE_BOX_FEATURE } from "@/lib/program-features";
+import { readJson } from "@/lib/read-json";
 
 import { MessageBoxAdmin } from "./message-box-admin";
 
 const featuresQueryKey = (programId: string) => ["admin", "programs", programId, "features"] as const;
 
-const fetchFeatures = async (programId: string): Promise<AdminProgramFeature[]> => {
-  const res = await apiClient.api.admin.programs[":id"].features.$get({ param: { id: programId } });
-  if (!res.ok) throw new Error(`admin/programs/${programId}/features: ${res.status}`);
-  return (await res.json()).features;
-};
+const fetchFeatures = async (programId: string): Promise<AdminProgramFeature[]> =>
+  (
+    await readJson(
+      await apiClient.api.admin.programs[":id"].features.$get({ param: { id: programId } }),
+      "admin/programs/features",
+    )
+  ).features;
 
 // Per-feature admin controls shown under a feature's toggle once it is attached.
 // A feature with nothing to manage has no entry.
@@ -55,9 +59,7 @@ export function ProgramFeaturesPanel({ programId }: { programId: string }) {
         query.isPending ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : (
-          <p role="alert" className="text-sm text-destructive">
-            Couldn't load features.
-          </p>
+          <ErrorText>Couldn't load features.</ErrorText>
         )
       ) : (
         <ul className="flex flex-col gap-4 text-sm">
@@ -86,11 +88,7 @@ export function ProgramFeaturesPanel({ programId }: { programId: string }) {
           })}
         </ul>
       )}
-      {toggleMutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {toggleMutation.error.message}
-        </p>
-      )}
+      <ErrorText>{toggleMutation.error?.message}</ErrorText>
     </section>
   );
 }

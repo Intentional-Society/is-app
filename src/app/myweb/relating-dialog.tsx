@@ -6,17 +6,18 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
+import { RelationValueButton } from "@/components/relation-value-button";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { RelationCandidatesFeed } from "@/lib/api-types";
+import { readJson } from "@/lib/read-json";
 import {
   RELATION_REMOVE_LABEL,
-  RELATION_VALUE_LABELS,
   RELATION_VALUE_VISIBILITY_NOTE,
   RELATION_VALUES,
   type RelationValue,
 } from "@/lib/relation-value";
-import { cn } from "@/lib/utils";
 
 import { RELATION_CANDIDATES_QUERY_KEY, RELATION_SUBGRAPH_QUERY_KEY, relationValueQueryKey } from "./query-keys";
 
@@ -31,14 +32,10 @@ export type RelatingTarget = {
 type Props = {
   target: RelatingTarget | null;
   onClose: () => void;
-  // Fires only after a relation is successfully committed, with the relatee
-  // id. Used by /myweb to advance the welcome tour and to animate the just-
-  // related card into the graph.
+  // After a relation commits.
   onRelated?: (relateeId: string) => void;
-  // When set, this dialog skips its own optimistic feed-drop and the
-  // candidates/subgraph invalidations — the caller commits those at the right
-  // moment (e.g. the end of the card-fly animation). The member-profile use
-  // leaves this off and gets the normal immediate behavior.
+  // The caller drops the card and invalidates the feed and graph itself, at the
+  // end of its fly animation.
   deferGraphCommit?: boolean;
 };
 
@@ -47,21 +44,12 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
   const [pendingValue, setPendingValue] = useState<RelationValue | null>(null);
 
   const mutation = useMutation({
-    mutationFn: async ({ relateeId, value }: { relateeId: string; value: RelationValue }) => {
-      const res = await apiClient.api.relations.value[":relateeId"].$put({
-        param: { relateeId },
-        json: { value },
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? `relations/value: ${res.status}`);
-      }
-      return res.json();
-    },
-    // Optimistically drop the rated candidate from both feed sections so
-    // the card vanishes before the round-trip lands. onError rolls back.
-    // Skipped under deferGraphCommit: the caller keeps the card in place to
-    // animate it, then drops it itself at the animation's end.
+    mutationFn: async ({ relateeId, value }: { relateeId: string; value: RelationValue }) =>
+      readJson(
+        await apiClient.api.relations.value[":relateeId"].$put({ param: { relateeId }, json: { value } }),
+        "relations/value",
+      ),
+    // Drops the card optimistically; onError rolls back.
     onMutate: async ({ relateeId }) => {
       if (deferGraphCommit) return undefined;
       await queryClient.cancelQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
@@ -80,36 +68,21 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
       }
     },
     onSettled: (_data, _err, { relateeId }) => {
-      // Re-sync candidates and subgraph so any newly-revealed cards
-      // (e.g. inviter's connections opened up by relating to them) appear
-      // and the graph picks up the new edge once it exists. Under
-      // deferGraphCommit the caller fires these at the fly's end instead.
+      // Relating can reveal new candidates, such as the relatee's connections.
       if (!deferGraphCommit) {
         queryClient.invalidateQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
         queryClient.invalidateQueries({ queryKey: RELATION_SUBGRAPH_QUERY_KEY });
       }
-      // Refresh any per-member value reads (e.g. the member-profile control)
-      // so the displayed strength reflects the edit.
+      // Such as the member-profile control.
       queryClient.invalidateQueries({ queryKey: relationValueQueryKey(relateeId) });
     },
   });
 
-  // Deletes the confirmed relationship — the "No Relationship" option. No
-  // optimistic feed edit: a rated member isn't in the candidates feed, so
-  // there's nothing to drop. onSettled re-syncs once the delete lands —
-  // the edge leaves the graph, the per-member control reverts to "Not yet
-  // connected", and the member can resurface as a suggestion.
+  // "No relationship". A related member isn't in the feed, so there's nothing
+  // to drop optimistically.
   const removeMutation = useMutation({
-    mutationFn: async ({ relateeId }: { relateeId: string }) => {
-      const res = await apiClient.api.relations.value[":relateeId"].$delete({
-        param: { relateeId },
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? `relations/value DELETE: ${res.status}`);
-      }
-      return res.json();
-    },
+    mutationFn: async ({ relateeId }: { relateeId: string }) =>
+      readJson(await apiClient.api.relations.value[":relateeId"].$delete({ param: { relateeId } }), "relations/value"),
     onSettled: (_data, _err, { relateeId }) => {
       queryClient.invalidateQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: RELATION_SUBGRAPH_QUERY_KEY });
@@ -143,25 +116,21 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
     removeMutation.mutate(
       { relateeId: target.id },
       {
-        // No onRelated() — removing a relationship isn't the "added a
-        // person" signal the welcome tour waits on.
+        // Not onRelated(): the tour waits for an added person.
         onSuccess: () => onClose(),
       },
     );
   };
 
-  // 0–4 keyboard shortcut while the dialog is open (0 only when there's a
-  // relationship to remove). Re-attached on every render — cheap, and
-  // avoids stale closures on `relate` / `remove` / `target`. Skips when a
-  // text field would have caught the keystroke.
+  // 0–4 shortcuts, skipped when a text field has focus. Re-attached each render
+  // to avoid stale closures.
   useEffect(() => {
     if (!target) return;
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
         return;
       }
-      // 0 removes, but only when there's a relationship to remove —
-      // matches the button, which is hidden on fresh suggestion cards.
+      // Like the button, only when there's a relationship to remove.
       if (e.key === "0" && target.currentValue != null) {
         e.preventDefault();
         remove();
@@ -246,50 +215,23 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
                 {removeMutation.isPending && <span className="ml-auto text-sm">…</span>}
               </Button>
             )}
-            {RELATION_VALUES.map((value) => {
-              const { headline, detail } = RELATION_VALUE_LABELS[value];
-              const isCurrent = target?.currentValue === value;
-              const isPending = pendingValue === value;
-              return (
-                <Button
-                  key={value}
-                  variant={isCurrent ? "secondary" : "primary"}
-                  className="h-auto justify-start gap-3 px-3 py-2 text-left whitespace-normal"
-                  disabled={busy}
-                  onClick={() => relate(value)}
-                >
-                  <span className="text-lg font-bold tabular-nums">{value}</span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="font-semibold">{headline}</span>
-                    {/* The selected value renders as `secondary` (dark teal
-                        fill), where muted-foreground gray is unreadable; switch
-                        the detail line to the light on-fill color in that state. */}
-                    <span
-                      className={cn(
-                        "text-sm leading-snug",
-                        isCurrent ? "text-primary-foreground/80" : "text-muted-foreground",
-                      )}
-                    >
-                      {detail}
-                    </span>
-                  </span>
-                  {isPending && <span className="ml-auto text-sm text-muted-foreground">…</span>}
-                </Button>
-              );
-            })}
+            {RELATION_VALUES.map((value) => (
+              <RelationValueButton
+                key={value}
+                value={value}
+                selected={target?.currentValue === value}
+                pending={pendingValue === value}
+                disabled={busy}
+                onClick={() => relate(value)}
+              />
+            ))}
           </div>
 
-          {removeMutation.isError ? (
-            <p role="alert" className="mt-3 text-sm text-destructive">
-              Couldn&apos;t remove the relationship. Click again to retry.
-            </p>
-          ) : (
-            mutation.isError && (
-              <p role="alert" className="mt-3 text-sm text-destructive">
-                Couldn&apos;t save the relationship. Click again to retry.
-              </p>
-            )
-          )}
+          <ErrorText className="mt-3">
+            {removeMutation.isError
+              ? "Couldn't remove the relationship. Click again to retry."
+              : mutation.isError && "Couldn't save the relationship. Click again to retry."}
+          </ErrorText>
 
           <p className="mt-3 text-xs text-muted-foreground">Notes: {RELATION_VALUE_VISIBILITY_NOTE}</p>
         </Dialog.Popup>

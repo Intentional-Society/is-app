@@ -2,19 +2,17 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { ErrorText } from "@/components/error-text";
 import { apiClient } from "@/lib/api";
 import type { AdminSignin } from "@/lib/api-types";
 import { formatDateTime } from "@/lib/format-date";
+import { readJson } from "@/lib/read-json";
 
 const QUERY_KEY = ["admin", "signins"] as const;
 const STALE_TIME = 5 * 60 * 1000;
 
-const fetchSignins = async (): Promise<AdminSignin[]> => {
-  const res = await apiClient.api.admin.signins.$get();
-  if (!res.ok) throw new Error(`admin/signins: ${res.status}`);
-  const body = await res.json();
-  return body.signins;
-};
+const fetchSignins = async (): Promise<AdminSignin[]> =>
+  (await readJson(await apiClient.api.admin.signins.$get(), "admin/signins")).signins;
 
 function SigninRow({ member, detail }: { member: AdminSignin; detail: string | null }) {
   // lastActivityAt covers live sessions only, so it matches lastSignInAt
@@ -43,13 +41,7 @@ export function SigninsAdminPanel() {
   if (signinsQuery.isPending) {
     return <p className="text-sm text-muted-foreground">Loading…</p>;
   }
-  if (signinsQuery.isError) {
-    return (
-      <p role="alert" className="text-sm text-destructive">
-        Couldn't load sign-ins.
-      </p>
-    );
-  }
+  if (signinsQuery.isError) return <ErrorText>Couldn't load sign-ins.</ErrorText>;
 
   // The API returns rows already ordered most-recent-first with
   // never-signed-in members at the end, so a partition keeps that order.

@@ -9,101 +9,42 @@ import { attachAvatarUrls } from "./avatars";
 import { db } from "./db";
 import { inviteHints, profiles, relations } from "./schema";
 
-// Validates the optional `relationValue` body field shared by POST
-// /api/invites and any future route that accepts an optional 1..4.
-export type ParsedRelationValue = { ok: true; value: RelationValue | null } | { ok: false; error: string };
+const personColumns = { id: profiles.id, displayName: profiles.displayName, slug: profiles.slug };
+type Person = { id: string; displayName: string | null; slug: string | null };
 
-export const parseOptionalRelationValue = (raw: unknown): ParsedRelationValue => {
-  if (raw === undefined || raw === null) return { ok: true, value: null };
-  if (!isRelationValue(raw)) return { ok: false, error: "relationValue must be an integer 1..4" };
-  return { ok: true, value: raw };
-};
-
-// Soft-hide is enforced here: the "addedYou" reason carries no value
-// field, even though the source row has one. The client cannot leak
-// what it never sees.
+// Soft-hide: "addedYou" carries no value, so the client never sees the rating.
 export type RelationSuggestionReason =
   | { type: "addedYou" }
-  | { type: "hint"; hintedBy: { id: string; displayName: string | null; slug: string | null } | null }
-  | { type: "viaInviter"; inviter: { id: string; displayName: string | null; slug: string | null } }
+  | { type: "hint"; hintedBy: Person | null }
+  | { type: "viaInviter"; inviter: Person }
   | { type: "recentlyActive" }
   | { type: "member" };
 
-// Card payload for the relating-decision UI. Fields are chosen so a
-// member can decide without navigating away from the suggestion feed.
-export type RelationSuggestion = Omit<SuggestionCardRow, "avatarPath"> & { avatarUrl: string | null };
-
-export type RelationSuggestionFeed = {
-  suggestions: RelationSuggestion[];
-  otherMembers: RelationSuggestion[];
-};
-
-// Drizzle select-shape for the card; SuggestionCardColumns is the row type that
-// comes back from a select shaped like this. Both names refer to the
-// same seven profile fields — kept in sync via Pick<> on the inferred
-// row so a future column rename in schema.ts breaks both sites at once.
+// Enough to decide without leaving the suggestion feed.
 const cardColumns = {
-  id: profiles.id,
-  slug: profiles.slug,
-  displayName: profiles.displayName,
+  ...personColumns,
   avatarPath: profiles.avatarPath,
   bio: profiles.bio,
   keywords: profiles.keywords,
   location: profiles.location,
 };
 
-type SuggestionCardColumns = Pick<
-  InferSelectModel<typeof profiles>,
-  "id" | "slug" | "displayName" | "avatarPath" | "bio" | "keywords" | "location"
->;
+type SuggestionCard = Pick<InferSelectModel<typeof profiles>, keyof typeof cardColumns> & {
+  reason: RelationSuggestionReason;
+};
 
-// A card as assembled internally — still carrying the stored
-// avatarPath. getRelationSuggestions resolves these to signed
-// avatarUrls (yielding RelationSuggestion) just before returning.
-type SuggestionCardRow = SuggestionCardColumns & { reason: RelationSuggestionReason };
-
-const toCard = (row: SuggestionCardColumns, reason: RelationSuggestionReason): SuggestionCardRow => ({
-  ...row,
-  reason,
-});
-
-// SQL fragment for "the current user has no row in relations pointing
-// at this relatee" — used to exclude already-acted-on people from the
-// suggestion sources.
+// Excludes people the member has already acted on.
 const noRelationFromUserTo = (userId: string, relateeRef: SQLWrapper) =>
   sql`NOT EXISTS (SELECT 1 FROM relations rev WHERE rev.rater_id = ${userId} AND rev.ratee_id = ${relateeRef})`;
 
-const collectInto = <T extends { id: string }>(
-  target: SuggestionCardRow[],
-  seen: Set<string>,
-  rows: T[],
-  build: (row: T) => SuggestionCardRow,
-): void => {
-  for (const row of rows) {
-    if (seen.has(row.id)) continue;
-    seen.add(row.id);
-    target.push(build(row));
-  }
-};
-
-// Sources 1–5 are enumerated in design-relations.md "Suggestion feed
-// sources." Each person appears at most once, in the highest-priority
-// source where they qualify; downstream sources skip already-collected
-// IDs via `seen`. Sources 1–4 land in `suggestions` (signal-bearing);
-// source 5 lands in `otherMembers` (catch-all of the rest of the
-// directory) so the feed never goes empty while a member remains.
-// Hidden and deactivated profiles are filtered from all five sources for
-// every caller, admins included — the suggestion feed is member-facing.
-export const getRelationSuggestions = async (userId: string): Promise<RelationSuggestionFeed> => {
+// Sources 1–5 are in design-relations.md, "Suggestion feed sources". Each person
+// appears once, under their highest-priority source. Sources 1–4 fill
+// `suggestions`; source 5, the rest of the directory, fills `otherMembers`.
+// Hidden and deactivated profiles are excluded, even for admins.
+export const getRelationSuggestions = async (userId: string) => {
   const notHidden = sql`${profiles.hidden} = false AND ${profiles.deactivatedAt} IS NULL`;
-  const seen = new Set<string>([userId]);
-  const suggestions: SuggestionCardRow[] = [];
-  const otherMembers: SuggestionCardRow[] = [];
 
-  // First wave: every query that doesn't depend on another fires in
-  // parallel. Source 1 (addedMe), Source 2 hint rows, the `me` lookup
-  // (needed by sources 3 and 4), and Source 5 (everyoneElse) are all
-  // independent.
+  // First wave: every query that doesn't depend on another, in parallel.
   const [addedMe, hintRows, [me], everyoneElse] = await Promise.all([
     // Source 1 — people who rated me (with a value) and whom I haven't
     // touched back.
@@ -120,9 +61,8 @@ export const getRelationSuggestions = async (userId: string): Promise<RelationSu
         ),
       )
       .orderBy(desc(relations.updatedAt)),
-    // Source 2 — pending hints for me. Two queries instead of one
-    // self-joined query: aliasing `profiles` twice in Drizzle for the
-    // hinter side is more code than this.
+    // Source 2 — pending hints for me. The hinters are looked up in the
+    // second wave rather than aliasing `profiles` twice here.
     db
       .select({ ...cardColumns, hintedBy: relations.hintedBy })
       .from(relations)
@@ -133,10 +73,8 @@ export const getRelationSuggestions = async (userId: string): Promise<RelationSu
       .select({ referredBy: profiles.referredBy, lastUpdatedWeb: profiles.lastUpdatedWeb })
       .from(profiles)
       .where(eq(profiles.id, userId)),
-    // Source 5 — everybody else. The catch-all that keeps the feed from
-    // going empty while there's still anyone in the directory left to
-    // relate to. NULLS LAST so a member who's clicked Done at least once
-    // outranks a never-engaged one.
+    // Source 5 — everybody else. NULLS LAST so a member who's clicked Done
+    // at least once outranks a never-engaged one.
     db
       .select(cardColumns)
       .from(profiles)
@@ -144,30 +82,15 @@ export const getRelationSuggestions = async (userId: string): Promise<RelationSu
       .orderBy(sql`${profiles.lastUpdatedWeb} DESC NULLS LAST`, asc(profiles.displayName)),
   ]);
 
-  // Second wave: hinter lookup depends on hintRows; sources 3 and 4
-  // depend on `me`. Still independent of each other, so parallel again.
-  const hintIds = hintRows.map((r) => r.hintedBy).filter((x): x is string => !!x);
-  const myLastUpdated = me?.lastUpdatedWeb ?? null;
+  // Second wave: the hinters and my inviter, sources 3 and 4 (which depend
+  // on `me`), in parallel again.
   const inviterId = me?.referredBy ?? null;
+  const myLastUpdated = me?.lastUpdatedWeb ?? null;
+  const personIds = [...hintRows.flatMap((r) => (r.hintedBy ? [r.hintedBy] : [])), ...(inviterId ? [inviterId] : [])];
 
-  const [hinters, inviter, inviterConnections, recentlyActive] = await Promise.all([
-    hintIds.length > 0
-      ? db
-          .select({ id: profiles.id, displayName: profiles.displayName, slug: profiles.slug })
-          .from(profiles)
-          .where(inArray(profiles.id, hintIds))
-      : Promise.resolve([] as { id: string; displayName: string | null; slug: string | null }[]),
-    // Source 3 prep — inviter profile (skipped when there's no inviter).
-    inviterId
-      ? db
-          .select({ id: profiles.id, displayName: profiles.displayName, slug: profiles.slug })
-          .from(profiles)
-          .where(eq(profiles.id, inviterId))
-          .then((rows) => rows[0] ?? null)
-      : Promise.resolve(null),
-    // Source 3 — my inviter's higher-rated connections. Fired in
-    // parallel with the inviter lookup; if the inviter row is missing
-    // (FK guarantees it isn't, but defensively) we just discard these.
+  const [people, inviterConnections, recentlyActive] = await Promise.all([
+    personIds.length > 0 ? db.select(personColumns).from(profiles).where(inArray(profiles.id, personIds)) : [],
+    // Source 3 — my inviter's higher-rated connections.
     inviterId
       ? db
           .select(cardColumns)
@@ -176,7 +99,6 @@ export const getRelationSuggestions = async (userId: string): Promise<RelationSu
           .where(
             and(
               eq(relations.relatorId, inviterId),
-              isNotNull(relations.value),
               sql`${relations.value} >= 3`,
               ne(relations.relateeId, userId),
               noRelationFromUserTo(userId, relations.relateeId),
@@ -184,7 +106,7 @@ export const getRelationSuggestions = async (userId: string): Promise<RelationSu
             ),
           )
           .orderBy(desc(relations.value), desc(relations.updatedAt))
-      : Promise.resolve([] as SuggestionCardColumns[]),
+      : [],
     // Source 4 — members whose last_updated_web is more recent than
     // mine (or any value, if mine is null).
     db
@@ -201,130 +123,89 @@ export const getRelationSuggestions = async (userId: string): Promise<RelationSu
       )
       .orderBy(desc(profiles.lastUpdatedWeb)),
   ]);
+  const personById = new Map(people.map((p) => [p.id, p]));
+  const inviter = inviterId ? personById.get(inviterId) : undefined;
 
-  // Assemble in priority order so the dedupe via `seen` keeps the
-  // highest-priority reason for any given person.
-  collectInto(suggestions, seen, addedMe, (row) => toCard(row, { type: "addedYou" }));
+  // In priority order, so each person keeps their highest-priority reason.
+  const seen = new Set<string>([userId]);
+  const collect = <T extends { id: string }>(rows: T[], toCard: (row: T) => SuggestionCard) =>
+    rows.flatMap((row) => {
+      if (seen.has(row.id)) return [];
+      seen.add(row.id);
+      return [toCard(row)];
+    });
 
-  const hinterById = new Map(hinters.map((h) => [h.id, h]));
-  collectInto(suggestions, seen, hintRows, ({ hintedBy, ...card }) => {
-    const hinter = hintedBy ? (hinterById.get(hintedBy) ?? null) : null;
-    return toCard(card, { type: "hint", hintedBy: hinter });
-  });
+  const suggestions = [
+    ...collect(addedMe, (row) => ({ ...row, reason: { type: "addedYou" } })),
+    ...collect(hintRows, ({ hintedBy, ...row }) => ({
+      ...row,
+      reason: { type: "hint", hintedBy: hintedBy ? (personById.get(hintedBy) ?? null) : null },
+    })),
+    // If the inviter row is missing (the FK says it isn't), source 3 is dropped.
+    ...(inviter ? collect(inviterConnections, (row) => ({ ...row, reason: { type: "viaInviter", inviter } })) : []),
+    ...collect(recentlyActive, (row) => ({ ...row, reason: { type: "recentlyActive" } })),
+  ];
+  const otherMembers = collect(everyoneElse, (row) => ({ ...row, reason: { type: "member" } }));
 
-  if (inviter) {
-    collectInto(suggestions, seen, inviterConnections, (row) => toCard(row, { type: "viaInviter", inviter }));
-  }
-
-  collectInto(suggestions, seen, recentlyActive, (row) => toCard(row, { type: "recentlyActive" }));
-  collectInto(otherMembers, seen, everyoneElse, (row) => toCard(row, { type: "member" }));
-
-  // Resolve stored avatar paths to signed URLs in one batch per array
-  // — the chokepoint that keeps raw paths off the wire.
-  return {
-    suggestions: await attachAvatarUrls(suggestions),
-    otherMembers: await attachAvatarUrls(otherMembers),
-  };
+  return { suggestions: await attachAvatarUrls(suggestions), otherMembers: await attachAvatarUrls(otherMembers) };
 };
 
-// Postgres error code 23503 = foreign_key_violation. In
-// updateRelationValue the only FK that can fail at insert time is
-// relations.ratee_id → profiles.id, so we can safely map any 23503
-// to relatee_not_found.
-const isForeignKeyViolation = (err: unknown): boolean => {
-  if (!err || typeof err !== "object" || !("cause" in err)) return false;
-  return (err as { cause?: { code?: string } }).cause?.code === "23503";
-};
+// Both directions of a pair are separate rows; this matches the relator's row
+// toward the relatee, as a confirmed relation or as a pending hint.
+const pairRow = (params: { relatorId: string; relateeId: string }, isHint: boolean) =>
+  and(
+    eq(relations.relatorId, params.relatorId),
+    eq(relations.relateeId, params.relateeId),
+    eq(relations.isHint, isHint),
+  );
 
 export const getRelationValue = async (params: {
   relatorId: string;
   relateeId: string;
 }): Promise<RelationValue | null> => {
-  const [row] = await db
-    .select({ value: relations.value })
-    .from(relations)
-    .where(
-      and(
-        eq(relations.relatorId, params.relatorId),
-        eq(relations.relateeId, params.relateeId),
-        eq(relations.isHint, false),
-      ),
-    );
+  const [row] = await db.select({ value: relations.value }).from(relations).where(pairRow(params, false));
   return isRelationValue(row?.value) ? row.value : null;
 };
-
-export type UpdateRelationValueResult = { ok: true } | { error: "self_relating" | "relatee_not_found" };
 
 export const updateRelationValue = async (params: {
   relatorId: string;
   relateeId: string;
   value: RelationValue;
-}): Promise<UpdateRelationValueResult> => {
+}): Promise<{ ok: true } | { error: "self_relating" | "relatee_not_found" }> => {
   if (params.relatorId === params.relateeId) return { error: "self_relating" };
 
-  // The `relations_hint_state` check requires value and isHint to move
-  // together; a pending hint converting to a confirmed relationship must set
-  // both in the same statement.
+  // The `relations_hint_state` check needs value and isHint set together.
   try {
     await db
       .insert(relations)
-      .values({
-        relatorId: params.relatorId,
-        relateeId: params.relateeId,
-        value: params.value,
-        isHint: false,
-      })
+      .values({ ...params, isHint: false })
       .onConflictDoUpdate({
         target: [relations.relatorId, relations.relateeId],
-        set: {
-          value: params.value,
-          isHint: false,
-          updatedAt: sql`now()`,
-        },
+        set: { value: params.value, isHint: false, updatedAt: sql`now()` },
       });
   } catch (err) {
-    if (isForeignKeyViolation(err)) return { error: "relatee_not_found" };
+    // 23503 = foreign_key_violation. The only FK that can fail here is
+    // relations.ratee_id → profiles.id.
+    if ((err as { cause?: { code?: string } })?.cause?.code === "23503") return { error: "relatee_not_found" };
     throw err;
   }
-
   return { ok: true };
 };
 
-export type DeleteRelationValueResult = { ok: true; deleted: boolean };
-
-// Removes the member's confirmed relationship with `relateeId` — the "No
-// Relationship" affordance for a relation made by mistake. Scoped to
-// isHint = false so it never silently clears a pending hint (the design
-// keeps hint-withdrawal off the relator's plate). Idempotent: a missing
-// row reports deleted=false rather than erroring, so a double-click or a
-// stale second tab still resolves as success.
-export const deleteRelationValue = async (params: {
-  relatorId: string;
-  relateeId: string;
-}): Promise<DeleteRelationValueResult> => {
-  const result = await db
-    .delete(relations)
-    .where(
-      and(
-        eq(relations.relatorId, params.relatorId),
-        eq(relations.relateeId, params.relateeId),
-        eq(relations.isHint, false),
-      ),
-    )
-    .returning({ relatorId: relations.relatorId });
-
-  return { ok: true, deleted: result.length > 0 };
+// "No relationship". Never clears a pending hint, which only an admin
+// withdraws. Idempotent, so a double-click or stale tab still succeeds.
+export const deleteRelationValue = async (params: { relatorId: string; relateeId: string }) => {
+  const result = await db.delete(relations).where(pairRow(params, false)).returning({ relatorId: relations.relatorId });
+  return { ok: true, deleted: result.length > 0 } as const;
 };
-
-export type CreateRelationHintResult =
-  | { ok: true; created: boolean }
-  | { error: "self_relating" | "relator_not_found" | "relatee_not_found" };
 
 export const createRelationHint = async (params: {
   relatorId: string;
   relateeId: string;
   hintedBy: string;
-}): Promise<CreateRelationHintResult> => {
+}): Promise<
+  { ok: true; created: boolean } | { error: "self_relating" | "relator_not_found" | "relatee_not_found" }
+> => {
   if (params.relatorId === params.relateeId) return { error: "self_relating" };
 
   const found = await db
@@ -335,30 +216,17 @@ export const createRelationHint = async (params: {
   if (!ids.has(params.relatorId)) return { error: "relator_not_found" };
   if (!ids.has(params.relateeId)) return { error: "relatee_not_found" };
 
-  // Silent no-op on conflict: an admin re-clicking a hint button
-  // shouldn't error, and the relator's existing row is more
-  // authoritative than a re-hint anyway.
+  // A no-op on conflict: the relator's existing row outranks a re-hint.
   const result = await db
     .insert(relations)
-    .values({
-      relatorId: params.relatorId,
-      relateeId: params.relateeId,
-      value: null,
-      isHint: true,
-      hintedBy: params.hintedBy,
-    })
+    .values({ ...params, value: null, isHint: true })
     .onConflictDoNothing({ target: [relations.relatorId, relations.relateeId] })
     .returning({ relatorId: relations.relatorId });
 
   return { ok: true, created: result.length > 0 };
 };
 
-export type HintProfile = {
-  id: string;
-  displayName: string | null;
-  slug: string | null;
-  avatarUrl: string | null;
-};
+type HintProfile = Person & { avatarUrl: string | null };
 
 export type PendingHint = {
   relator: HintProfile;
@@ -367,11 +235,8 @@ export type PendingHint = {
   createdAt: Date;
 };
 
-// All pending hints across the whole network, newest first. Read by
-// the admin /admin Web section; the self-join across profiles is done
-// in JS (two queries) for the same reason getRelationSuggestions does
-// — Drizzle profile aliasing is more code than the joined volume here
-// is worth. Admin-only caller, so no hidden filter is applied.
+// Every pending hint, newest first, for the admin page; hidden profiles
+// included.
 export const listPendingHints = async (): Promise<PendingHint[]> => {
   const rows = await db
     .select({
@@ -383,64 +248,34 @@ export const listPendingHints = async (): Promise<PendingHint[]> => {
     .from(relations)
     .where(eq(relations.isHint, true))
     .orderBy(desc(relations.createdAt));
-
   if (rows.length === 0) return [];
 
-  const ids = new Set<string>();
-  for (const r of rows) {
-    ids.add(r.relatorId);
-    ids.add(r.relateeId);
-    if (r.hintedBy) ids.add(r.hintedBy);
-  }
+  const ids = new Set(rows.flatMap((r) => [r.relatorId, r.relateeId, ...(r.hintedBy ? [r.hintedBy] : [])]));
   const profileRows = await db
-    .select({
-      id: profiles.id,
-      displayName: profiles.displayName,
-      slug: profiles.slug,
-      avatarPath: profiles.avatarPath,
-    })
+    .select({ ...personColumns, avatarPath: profiles.avatarPath })
     .from(profiles)
     .where(inArray(profiles.id, [...ids]));
   const byId = new Map<string, HintProfile>((await attachAvatarUrls(profileRows)).map((p) => [p.id, p]));
 
   // Skip rows whose relator or relatee profile vanished mid-query;
   // hintedBy stays optional since the FK is set null on delete.
-  const out: PendingHint[] = [];
-  for (const r of rows) {
+  return rows.flatMap((r) => {
     const relator = byId.get(r.relatorId);
     const relatee = byId.get(r.relateeId);
-    if (!relator || !relatee) continue;
-    out.push({
-      relator,
-      relatee,
-      hintedBy: r.hintedBy ? (byId.get(r.hintedBy) ?? null) : null,
-      createdAt: r.createdAt,
-    });
-  }
-  return out;
+    if (!relator || !relatee) return [];
+    const hintedBy = r.hintedBy ? (byId.get(r.hintedBy) ?? null) : null;
+    return [{ relator, relatee, hintedBy, createdAt: r.createdAt }];
+  });
 };
 
-export type DeleteRelationHintResult = { ok: true } | { error: "not_found" };
-
-// Refuses to delete a confirmed relationship — the isHint = true predicate
-// scopes the delete to pending hints only.
+// Refuses to delete a confirmed relationship — the delete is scoped to
+// pending hints only.
 export const deleteRelationHint = async (params: {
   relatorId: string;
   relateeId: string;
-}): Promise<DeleteRelationHintResult> => {
-  const result = await db
-    .delete(relations)
-    .where(
-      and(
-        eq(relations.relatorId, params.relatorId),
-        eq(relations.relateeId, params.relateeId),
-        eq(relations.isHint, true),
-      ),
-    )
-    .returning({ relatorId: relations.relatorId });
-
-  if (result.length === 0) return { error: "not_found" };
-  return { ok: true };
+}): Promise<{ ok: true } | { error: "not_found" }> => {
+  const result = await db.delete(relations).where(pairRow(params, true)).returning({ relatorId: relations.relatorId });
+  return result.length > 0 ? { ok: true } : { error: "not_found" };
 };
 
 export type ValidateHintsResult =
@@ -465,9 +300,7 @@ export const validateInviteHints = async (params: {
   }
 
   const ids = [...seen];
-  // Hidden accounts are treated as "not a member" for invite-hint
-  // purposes — non-admins can't pick them in the typeahead, and the
-  // backend refuses them even if a hand-crafted request slips one in.
+  // Hidden accounts can't be hinted, even by a hand-crafted request.
   const found = await db
     .select({ id: profiles.id })
     .from(profiles)
@@ -491,42 +324,32 @@ export const materializeInviteRelations = async (
     relationValue: number | null;
   },
 ): Promise<void> => {
+  const onConflict = { target: [relations.relatorId, relations.relateeId] };
   if (params.inviterId && params.relationValue !== null) {
     await tx
       .insert(relations)
-      .values({
-        relatorId: params.inviterId,
-        relateeId: params.redeemerId,
-        value: params.relationValue,
-        isHint: false,
-      })
-      .onConflictDoNothing({ target: [relations.relatorId, relations.relateeId] });
+      .values({ relatorId: params.inviterId, relateeId: params.redeemerId, value: params.relationValue, isHint: false })
+      .onConflictDoNothing(onConflict);
   }
 
+  // A hint at the redeemer would violate relations_no_self. Normal flows can't
+  // produce one, but sign-in mustn't fail over it.
   const hints = await tx
     .select({ relateeId: inviteHints.relateeId })
     .from(inviteHints)
-    .where(eq(inviteHints.inviteId, params.inviteId));
-
+    .where(and(eq(inviteHints.inviteId, params.inviteId), ne(inviteHints.relateeId, params.redeemerId)));
   if (hints.length === 0) return;
-
-  // Skip any hint pointing at the redeemer themselves — would violate
-  // relations_no_self. Shouldn't happen via normal flows, but the auth
-  // callback can't fail because of upstream data weirdness.
-  const rows = hints
-    .filter((h) => h.relateeId !== params.redeemerId)
-    .map((h) => ({
-      relatorId: params.redeemerId,
-      relateeId: h.relateeId,
-      value: null,
-      isHint: true,
-      hintedBy: params.inviterId,
-    }));
-
-  if (rows.length === 0) return;
 
   await tx
     .insert(relations)
-    .values(rows)
-    .onConflictDoNothing({ target: [relations.relatorId, relations.relateeId] });
+    .values(
+      hints.map((h) => ({
+        relatorId: params.redeemerId,
+        relateeId: h.relateeId,
+        value: null,
+        isHint: true,
+        hintedBy: params.inviterId,
+      })),
+    )
+    .onConflictDoNothing(onConflict);
 };

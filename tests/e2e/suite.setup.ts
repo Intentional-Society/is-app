@@ -3,11 +3,9 @@ import { type Browser, type BrowserContext, type Page, test as setup } from "@pl
 import { ACCOUNTS, type AccountKey, sessionAccounts, storageStatePath, workerAccounts } from "./helpers/accounts";
 import { resetAccounts, signInThroughForm } from "./helpers/session";
 
-// Runs once at the top of every e2e run, before any spec: resets the
-// seeded accounts, warms the page-serving path, and signs each account
-// in through the real form, saving its browser state for the specs to
-// start from (helpers/fixtures.ts). suite.teardown.ts signs the
-// accounts out again at the end.
+// Runs before any spec: resets the seeded accounts, warms the server, and
+// signs each account in through the real form, saving its browser state for
+// the specs (helpers/fixtures.ts). suite.teardown.ts signs them out.
 
 // The sign-in below types the seeded passwords, and a trace records
 // every call's arguments and every request body.
@@ -17,10 +15,8 @@ setup.use({ trace: "off" });
 // function spin-up (CI Vercel) cost.
 const WARMUP_PUBLIC_ROUTES = ["/signin", "/", "/signup", "/forgot-password", "/auth/reset-password"];
 
-// Signed-in routes the specs visit. Each first hit pays the same cold
-// cost, and an unwarmed one pays it inside a spec's 12s waitForURL
-// budget — the agreements → profile hop of the welcome flow blew that
-// budget this way (#437). Warmed GET-only — see the phase-3 note.
+// An unwarmed route pays its cold start inside a spec's 12s waitForURL, as the
+// welcome flow's agreements → profile hop did (#437).
 const WARMUP_MEMBER_ROUTES = [
   "/",
   "/welcome",
@@ -36,39 +32,25 @@ const WARMUP_MEMBER_ROUTES = [
 ];
 const WARMUP_ADMIN_ROUTES = ["/admin", "/admin/programs"];
 
-// Per-attempt navigation windows. The first hit gets a generous window so a
-// slow cold start still has room to respond — a cold function on a degraded CI
-// network (#368) can exceed 30s. The retry is short: a function
-// that's spinning up answers within a second or two, and a still-dead one
-// should fail fast rather than burn another full window. `domcontentloaded` is
-// the right signal — it fires once the route compiles and its HTML parses,
-// which is the cost being paid forward; waiting for full `load` only adds
-// fragility, since sub-resources warm on their own once the function is hot.
+// Per attempt. A cold function on a degraded CI network can exceed 30s (#368);
+// the retry is short, so a dead one fails fast. `domcontentloaded` marks the
+// route compiled and parsed, which is the cost being paid forward.
 const WARMUP_FIRST_NAV_TIMEOUT_MS = 30_000;
 const WARMUP_RETRY_NAV_TIMEOUT_MS = 8_000;
 const WARMUP_ATTEMPTS = 2;
 
-// Hard ceilings on each warm-up phase — the public routes, the sign-ins,
-// and the signed-in routes respectively. Once a phase's budget is spent it
-// gives up loudly instead of grinding through every remaining retry.
-// These — not the per-attempt windows — are what bound the worst case when the
-// network browns out mid-run. A persistent brownout still recovers via CI's
-// project-level `retries: 2`, which re-runs the whole setup test later.
+// Ceilings on the public, sign-in and signed-in phases, which bound a mid-run
+// brownout. A spent phase fails loudly; CI's `retries: 2` reruns the setup.
 const WARMUP_ROUTES_BUDGET_MS = 75_000;
 const WARMUP_SIGN_IN_BUDGET_MS = 25_000;
 const WARMUP_AUTHED_BUDGET_MS = 45_000;
 
-// The setup test timeout sits above all three phase budgets plus waitForURL
-// slack (75s + 25s + 45s + ~12s), so the named budget/attempt errors below
-// always fire before Playwright's opaque "Test timeout exceeded" message. Its
-// 30s default is far too tight for a cold first hit, and would trip before the
-// retry logic could run.
+// Above the three budgets plus waitForURL slack, so the named errors below fire
+// before Playwright's opaque "Test timeout exceeded".
 const WARMUP_TEST_TIMEOUT_MS = 165_000;
 
-// Navigate to a route with one short retry, bounded by both its per-attempt
-// window and the shared deadline. Returns once the document parses; throws a
-// named error (which fails the setup project) once the attempts or the
-// deadline are spent.
+// One short retry, within the attempt windows and the phase deadline; then a
+// named error fails the setup project.
 const warmRoute = async (page: Page, path: string, deadlineMs: number): Promise<void> => {
   let lastError: unknown;
   for (let attempt = 1; attempt <= WARMUP_ATTEMPTS; attempt++) {
@@ -104,14 +86,9 @@ const warmRoutes = async (context: BrowserContext, paths: string[], budgetMs: nu
   );
 };
 
-// Signs one account in through the real form and saves its browser state,
-// retrying on the same cold/brownout terms as the routes. signInThroughForm
-// carries no explicit timeout on its goto or form actions, and Playwright
-// Test defaults navigationTimeout/actionTimeout to 0 — so those operations
-// would otherwise fall back to the whole remaining test budget, letting one
-// hung goto trip the opaque test timeout. Capping every navigation/action to
-// the remaining sign-in budget makes this fail with the named error below
-// instead. (signInThroughForm's waitForURL keeps its own 12s.)
+// Retries as the routes do. Playwright's navigation and action timeouts default
+// to 0 (the whole test budget), so they're capped to the sign-in budget, or one
+// hung goto would trip the opaque test timeout.
 const signIn = async (browser: Browser, key: AccountKey, deadlineMs: number): Promise<BrowserContext> => {
   let lastError: unknown;
   for (let attempt = 1; attempt <= WARMUP_ATTEMPTS; attempt++) {
@@ -139,29 +116,18 @@ const signIn = async (browser: Browser, key: AccountKey, deadlineMs: number): Pr
   );
 };
 
-// Reset the seeded accounts, warm the page-serving path before any timed
-// test runs, and sign in. Paying cold-start cost here, in untimed setup,
-// means no spec pays it inside a waitForURL budget — so TIMEOUT_MS can sit
-// tight at 12s. The reset only warms one API function; the rest warms the
-// React/SSR page pipeline + public routes, signs each account in the way a
-// member does, then warms the signed-in routes the specs visit. Past the
-// reset every step is read-only — the routes are GET-only (no welcome marker
-// stamped), so the accounts stay fresh.
+// Cold starts are paid here, untimed, so TIMEOUT_MS can stay at 12s. After the
+// reset every step is a GET, so the accounts stay fresh.
 //
-// A warm-up that can't complete after its retries fails this setup project
-// loudly: a cold/brownout run becomes a clear "warm-up: X did not respond"
-// error rather than a confusing downstream first-test flake (#368, #437). CI's
-// project-level `retries: 2` still re-runs the whole warm-up, so only a
-// persistent brownout fails the suite — a transient one recovers on retry.
+// A warm-up that can't complete fails loudly ("warm-up: X did not respond")
+// rather than as a confusing first-test flake (#368, #437).
 setup("reset the accounts, warm up the page-serving path and sign in", async ({ browser, baseURL }) => {
   setup.setTimeout(WARMUP_TEST_TIMEOUT_MS);
   if (!baseURL) {
     throw new Error("suite.setup.ts: baseURL is not configured");
   }
 
-  // Phase 1 — the reset and the public routes, side by side. The reset
-  // wipes profile fields and deletes invites for every seeded account, so
-  // the run starts from fresh accounts whatever the last run left behind.
+  // Phase 1: the reset and the public routes, side by side.
   const anonymous = await browser.newContext();
   await Promise.all([resetAccounts(baseURL), warmRoutes(anonymous, WARMUP_PUBLIC_ROUTES, WARMUP_ROUTES_BUDGET_MS)]);
   await anonymous.close();
@@ -173,10 +139,8 @@ setup("reset the accounts, warm up the page-serving path and sign in", async ({ 
   );
   const sessions = new Map(contexts);
 
-  // Phase 3 — signed-in routes. Each GET compiles the route's module — the
-  // same module the in-app RSC navigation reuses. (The API routes ride the
-  // Hono catch-all, already warmed by the reset in phase 1; and a GET stamps
-  // nothing, so the accounts stay fresh.)
+  // Phase 3: signed-in routes, compiling the modules in-app navigation reuses.
+  // The reset already warmed the API's catch-all.
   const member = sessions.get(workerAccounts()[0]) as BrowserContext;
   const admin = sessions.get("admin") as BrowserContext;
   await Promise.all([

@@ -1,31 +1,16 @@
 import { expect, type Page, test } from "./helpers/fixtures";
 
-// Smoke test for the admin surface: the seeded admin user can reach the
-// /admin hub and the /admin/programs page, and neither logs a console
-// error nor throws an uncaught exception. Deliberately shallow — it
-// guards against the admin pages crashing on load (a broken import, a
-// server-component throw, a failed client fetch) without coupling to
-// their content. Deeper program-admin behaviour is covered by the
-// functional tests in tests/functional/server/admin-programs.test.ts.
-//
-// Requires e2e-admin@testfake.local to have is_admin = true in the
-// target database — otherwise /admin and /admin/programs call
-// notFound() and the status assertions below fail fast. See
-// docs/doc-supabase.md.
+// A shallow smoke test: /admin and /admin/programs load without console errors
+// or uncaught exceptions. Behaviour is covered in admin-programs.test.ts.
+// Needs e2e-admin to have is_admin = true in the target database
+// (docs/doc-supabase.md).
 
 test.use({ user: "admin" });
 
-// React 19.2's Component Performance Track instruments renders with
-// performance.measure() calls (names prefixed by a U+200B zero-width
-// space) that can be handed a start time earlier than the document's
-// timeOrigin after a client navigation, making measure() throw
-// "...cannot have a negative time stamp." It is emitted only by
-// react-dom's *development* build, so it surfaces locally (the reused
-// dev server, #372) yet never on CI, which runs e2e against a Vercel
-// production preview that strips this instrumentation. No production
-// code path can hit it, and there is no upstream fix yet
-// (vercel/next.js#86060). Dropping it keeps the assertion focused on
-// real app crashes; see #378.
+// React 19.2's dev build can throw "...cannot have a negative time stamp" from
+// its performance.measure() instrumentation (names start with U+200B) after a
+// client navigation. Local dev only; production builds strip it
+// (vercel/next.js#86060, #378).
 function isReactDevPerfTrackNoise(message: string): boolean {
   return /Failed to execute 'measure' on 'Performance':.*cannot have a negative time stamp/.test(message);
 }
@@ -57,11 +42,8 @@ test("admin can open the /admin hub without console errors", async ({ page }) =>
 
   await expect(page.getByRole("heading", { name: "Admin", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Manage programs" })).toBeVisible();
-  // All "Loading…" placeholders (AdminHints, AdminHidden) settling
-  // means every section's query has resolved — any client-side error
-  // has had its chance to land in `errors`. toHaveCount(0) avoids the
-  // strict-mode violation that `toBeHidden` would trigger when more
-  // than one section is loading at once.
+  // Once every "Loading…" is gone, any client error has landed. toHaveCount(0),
+  // since toBeHidden breaks strict mode with several sections loading.
   await expect(page.getByText("Loading…")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

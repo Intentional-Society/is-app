@@ -11,22 +11,15 @@ const pct = (n: number, total: number): string => (total > 0 ? `${Math.round((n 
 
 const METRICS_TIMEOUT_MS = 5000;
 
-// Resolve `promise`, or reject after `ms`. Guards against a slow/hung
-// metrics read taking the whole page down to a 504: the queries run over
-// the Supabase transaction pooler, where a burst of reads can stall, and
-// a never-settling await would otherwise block the render past the
-// platform timeout.
+// A read stalled in the pooler would otherwise hold the render to a 504.
 const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
   Promise.race([
     promise,
     new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`system metrics timed out after ${ms}ms`)), ms)),
   ]);
 
-// Read-only funnel over the DB (see src/server/system-metrics.ts). Fetches
-// its own data so the page only has to drop it into a section.
-// Best-effort: a failed or slow read renders an inline notice and reports
-// to Sentry rather than throwing or hanging, so a metrics hiccup can't
-// take down the rest of the page.
+// A failed or slow read shows a notice and reports to Sentry, sparing the rest
+// of the page.
 export async function SystemMetrics() {
   try {
     const request = serverApiClient.api.metrics.$get();

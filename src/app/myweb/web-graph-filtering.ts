@@ -1,15 +1,6 @@
-// Relation-depth filtering for the WebGraph: cull the fetched subgraph to the
-// depths the viewer wants to see. Pure functions over plain data — see
-// web-graph-filtering.test.ts. Kept separate from web-graph-selection (which
-// derives a highlight from a click) because filtering is its own growing
-// concern; further dimensions (incoming edges, hint status, …) will land here.
-
-// Cull the subgraph to the relation depths the viewer wants to see. Edges whose
-// value is excluded are dropped; then a BFS from the center over what remains
-// keeps only the nodes still connected to the viewer — so hiding the edge that
-// linked a friend-of-friend also drops that friend-of-friend instead of leaving
-// it floating. The center is always kept, so clearing every depth leaves a lone
-// you. Generic so callers pass their concrete node/edge types straight through.
+// Drops edges at excluded depths, then keeps only nodes still connected to the
+// center, so a friend-of-friend whose link was hidden leaves rather than
+// floating. The center always stays. Tested in web-graph-filtering.test.ts.
 export function filterSubgraphByValue<
   N extends { id: string },
   E extends { relatorId: string; relateeId: string; value: number },

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -135,21 +136,14 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
         <Button type="submit" disabled={submitting}>
           {submitting ? "Sending…" : "Verify your email"}
         </Button>
-        {step.kind === "error" && (
-          <p role="alert" className="text-base text-destructive">
-            {step.message}
-          </p>
-        )}
+        <ErrorText className="text-base">{step.kind === "error" && step.message}</ErrorText>
       </form>
     );
   } else {
     const checking = step.kind === "code-checking";
     const ready = codeInput.trim().length === INVITE_CODE_LENGTH;
     const codeError = step.kind === "enter-code" ? step.error : undefined;
-    // Hide the code field when it arrived prefilled from the invite link and
-    // is a complete code that hasn't errored — the user doesn't need to see
-    // or touch it (#419). A malformed or rejected prefilled code reveals the
-    // field so they can fix it; an empty (no-code) arrival shows it as normal.
+    // A complete code from the invite link stays hidden unless it errors (#419).
     const showCodeField = !prefilled || !ready || Boolean(codeError);
     content = (
       <form onSubmit={checkCode} className="flex w-full flex-col gap-3">
@@ -173,11 +167,7 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
         <Button type="submit" disabled={checking || !ready}>
           {checking ? "Checking…" : ready ? "Sign up!" : "Enter invite code…"}
         </Button>
-        {codeError && (
-          <p role="alert" className="text-base text-destructive">
-            {codeError}
-          </p>
-        )}
+        <ErrorText className="text-base">{codeError}</ErrorText>
       </form>
     );
   }

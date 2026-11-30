@@ -7,11 +7,9 @@ import { Avatar } from "@/components/avatar";
 import { Input } from "@/components/ui/input";
 import type { Intention } from "@/lib/api-types";
 
-// Phyllotaxis (sunflower) scatter: index 0 sits dead-centre and each
-// subsequent point spirals outward by the golden angle, which spreads N
-// points evenly across a disk with no clumping. Because the server hands
-// us intentions freshest-first, this lands the freshest one in the
-// middle — biggest, on top — and ages outward toward the rim.
+// A sunflower scatter: each point spirals out by the golden angle, spreading
+// evenly over a disk. Intentions arrive freshest first, so the freshest sits in
+// the middle.
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 // Percent of half-width the outermost point reaches. < 50 keeps chips
 // off the very edge so a hovered one has room to grow inward.
@@ -75,13 +73,11 @@ export function IntentionsCloud({ intentions }: { intentions: Intention[] }) {
         {placed.map(({ item, left, top, fontSize, baseZ, haystack }) => {
           const isHovered = hoveredId === item.id;
           const dimmed = q !== "" && !haystack.includes(q);
-          // Round to fixed precision so the server- and client-computed values
-          // stringify identically — Math.sin/cos can differ in the last ULP
-          // between the Node and browser engines, tripping a hydration mismatch.
+          // Math.sin/cos can differ in the last ULP between Node and the
+          // browser; rounding avoids a hydration mismatch.
           const lx = left.toFixed(3);
-          // The chip uses w-max (below) so it sizes to its content rather than
-          // shrink-fitting to the gap between its left% and the canvas edge —
-          // otherwise edge chips wrap narrow before translateX pulls them in.
+          // w-max below sizes the chip to its content, so edge chips don't wrap
+          // narrow.
           return (
             <Link
               key={item.id}
@@ -96,14 +92,9 @@ export function IntentionsCloud({ intentions }: { intentions: Intention[] }) {
                 top: `${top.toFixed(3)}%`,
                 fontSize: `${fontSize.toFixed(2)}px`,
                 zIndex: isHovered ? 100000 : baseZ,
-                // Resting chips stay centred on their point so the scatter reads
-                // evenly. On hover the anchor slides continuously with position:
-                // translateX(-left%) maps a chip at 0/50/100% across the canvas
-                // to a 0/-50/-100% self-anchor, so a centred chip doesn't move
-                // and grows both ways while edge chips anchor their inner edge
-                // and grow inward — proportional to how close to the edge they
-                // are, no abrupt switch. transform-origin tracks it so the scale
-                // grows the same direction.
+                // At rest a chip centres on its point. On hover the anchor tracks
+                // position, translateX(-left%), so a centred chip grows both
+                // ways and an edge chip grows inward. transform-origin follows.
                 transform: `translate(${isHovered ? `-${lx}%` : "-50%"}, -50%) scale(${isHovered ? 1.45 : 1})`,
                 transformOrigin: `${lx}% center`,
               }}

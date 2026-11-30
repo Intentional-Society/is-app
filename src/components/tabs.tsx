@@ -1,9 +1,7 @@
 import { cn } from "@/lib/utils";
 
-// Shared tab chrome for /me and the welcome profile step. Rendering
-// element follows docs/strategy-ui.md "Buttons vs anchors": pass href
-// when a tab changes the URL (/me's #profile/#settings anchors), or
-// onClick when it only swaps panels in place (welcome step).
+// Pass href when a tab changes the URL, onClick when it only swaps panels
+// (docs/strategy-ui.md, "Buttons vs anchors").
 
 export function TabBar({ ariaLabel, children }: { ariaLabel: string; children: React.ReactNode }) {
   return (

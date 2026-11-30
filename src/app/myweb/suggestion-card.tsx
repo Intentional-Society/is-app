@@ -21,11 +21,7 @@ const reasonText = (reason: RelationCandidate["reason"]): string | null => {
   }
 };
 
-// Corner indicator: a soft-pink right triangle in the card's top-right
-// with a punched-out circle (filled with the card background so it
-// reads as transparent) and a darker exclamation point inside it.
-// Triangle vertices in the 32×32 viewBox: (0,0), (32,0), (32,32) —
-// right-angle at the top-right corner; circle sits near the centroid.
+// A pink corner triangle with an exclamation point in a card-colored circle.
 function ReasonIndicator({ text }: { text: string }) {
   return (
     <Tooltip.Root>

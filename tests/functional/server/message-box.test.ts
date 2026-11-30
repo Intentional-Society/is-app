@@ -1,13 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { User } from "@supabase/supabase-js";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
-
-import { createServerClient } from "@supabase/ssr";
 
 import { MESSAGE_BOX_FEATURE, MESSAGE_BOX_MAX_LENGTH, MESSAGE_BOX_MAX_PROMPT_LENGTH } from "@/lib/program-features";
 import app from "@/server/api";
@@ -23,71 +20,13 @@ import {
 } from "@/server/schema";
 import { E2E_ACCOUNTS } from "@/server/test-reset";
 
-const mockCreateServerClient = vi.mocked(createServerClient);
-
-const fakeUser = (id: string): User =>
-  ({
-    id,
-    email: `${id}@testfake.local`,
-    user_metadata: {},
-    app_metadata: {},
-    aud: "authenticated",
-    created_at: "2026-01-01T00:00:00Z",
-  }) as User;
-
-const authAs = (userId: string | null) => {
-  mockCreateServerClient.mockReturnValue({
-    auth: {
-      getUser: vi.fn().mockResolvedValue({
-        data: { user: userId ? fakeUser(userId) : null },
-        error: null,
-      }),
-    },
-    // biome-ignore lint/suspicious/noExplicitAny: test mock shape
-  } as any);
-};
+import { authAs, cleanup, createProgram, createUser, fakeUser, jsonInit } from "./helpers";
 
 // A session for an admin row that is also a seeded e2e account. The account is
 // flagged by email or by the e2e_account app_metadata claim; either one caps
 // its admin powers (auth-middleware.ts).
-const authAsE2EAdmin = (userId: string, via: "email" | "claim") => {
-  mockCreateServerClient.mockReturnValue({
-    auth: {
-      getUser: vi.fn().mockResolvedValue({
-        data: {
-          user: {
-            ...fakeUser(userId),
-            email: via === "email" ? E2E_ACCOUNTS.admin : `${userId}@testfake.local`,
-            app_metadata: via === "claim" ? { e2e_account: true } : {},
-          } as User,
-        },
-        error: null,
-      }),
-    },
-    // biome-ignore lint/suspicious/noExplicitAny: test mock shape
-  } as any);
-};
-
-const insertUserAndProfile = async (
-  id: string,
-  opts: { isAdmin?: boolean; displayName?: string; hidden?: boolean; deactivated?: boolean } = {},
-) => {
-  await db.execute(
-    sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${id}::uuid, ${`${id}@testfake.local`}, false, false)`,
-  );
-  await db.insert(profiles).values({
-    id,
-    isAdmin: opts.isAdmin ?? false,
-    displayName: opts.displayName ?? null,
-    hidden: opts.hidden ?? false,
-    deactivatedAt: opts.deactivated ? new Date() : null,
-  });
-};
-
-const deleteUserAndProfile = async (id: string) => {
-  await db.delete(profiles).where(eq(profiles.id, id));
-  await db.execute(sql`DELETE FROM auth.users WHERE id = ${id}::uuid`);
-};
+const authAsE2EAdmin = (userId: string, via: "email" | "claim") =>
+  authAs(fakeUser(userId, via === "email" ? { email: E2E_ACCOUNTS.admin } : { app_metadata: { e2e_account: true } }));
 
 type Box = {
   visibility: "members" | "admins";
@@ -103,40 +42,21 @@ describe("Message box program feature", () => {
   let participant: string;
   let outsider: string;
   let programId: string;
-  let createdProgramIds: string[];
-  let createdUserIds: string[];
-
-  const jsonInit = (method: string, body: unknown): RequestInit => ({
-    method,
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
 
   const boxUrl = (id = programId) => `/api/programs/${id}/message-box`;
   const getBox = async (): Promise<Box> => (await app.request(boxUrl())).json() as Promise<Box>;
   const postMessage = (body: unknown, id = programId) => app.request(boxUrl(id), jsonInit("POST", body));
 
   const seedProgram = async (opts: { attached?: boolean; archived?: boolean } = {}): Promise<string> => {
-    const id = randomUUID();
-    await db.insert(programs).values({
-      id,
-      slug: `mb-${id.slice(0, 8)}`,
-      name: "Message box test program",
-      archivedAt: opts.archived ? new Date() : null,
-    });
+    const id = await createProgram({ archivedAt: opts.archived ? new Date() : null });
     if (opts.attached ?? true) {
       await db.insert(programFeatures).values({ programId: id, featureKey: MESSAGE_BOX_FEATURE });
     }
-    createdProgramIds.push(id);
     return id;
   };
 
-  const seedUser = async (opts: Parameters<typeof insertUserAndProfile>[1] = {}): Promise<string> => {
-    const id = randomUUID();
-    await insertUserAndProfile(id, opts);
-    createdUserIds.push(id);
-    return id;
-  };
+  const seedUser = ({ deactivated, ...opts }: Parameters<typeof createUser>[0] & { deactivated?: boolean } = {}) =>
+    createUser({ ...opts, deactivatedAt: deactivated ? new Date() : null });
 
   const seedMessage = async (authorId: string, body = "hello", id = programId) => {
     const [row] = await db
@@ -146,6 +66,11 @@ describe("Message box program feature", () => {
     return row.id;
   };
 
+  const row = async (messageId: string) =>
+    (await db.select().from(messageBoxMessages).where(eq(messageBoxMessages.id, messageId)))[0];
+  const slugOf = async (id: string) =>
+    (await db.select({ slug: programs.slug }).from(programs).where(eq(programs.id, id)))[0].slug;
+
   const setVisibilityDirect = (visibility: "members" | "admins", id = programId) =>
     db
       .insert(messageBoxSettings)
@@ -153,8 +78,6 @@ describe("Message box program feature", () => {
       .onConflictDoUpdate({ target: messageBoxSettings.programId, set: { visibility } });
 
   beforeEach(async () => {
-    createdProgramIds = [];
-    createdUserIds = [];
     admin = await seedUser({ isAdmin: true });
     participant = await seedUser({ displayName: "Pat Participant" });
     outsider = await seedUser({ displayName: "Olive Outsider" });
@@ -162,15 +85,7 @@ describe("Message box program feature", () => {
     await db.insert(profilePrograms).values({ profileId: participant, programId });
   });
 
-  afterEach(async () => {
-    mockCreateServerClient.mockReset();
-    if (createdProgramIds.length > 0) {
-      // program_features, message_box_settings and message_box_messages cascade.
-      await db.delete(profilePrograms).where(inArray(profilePrograms.programId, createdProgramIds));
-      await db.delete(programs).where(inArray(programs.id, createdProgramIds));
-    }
-    for (const id of createdUserIds) await deleteUserAndProfile(id);
-  });
+  afterEach(cleanup);
 
   describe("access rule", () => {
     it("requires sign-in", async () => {
@@ -330,15 +245,13 @@ describe("Message box program feature", () => {
   describe("PATCH /api/programs/:id/message-box/messages/:messageId (edit your own)", () => {
     const edit = (messageId: string, body: unknown, id = programId) =>
       app.request(`${boxUrl(id)}/messages/${messageId}`, jsonInit("PATCH", body));
-    const bodyOf = async (messageId: string) =>
-      (await db.select().from(messageBoxMessages).where(eq(messageBoxMessages.id, messageId)))[0];
 
     it("lets the author rewrite their message, trimmed, keeping its timestamp and place", async () => {
       const messageId = await seedMessage(participant, "first draft");
-      const before = await bodyOf(messageId);
+      const before = await row(messageId);
       authAs(participant);
       expect((await edit(messageId, { body: "  better draft  " })).status).toBe(200);
-      const after = await bodyOf(messageId);
+      const after = await row(messageId);
       expect(after.body).toBe("better draft");
       expect(after.createdAt).toEqual(before.createdAt);
       expect(after.authorId).toBe(participant);
@@ -350,7 +263,7 @@ describe("Message box program feature", () => {
       const messageId = await seedMessage(other, "theirs");
       authAs(participant);
       expect((await edit(messageId, { body: "hijack" })).status).toBe(404);
-      expect((await bodyOf(messageId)).body).toBe("theirs");
+      expect((await row(messageId)).body).toBe("theirs");
     });
 
     it("gives admins no right to edit another member's message", async () => {
@@ -358,7 +271,7 @@ describe("Message box program feature", () => {
       const messageId = await seedMessage(participant, "mine");
       authAs(admin);
       expect((await edit(messageId, { body: "admin edit" })).status).toBe(404);
-      expect((await bodyOf(messageId)).body).toBe("mine");
+      expect((await row(messageId)).body).toBe("mine");
     });
 
     it("403s an author who is no longer a participant", async () => {
@@ -366,7 +279,7 @@ describe("Message box program feature", () => {
       await db.update(profilePrograms).set({ leftAt: new Date() }).where(eq(profilePrograms.profileId, participant));
       authAs(participant);
       expect((await edit(messageId, { body: "new" })).status).toBe(403);
-      expect((await bodyOf(messageId)).body).toBe("old");
+      expect((await row(messageId)).body).toBe("old");
     });
 
     it("only edits through the message's own program", async () => {
@@ -375,7 +288,7 @@ describe("Message box program feature", () => {
       const messageId = await seedMessage(participant, "here");
       authAs(participant);
       expect((await edit(messageId, { body: "there" }, other)).status).toBe(404);
-      expect((await bodyOf(messageId)).body).toBe("here");
+      expect((await row(messageId)).body).toBe("here");
     });
 
     it.each([
@@ -386,7 +299,7 @@ describe("Message box program feature", () => {
       const messageId = await seedMessage(participant, "keep");
       authAs(participant);
       expect((await edit(messageId, payload)).status).toBe(400);
-      expect((await bodyOf(messageId)).body).toBe("keep");
+      expect((await row(messageId)).body).toBe("keep");
     });
 
     it("404s a missing or malformed message id, and requires sign-in and the feature", async () => {
@@ -419,9 +332,6 @@ describe("Message box program feature", () => {
       (await (await app.request(archivedUrl())).json()) as {
         messages: Array<{ id: string; body: string; archivedAt: string; author: { id: string } }>;
       };
-    const row = async (messageId: string) =>
-      (await db.select().from(messageBoxMessages).where(eq(messageBoxMessages.id, messageId)))[0];
-
     it("hides an archived message from the program page for everyone, admins included, but keeps the row", async () => {
       await setVisibilityDirect("members");
       const keep = await seedMessage(participant, "keep");
@@ -578,7 +488,7 @@ describe("Message box program feature", () => {
       authAs(admin);
       const res = await app.request(`${adminBox()}/messages/${messageId}`, { method: "DELETE" });
       expect(res.status).toBe(200);
-      expect(await db.select().from(messageBoxMessages).where(eq(messageBoxMessages.id, messageId))).toEqual([]);
+      expect(await row(messageId)).toBeUndefined();
     });
 
     it("only deletes an archived message: deleting a visible one is a harmless 404, e.g. after another admin restored it", async () => {
@@ -586,7 +496,7 @@ describe("Message box program feature", () => {
       authAs(admin);
       const res = await app.request(`${adminBox()}/messages/${messageId}`, { method: "DELETE" });
       expect(res.status).toBe(404);
-      expect(await db.select().from(messageBoxMessages).where(eq(messageBoxMessages.id, messageId))).toHaveLength(1);
+      expect(await row(messageId)).toBeDefined();
     });
 
     it("404s a delete from a non-admin, even the message's own author", async () => {
@@ -594,7 +504,7 @@ describe("Message box program feature", () => {
       authAs(participant);
       const res = await app.request(`${adminBox()}/messages/${messageId}`, { method: "DELETE" });
       expect(res.status).toBe(404);
-      expect(await db.select().from(messageBoxMessages).where(eq(messageBoxMessages.id, messageId))).toHaveLength(1);
+      expect(await row(messageId)).toBeDefined();
     });
 
     it("only deletes a message through its own program", async () => {
@@ -604,7 +514,7 @@ describe("Message box program feature", () => {
       authAs(admin);
       const res = await app.request(`${adminBox(other)}/messages/${messageId}`, { method: "DELETE" });
       expect(res.status).toBe(404);
-      expect(await db.select().from(messageBoxMessages).where(eq(messageBoxMessages.id, messageId))).toHaveLength(1);
+      expect(await row(messageId)).toBeDefined();
     });
 
     it("404s deleting a message that doesn't exist", async () => {
@@ -758,30 +668,24 @@ describe("Message box program feature", () => {
   });
 
   describe("program page data", () => {
+    const featuresOf = async (id: string) =>
+      (
+        (await (await app.request(`/api/programs/by-slug/${await slugOf(id)}`)).json()) as {
+          program: { features: string[] };
+        }
+      ).program.features;
+
     it("lists attached feature keys on GET /api/programs/by-slug/:slug", async () => {
       const bare = await seedProgram({ attached: false });
-      const [withBox] = await db.select({ slug: programs.slug }).from(programs).where(eq(programs.id, programId));
-      const [withoutBox] = await db.select({ slug: programs.slug }).from(programs).where(eq(programs.id, bare));
-
       authAs(outsider);
-      const a = (await (await app.request(`/api/programs/by-slug/${withBox.slug}`)).json()) as {
-        program: { features: string[] };
-      };
-      expect(a.program.features).toEqual([MESSAGE_BOX_FEATURE]);
-      const b = (await (await app.request(`/api/programs/by-slug/${withoutBox.slug}`)).json()) as {
-        program: { features: string[] };
-      };
-      expect(b.program.features).toEqual([]);
+      expect(await featuresOf(programId)).toEqual([MESSAGE_BOX_FEATURE]);
+      expect(await featuresOf(bare)).toEqual([]);
     });
 
     it("ignores attachment rows whose key left the registry", async () => {
       await db.insert(programFeatures).values({ programId, featureKey: "retired-feature" });
-      const [row] = await db.select({ slug: programs.slug }).from(programs).where(eq(programs.id, programId));
       authAs(outsider);
-      const body = (await (await app.request(`/api/programs/by-slug/${row.slug}`)).json()) as {
-        program: { features: string[] };
-      };
-      expect(body.program.features).toEqual([MESSAGE_BOX_FEATURE]);
+      expect(await featuresOf(programId)).toEqual([MESSAGE_BOX_FEATURE]);
     });
   });
 

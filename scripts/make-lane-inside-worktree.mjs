@@ -1,38 +1,20 @@
 #!/usr/bin/env node
-// Configure the CURRENT git worktree as an isolated "lane" so several
-// worktrees can run `npm run dev` / `npm test` / `npm run test:e2e` in
-// parallel without clobbering each other's database, auth, or ports.
+// Configures the current worktree as an isolated "lane", with its own Supabase
+// stack and ports, so worktrees can run dev and tests in parallel. One stack
+// per worktree is the only real isolation: the stack is a singleton on fixed
+// ports, GoTrue and Storage can't be multi-tenanted, and e2e wipes the DB.
 //
-// Background: the local Supabase stack is a singleton keyed by `project_id`
-// (config.toml) on fixed host ports, and e2e wipes the DB via
-// /api/_test/reset. Two worktrees sharing one stack therefore step on each
-// other. GoTrue/Storage can't be multi-tenanted, so the only true isolation
-// is one full stack per worktree — that's a "lane".
+// The lane comes from the directory name (is-app → 1, is-app-2 → 2, …). Lane N
+// shifts every port by N*100 and renames the Supabase project. Run once, after
+// `git worktree add`, `npm install` and `npm run setup`. An unconfigured
+// checkout keeps the default ports; making the base worktree lane 1 frees them.
 //
-// A lane is derived from the worktree directory name:
-//   is-app      -> lane 1 (the base worktree)
-//   is-app-2    -> lane 2
-//   is-app-3    -> lane 3
-// Lane N shifts every port by N*100 and renames the Supabase project, so
-// the existing dev:db / migrate / seed flow isolates itself with no other
-// changes. This script is the one-time, in-place configure step you run
-// AFTER `git worktree add` + `npm install` + `npm run setup`.
-//
-// A checkout where this script never ran keeps the Supabase default ports
-// (54321…, dev 3000). Making the base worktree lane 1 frees those defaults
-// for other Supabase projects.
-//
-// It writes only this worktree's .env.local (gitignored), so no tracked file
-// changes:
-//   - SUPABASE_PROJECT_ID, the SUPABASE_*_PORT values and the two auth URLs.
-//     The Supabase CLI applies SUPABASE_<SECTION>_<KEY> env vars over
-//     supabase/config.toml and loads .env.local itself.
-//   - NEXT_PUBLIC_SUPABASE_URL and DATABASE_URL for the app, plus
-//     LANE_DEV_PORT — the port `npm run dev` binds, which the e2e suite reuses
-//     (playwright.config.ts targets it instead of starting a second server).
-//
-// Local Supabase keys are deterministic across stacks (fixed demo JWT
-// secret), so only URLs/ports change — never the keys.
+// Writes only this worktree's gitignored .env.local:
+//   - SUPABASE_PROJECT_ID, the SUPABASE_*_PORT values and the two auth URLs,
+//     which the Supabase CLI applies over supabase/config.toml.
+//   - NEXT_PUBLIC_SUPABASE_URL, DATABASE_URL, and LANE_DEV_PORT, the dev
+//     server's port, which playwright.config.ts reuses.
+// Local keys are the same on every stack, so only URLs and ports change.
 //
 // Flags:
 //   --dry-run         print the planned changes; write nothing, touch no git
@@ -144,10 +126,8 @@ function setEnvLine(text, key, value) {
   return `${text}${sep}${line}\n`;
 }
 
-// The auth URLs point interactive auth flows at this lane's dev server. (e2e
-// reuses that same dev server and doesn't depend on the allow-list for the
-// password-login flows the suite exercises.) ensure-supabase.mjs warns when
-// a later config.toml change leaves them stale.
+// Points interactive auth flows at this lane's dev server. ensure-supabase.mjs
+// warns when a config.toml change leaves them stale.
 function laneEnv(config) {
   const authUrls = laneAuthUrls(config, devPort);
   if (!authUrls) fail("expected site_url and additional_redirect_urls in config.toml's [auth] section");

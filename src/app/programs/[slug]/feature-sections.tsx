@@ -4,10 +4,8 @@ import { MESSAGE_BOX_FEATURE } from "@/lib/program-features";
 
 import { MessageBoxFallback, MessageBoxSection } from "./message-box-section";
 
-// One section per attached program feature (docs/design-programs.md,
-// "Rendering"). Each is an async Server Component in its own <Suspense>, so
-// sections fetch in parallel and a slow one delays only itself. A new feature
-// adds its section here; the page itself stays feature-agnostic.
+// One section per attached feature (docs/design-programs.md, "Rendering"), each
+// in its own <Suspense> so a slow one delays only itself.
 export function FeatureSections({ programId, features }: { programId: string; features: string[] }) {
   return (
     <>

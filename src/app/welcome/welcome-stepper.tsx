@@ -9,10 +9,7 @@ const STEPS = [
   { path: "/myweb", label: "My Web" },
 ];
 
-// Progress indicator for the welcome flow. Uses the pathname rather than
-// a prop because the layout that renders it is shared across all step
-// routes. The /welcome index redirects before render, so an unmatched
-// pathname renders nothing.
+// Reads the pathname, since a shared layout renders it.
 export function WelcomeStepper() {
   const pathname = usePathname();
   const current = STEPS.findIndex((step) => pathname.startsWith(step.path));

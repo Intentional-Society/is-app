@@ -1,33 +1,16 @@
 #!/usr/bin/env node
-// Pushes auth email templates from supabase/templates/ to the hosted
-// Supabase project via the Management API. Repo files are the source
-// of truth — re-run this script after editing any template or its
-// subject in supabase/templates/templates.manifest.mjs.
-//
-// Local dev does not need this script: supabase/config.toml wires the
-// same files into the local stack, and `supabase start` reads them on
-// startup (a stack restart is required after edits — see config.toml).
+// Pushes the auth email templates in supabase/templates/ to the hosted project
+// via the Management API. Re-run after editing a template or a subject in
+// templates.manifest.mjs. Local dev reads the same files through config.toml.
 //
 // Usage:
 //   node scripts/update-email-templates.mjs --dry-run    # print what would be sent
-//   node scripts/update-email-templates.mjs --download   # snapshot the current hosted templates to supabase/templates/_remote-snapshot/
+//   node scripts/update-email-templates.mjs --download   # snapshot the hosted templates to supabase/templates/_remote-snapshot/
 //   node scripts/update-email-templates.mjs              # PATCH the hosted project
 //
-// Recommended first-time workflow: --download once (so you have the
-// pre-customization content), then run without flags to push.
-//
-// SUPABASE_ACCESS_TOKEN is read from .env.prod (gitignored via .env.*),
-// the prod-targeting convention for operator scripts. Workflow:
-//
-//   1. Generate a token at https://supabase.com/dashboard/account/tokens.
-//   2. Create .env.prod in the repo root with:
-//        SUPABASE_ACCESS_TOKEN=<the token>
-//   3. Run the script.
-//   4. Delete .env.prod when done — the token grants account-wide
-//      access, treat the file as temporary.
-//
-// See docs/doc-supabase.md → "Personal access token (Management API)"
-// for blast radius and rotation.
+// SUPABASE_ACCESS_TOKEN comes from .env.prod. The token is account-wide, so
+// create the file for the run and delete it after. See docs/doc-supabase.md,
+// "Personal access token (Management API)".
 
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -84,20 +67,14 @@ if (download) {
   }
   const config = await res.json();
 
-  // Single-slot, always overwritten. Git provides the time dimension
-  // via commit history; the filesystem doesn't need to. Wipe and
-  // recreate so types that aren't currently set on the hosted project
-  // don't linger as stale files from a previous run.
+  // Recreated each time, so types no longer set remotely don't linger; git
+  // keeps the history.
   const snapshotDir = join(templatesDir, "_remote-snapshot");
   await rm(snapshotDir, { recursive: true, force: true });
   await mkdir(snapshotDir, { recursive: true });
 
-  // CodeQL flags the writeFile calls below as "remote data → file
-  // system" (js/http-to-file-access). The remote source is
-  // api.supabase.com authenticated with our personal access token; the
-  // destination paths are deterministic constants from ALL_TYPES.
-  // Writing the auth config to disk is the literal purpose of
-  // --download — snapshotting prod for diff review.
+  // CodeQL flags js/http-to-file-access here. The source is authenticated
+  // api.supabase.com, the paths are constants, and writing them is the point.
   const subjects = {};
   let contentCount = 0;
   for (const type of ALL_TYPES) {
@@ -121,10 +98,7 @@ if (download) {
   process.exit(0);
 }
 
-// Management API field naming follows GoTrue's config keys —
-// `mailer_subjects_<type>` and `mailer_templates_<type>_content`.
-// The Supabase template type names (magic_link, confirmation,
-// recovery, …) are the same as in TEMPLATES.
+// GoTrue's config keys, with the template types as in TEMPLATES.
 const payload = {};
 for (const [type, { subject, file }] of Object.entries(TEMPLATES)) {
   const html = await readFile(join(templatesDir, file), "utf8");
@@ -145,11 +119,8 @@ if (dryRun) {
   process.exit(0);
 }
 
-// CodeQL flags the body below as "file data → outbound network"
-// (js/file-access-to-http). The file data is committed, code-reviewed
-// template HTML; the destination is authenticated api.supabase.com.
-// Sending repo templates to the hosted project is the literal purpose
-// of the push.
+// CodeQL flags js/file-access-to-http here. The data is reviewed template HTML
+// bound for authenticated api.supabase.com, which is the point.
 const res = await fetch(API_URL, {
   method: "PATCH",
   headers: {

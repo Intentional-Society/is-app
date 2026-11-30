@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 
-// Native <details> disclosure for the /about sections — starts closed, no
-// client JS. The title stays an <h2> so it keeps its heading role inside
-// the <summary>. Chevron treatment matches the agreements accordion; the
-// surface matches a dialog (bg-popover + hairline ring). `accessory`
-// renders beside the title (e.g. the version pill on Changelog).
+// A native <details>, closed by default, with no client JS. The title stays an
+// <h2> inside the <summary>. `accessory` renders beside the title.
 export function CollapsibleSection({
   title,
   accessory,

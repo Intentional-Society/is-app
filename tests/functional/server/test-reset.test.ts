@@ -1,8 +1,5 @@
-// The e2e reset endpoint's gate and request validation. What a reset
-// writes is exercised by every e2e run (its read-back tripwire fails
-// the run when a profile doesn't match), not here: these tests stop
-// before the database, because the rows a reset touches belong to the
-// seeded e2e accounts that a concurrent e2e run is using.
+// The reset endpoint's gate and validation only. Its writes would hit accounts
+// a concurrent e2e run is using; e2e's tripwire covers them.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 

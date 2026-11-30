@@ -1,10 +1,7 @@
 import { expect, test } from "./helpers/fixtures";
 
-// The response headers next.config.ts attaches to every route
-// (docs/strategy-security.md → HTTP headers). They exist only in the
-// served response, so nothing short of a request against a running
-// build shows that the config still applies them — to a page and to an
-// API route alike.
+// next.config.ts's headers (docs/strategy-security.md), which only a request
+// to a running build can show, on a page and an API route.
 
 for (const path of ["/signin", "/api/version"]) {
   test(`${path} is served with the security headers`, async ({ request, baseURL }) => {

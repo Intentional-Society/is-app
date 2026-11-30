@@ -4,10 +4,7 @@ import { RELATION_VALUE_LABELS, RELATION_VALUES, type RelationValue } from "@/li
 
 import { type RelationValueFilter, SPACING_MAX, SPACING_MIN, SPACING_STEP } from "./query-keys";
 
-// The in-canvas view controls: the hops toggle, the relation-depth filter pills,
-// and the spacing slider. Presentational — all state lives in WebGraph, which
-// owns the query, the cull, and the spacing; this just renders it and reports
-// intent back through the callbacks.
+// The hops toggle, depth pills and spacing slider; WebGraph owns the state.
 export function WebGraphControls({
   hops,
   onHopsChange,

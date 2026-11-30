@@ -13,10 +13,8 @@ import { SettingsSections } from "./settings-sections";
 
 type TabId = "profile" | "settings";
 
-// Anchor-link tabs (#376): /me#profile and /me#settings are shareable
-// addresses for the two halves of the page. Both panels stay mounted —
-// switching tabs must not drop half-typed form state — so the inactive
-// one is display-hidden rather than unmounted.
+// /me#profile and /me#settings (#376). Both panels stay mounted, so switching
+// tabs keeps half-typed form state.
 export function MeTabs({ profile }: { profile: NonNullable<Me["profile"]> }) {
   const [tab, setTab] = useState<TabId>("profile");
 

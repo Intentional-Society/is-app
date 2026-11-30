@@ -1,12 +1,9 @@
 import { expect, test } from "./helpers/fixtures";
 import { TIMEOUT_MS } from "./helpers/session";
 
-// These tests exercise the invite UI end-to-end against the worker's
-// seeded account. The `member` reset deletes the account's invites
-// before each test, so the invite-count assertions hold regardless of
-// CI retries or prior tests. /signup is partially stubbed because we
-// don't want to drive Inbucket for every run — the magic-link callback
-// itself is covered by functional tests.
+// The `member` reset deletes the account's invites, so counts hold across
+// retries. /signup's email step is stubbed; functional tests cover the
+// callback.
 
 test.describe("invites — authed member flow", () => {
   test.use({ user: "member" });
@@ -93,11 +90,8 @@ test.describe("/signup — unauthed invite flow", () => {
       const guestPage = await guestContext.newPage();
 
       try {
-        // Intercept only the OTP call — let /api/invites/:code/check hit
-        // the real app so it returns the real note from the DB.
-        // Note the regex (not a glob): supabase-js sends the redirect URL
-        // as ?redirect_to=..., and Playwright's **/auth/v1/otp glob does
-        // not match URLs that have a query string. A regex matches both.
+        // Only the OTP call; the invite check hits the real app. A regex,
+        // since the glob wouldn't match the ?redirect_to= query string.
         await guestPage.route(/\/auth\/v1\/otp(\?|$)/, (route) =>
           route.fulfill({
             status: 200,

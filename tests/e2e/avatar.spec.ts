@@ -6,10 +6,8 @@ import { expect, test } from "./helpers/fixtures";
 // circular crop, and it is stored and rendered. The `member` reset
 // clears any picture an earlier run left on the account.
 
-// The canary: opt out of the suite-wide /_next/image stub so this spec
-// drives the real optimizer → Storage → render path end to end. The
-// naturalWidth assertion below would catch the optimizer rejecting the
-// upstream image (e.g. #469). See tests/e2e/helpers/fixtures.ts.
+// The canary for the real optimizer → Storage path, which the suite otherwise
+// stubs. naturalWidth catches the optimizer rejecting the image (#469).
 test.use({ user: "member", mockImages: false });
 
 // A genuine PNG (240×240, one flat colour) so the browser's

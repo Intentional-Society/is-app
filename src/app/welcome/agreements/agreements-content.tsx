@@ -1,10 +1,6 @@
-// Static, in-repo agreements content. Editing the wording is a deploy.
-// AGREEMENTS_UPDATED_AT records when the text last changed; it is
-// defined here for a future version-gate (re-prompting members after a
-// revision) that is intentionally not wired up yet. See
-// docs/design-welcome.md. Bump the constant whenever the text below
-// changes so the version-gate has the right value to compare against
-// once it is enabled.
+// Bump AGREEMENTS_UPDATED_AT with any change to the text. It is kept for a
+// version gate that would re-prompt members, not yet built
+// (docs/design-welcome.md).
 export const AGREEMENTS_UPDATED_AT = new Date("2026-05-19T00:00:00Z");
 
 const INTENTIONS = [

@@ -6,28 +6,25 @@ import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ConfirmButton } from "@/components/confirm-button";
+import { ErrorText } from "@/components/error-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
-import type { AdminProgramDetail } from "@/lib/api-types";
+import type { AdminProgramDetail, AdminProgramUpdate } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
+import { readJson } from "@/lib/read-json";
 
 import { ProgramEmailsPanel } from "./program-emails-panel";
 import { ProgramFeaturesPanel } from "./program-features-panel";
 
 const programQueryKey = (id: string) => ["admin", "programs", id] as const;
 
-const fetchProgram = async (id: string): Promise<AdminProgramDetail> => {
-  const res = await apiClient.api.admin.programs[":id"].$get({ param: { id } });
-  // Distinct sentinel so the caller can tell "missing" from "broke".
-  if (res.status === 404) throw new Error("not_found");
-  if (!res.ok) throw new Error(`admin/programs/${id}: ${res.status}`);
-  const body = await res.json();
-  return body.program;
-};
+// A 404 throws "not_found", so the caller can tell "missing" from "broke".
+const fetchProgram = async (id: string): Promise<AdminProgramDetail> =>
+  (await readJson(await apiClient.api.admin.programs[":id"].$get({ param: { id } }), `admin/programs/${id}`)).program;
 
 export function ProgramDetail({ programId }: { programId: string }) {
   const query = useQuery({
@@ -41,11 +38,10 @@ export function ProgramDetail({ programId }: { programId: string }) {
     return <p className="w-full max-w-xl text-sm text-muted-foreground">Loading…</p>;
   }
   if (query.isError) {
-    const missing = query.error instanceof Error && query.error.message === "not_found";
     return (
-      <p role="alert" className="w-full max-w-xl text-sm text-destructive">
-        {missing ? "Program not found." : "Couldn't load this program."}
-      </p>
+      <ErrorText className="w-full max-w-xl">
+        {query.error.message === "not_found" ? "Program not found." : "Couldn't load this program."}
+      </ErrorText>
     );
   }
 
@@ -67,109 +63,53 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: programQueryKey(program.id) });
+  const param = { id: program.id };
 
   const updateMutation = useMutation({
-    mutationFn: async (vars: {
-      name?: string;
-      slug?: string;
-      blurb?: string | null;
-      description?: string | null;
-      archived?: boolean;
-      signupsOpen?: boolean;
-      buttondownTag?: string | null;
-    }) => {
-      const res = await apiClient.api.admin.programs[":id"].$patch({
-        param: { id: program.id },
-        json: vars,
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(
-          body.error === "slug_conflict"
-            ? "A program with a similar name already exists."
-            : (body.error ?? `admin/programs PATCH: ${res.status}`),
-        );
-      }
-      return res.json();
-    },
+    mutationFn: async (json: AdminProgramUpdate) =>
+      readJson(await apiClient.api.admin.programs[":id"].$patch({ param, json }), "Failed to save program.", {
+        slug_conflict: "A program with a similar name already exists.",
+      }),
     onSuccess: () => {
       setEditError(null);
       invalidate();
     },
-    onError: (err) => {
-      setEditError(err instanceof Error ? err.message : "Failed to save program.");
-    },
+    onError: (err) => setEditError(err.message),
   });
 
-  const addMutation = useMutation({
-    mutationFn: async (profileId: string) => {
-      const res = await apiClient.api.admin.programs[":id"].participants.$post({
-        param: { id: program.id },
-        json: { profileId },
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(
-          body.error === "already_member"
-            ? "That member is already a participant."
-            : (body.error ?? `add participant: ${res.status}`),
-        );
-      }
-      return res.json();
-    },
+  const participantMutation = useMutation({
+    mutationFn: async ({ profileId, remove }: { profileId: string; remove?: boolean }) =>
+      remove
+        ? readJson(
+            await apiClient.api.admin.programs[":id"].participants[":profileId"].$delete({
+              param: { ...param, profileId },
+            }),
+            "Failed to remove participant.",
+          )
+        : readJson(
+            await apiClient.api.admin.programs[":id"].participants.$post({ param, json: { profileId } }),
+            "Failed to add participant.",
+            { already_member: "That member is already a participant." },
+          ),
     onSuccess: () => {
       setParticipantError(null);
       invalidate();
     },
-    onError: (err) => {
-      setParticipantError(err instanceof Error ? err.message : "Failed to add participant.");
-    },
-  });
-
-  const removeMutation = useMutation({
-    mutationFn: async (profileId: string) => {
-      const res = await apiClient.api.admin.programs[":id"].participants[":profileId"].$delete({
-        param: { id: program.id, profileId },
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? `remove participant: ${res.status}`);
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      setParticipantError(null);
-      invalidate();
-    },
-    onError: (err) => {
-      setParticipantError(err instanceof Error ? err.message : "Failed to remove participant.");
-    },
+    onError: (err) => setParticipantError(err.message),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiClient.api.admin.programs[":id"].$delete({
-        param: { id: program.id },
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(
-          body.error === "has_participants"
-            ? "Remove every participant before deleting this program."
-            : (body.error ?? `admin/programs DELETE: ${res.status}`),
-        );
-      }
-      return res.json();
-    },
+    mutationFn: async () =>
+      readJson(await apiClient.api.admin.programs[":id"].$delete({ param }), "Failed to delete program.", {
+        has_participants: "Remove every participant before deleting this program.",
+      }),
     onSuccess: () => {
       // The list cache still holds the deleted program; drop it, then
       // leave the now-dead detail page for the programs list.
       queryClient.invalidateQueries({ queryKey: ["admin", "programs"] });
       router.push("/admin/programs");
     },
-    onError: (err) => {
-      setDeleteError(err instanceof Error ? err.message : "Failed to delete program.");
-    },
+    onError: (err) => setDeleteError(err.message),
   });
 
   const trimmedName = name.trim();
@@ -274,11 +214,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
         >
           {updateMutation.isPending ? "Saving…" : "Save changes"}
         </Button>
-        {editError && (
-          <p role="alert" className="text-sm text-destructive">
-            {editError}
-          </p>
-        )}
+        <ErrorText>{editError}</ErrorText>
       </section>
 
       <section className="flex flex-col gap-3 rounded border border-border p-3">
@@ -333,14 +269,10 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
           label="Add a participant"
           triggerLabel="Pick a member…"
           selectedIds={participantIds}
-          onSelect={(m) => addMutation.mutate(m.id)}
-          disabled={addMutation.isPending}
+          onSelect={(m) => participantMutation.mutate({ profileId: m.id })}
+          disabled={participantMutation.isPending}
         />
-        {participantError && (
-          <p role="alert" className="text-sm text-destructive">
-            {participantError}
-          </p>
-        )}
+        <ErrorText>{participantError}</ErrorText>
         {program.participants.length === 0 ? (
           <p className="text-sm text-muted-foreground">No participants yet.</p>
         ) : (
@@ -357,8 +289,8 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
                   type="button"
                   variant="destructive"
                   size="xs"
-                  disabled={removeMutation.isPending}
-                  onClick={() => removeMutation.mutate(p.id)}
+                  disabled={participantMutation.isPending}
+                  onClick={() => participantMutation.mutate({ profileId: p.id, remove: true })}
                   className="ml-auto"
                 >
                   Remove
@@ -397,11 +329,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             triggerVariant="destructive"
           />
         </div>
-        {deleteError && (
-          <p role="alert" className="text-sm text-destructive">
-            {deleteError}
-          </p>
-        )}
+        <ErrorText>{deleteError}</ErrorText>
       </section>
     </div>
   );

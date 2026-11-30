@@ -1,10 +1,7 @@
 import { expect, test } from "./helpers/fixtures";
 
-// Every page sets a distinct <title> ("IS Web: <page>") so the browser
-// history stack and tab strip stay scannable (issue #425). This covers
-// the root-layout title template, a few static page titles, the
-// home-page default (bare brand, no prefix), and a dynamic title from
-// members/[id]'s generateMetadata.
+// Page titles (#425): the layout template, some static titles, the home
+// page's bare default, and a generateMetadata title.
 test.describe("page titles", () => {
   test("public pages carry distinct, prefixed titles", async ({ page }) => {
     await page.goto("/signin");
@@ -32,12 +29,8 @@ test.describe("page titles", () => {
       await page.goto("/intentions");
       await expect(page).toHaveTitle("IS Web: Current intentions");
 
-      // Dynamic title from members/[id]'s generateMetadata (not a static
-      // metadata export). We can't assert a real member's name — the only
-      // seeded members we control are hidden, and a hidden profile 404s
-      // from /members/:id, so its page is unviewable — so assert the
-      // deterministic not-found branch, which still proves
-      // generateMetadata drives the title.
+      // The seeded members are hidden and 404, so this asserts the not-found
+      // title, which still proves generateMetadata sets it.
       await page.goto("/members/no-such-member-page-titles-e2e");
       await expect(page).toHaveTitle("IS Web: Member not found");
     });

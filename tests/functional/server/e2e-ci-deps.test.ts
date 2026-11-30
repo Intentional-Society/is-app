@@ -1,14 +1,8 @@
-// Tests for scripts/e2e-ci-deps.mjs, which cuts the lockfile down to what
-// the e2e CI job imports.
+// Tests for scripts/e2e-ci-deps.mjs, which cuts the lockfile down to what e2e
+// CI imports; here for the node environment.
 //
-// The script is CI tooling rather than server code; the functional-server
-// Vitest project gives it the node environment it needs.
-//
-// Two describes run against the repo's real files: "the repo's lockfile" and
-// "the e2e code's imports". e2e.yml installs only the script's output, so e2e
-// code that loads a package outside E2E_CI_DEPS would pass locally (the full
-// node_modules has it) and fail in CI; the import scan makes that a failing
-// required check instead.
+// The import scan runs on the real e2e code: a package outside E2E_CI_DEPS
+// passes locally but fails in CI, so this makes it a failing required check.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";

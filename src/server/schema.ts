@@ -13,20 +13,16 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Supabase's auth.users table — referenced for FK purposes only.
-// drizzle-kit is configured with schemaFilter: ["public"] so it will
-// not attempt to create or alter this table.
+// For FKs only; drizzle-kit's schemaFilter keeps it from managing the table.
 const authSchema = pgSchema("auth");
 export const authUsers = authSchema.table("users", {
   id: uuid("id").primaryKey(),
   email: text("email"),
 });
 
-// All public tables have RLS enabled with no policies. Drizzle connects as the
-// `postgres` superuser, which bypasses RLS, so the app is unaffected. The
-// hosted Data API is also disabled (see docs/doc-supabase.md), so the anon /
-// authenticated roles have no path to these tables — RLS is the backstop in
-// case that toggle ever flips on.
+// Every public table has RLS on with no policies. Drizzle connects as
+// `postgres`, which bypasses RLS. With the Data API disabled
+// (docs/doc-supabase.md), RLS is the backstop if it's ever re-enabled.
 
 export const profiles = pgTable("profiles", {
   id: uuid("id")
@@ -42,15 +38,12 @@ export const profiles = pgTable("profiles", {
     onDelete: "set null",
   }),
   referredByLegacy: text("referred_by_legacy"),
-  // SQL column stays "avatar_url" until a rename migration lands; the
-  // TS name follows the post-#131 meaning — a Supabase Storage object
-  // path, not a URL. See docs/design-profile-pictures.md.
+  // A Storage object path (#131); the SQL column keeps its old name.
   avatarPath: text("avatar_url"),
   emergencyContact: text("emergency_contact"),
   isAdmin: boolean("is_admin").notNull().default(false),
-  // Hidden profiles are invisible to non-admin members everywhere —
-  // directory, suggestions, web, typeaheads. Admins still see them so
-  // the flag is reversible. See docs/devjournal.md (#168).
+  // Invisible to non-admins everywhere; admins see them, so it's reversible
+  // (#168).
   hidden: boolean("hidden").notNull().default(false),
   lastSignedAgreements: timestamp("last_signed_agreements", { withTimezone: true }),
   lastUpdatedProfile: timestamp("last_updated_profile", { withTimezone: true }),
@@ -58,14 +51,11 @@ export const profiles = pgTable("profiles", {
   currentIntention: text("current_intention"),
   intentionUpdatedAt: timestamp("intention_updated_at", { withTimezone: true }),
   lastUpdatedWeb: timestamp("last_updated_web", { withTimezone: true }),
-  // Buttondown subscriber id — populated lazily by the sync the first
-  // time it encounters this profile. Lookups by id are stable across
-  // member email changes; the cron PATCHes the subscriber's email when
-  // it sees a mismatch. See docs/design-buttondown.md.
+  // Set by the sync when it first finds the subscriber; stable across email
+  // changes.
   buttondownSubscriberId: text("buttondown_subscriber_id"),
-  // Set by the member themselves via POST /me/deactivate. Deactivated profiles
-  // are hidden from all member-facing views. Admins can reactivate by clearing
-  // the field. Distinct from `hidden` which is an admin-only test-account flag.
+  // Set by the member (POST /me/deactivate); hides them from members. Admins
+  // reactivate by clearing it. `hidden` is the admin's flag.
   deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
   hasPassword: boolean("has_password").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -81,38 +71,26 @@ export const programs = pgTable("programs", {
   name: text("name").notNull(),
   blurb: text("blurb"),
   description: text("description"),
-  // Archived programs are hidden from member-facing listings (admins
-  // still see them in /admin/programs). Set the timestamp instead of
-  // a boolean — it's strictly more information.
+  // Archived programs are hidden from members.
   archivedAt: timestamp("archived_at", { withTimezone: true }),
-  // Gates the member-facing self-serve join. Closed by default so a
-  // newly-created cohort or pod doesn't accidentally accept signups
-  // before the admin is ready; admin add-participant is unaffected.
+  // Gates self-serve joining, closed by default so a new program takes no
+  // signups before the admin is ready.
   signupsOpen: boolean("signups_open").notNull().default(false),
-  // Buttondown tag name for this program. NULL means "do not sync this
-  // program to Buttondown at all" — the per-program opt-in mechanism.
-  // The value is the exact tag string Buttondown stores; admins set it
-  // to match whatever tag the newsletter already uses for this program.
-  // See docs/design-buttondown.md.
+  // The exact Buttondown tag to manage; NULL keeps the program out of sync.
   buttondownTag: text("buttondown_tag"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
 
-// Lease-based concurrency lock for sync jobs (currently just Buttondown).
-// One row per actively held lock; the row is deleted on release, so the
-// table is empty when nothing is running. Acquire via INSERT ... ON
-// CONFLICT DO UPDATE WHERE expired (see docs/design-buttondown.md).
+// Lease locks for sync jobs: one row per held lock, deleted on release.
+// Acquired by INSERT … ON CONFLICT DO UPDATE WHERE expired.
 export const syncLocks = pgTable("sync_locks", {
   name: text("name").primaryKey(),
   lockedUntil: timestamp("locked_until", { withTimezone: true }).notNull(),
   acquiredBy: text("acquired_by").notNull(),
 }).enableRLS();
 
-// Soft-delete table: a row's existence records "Alice was ever joined
-// to this program"; leftAt distinguishes "currently joined" (NULL) from
-// "left, history preserved" (timestamp). assignedAt is set once on
-// first insert and never updated, so it survives leave/rejoin cycles
-// as the stable first-joined date.
+// Soft-deleted: leftAt is NULL while joined. assignedAt is the first join and
+// survives leave and rejoin.
 export const profilePrograms = pgTable(
   "profile_programs",
   {
@@ -144,8 +122,7 @@ export const invites = pgTable(
     }),
     redeemedAt: timestamp("redeemed_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    // SQL column stays "creator_value" until a rename migration lands;
-    // the TS-side name follows the post-review vocabulary.
+    // The SQL column keeps its old name.
     relationValue: integer("creator_value"),
   },
   (table) => [
@@ -161,8 +138,7 @@ export const invites = pgTable(
 export const relations = pgTable(
   "relations",
   {
-    // SQL columns stay rater_id / ratee_id until a rename migration
-    // lands; TS-side names follow the post-review vocabulary.
+    // The SQL columns keep their old names.
     relatorId: uuid("rater_id")
       .notNull()
       .references(() => profiles.id, { onDelete: "cascade" }),
@@ -206,11 +182,8 @@ export const inviteHints = pgTable(
   (table) => [primaryKey({ columns: [table.inviteId, table.relateeId] })],
 ).enableRLS();
 
-// Which program features are attached to which programs. A row means
-// attached; detaching deletes the row and leaves the feature's own data in
-// place, so reattaching restores it. Rows whose feature_key is missing from
-// the code registry (src/lib/program-features.ts) are ignored. See
-// docs/design-programs.md.
+// A row means attached. Detaching leaves the feature's data, so reattaching
+// restores it. Keys missing from src/lib/program-features.ts are ignored.
 export const programFeatures = pgTable(
   "program_features",
   {
@@ -223,11 +196,8 @@ export const programFeatures = pgTable(
   (table) => [primaryKey({ columns: [table.programId, table.featureKey] })],
 ).enableRLS();
 
-// Per-program settings for the message-box feature. A missing row means the
-// defaults: visibility 'admins' (messages stay admin-only until an admin opens
-// them to all members) and no prompt. `prompt` is markdown shown above the
-// textarea, e.g. "Won't be there at the next call?". Rows are written on first
-// change, not on attach.
+// Written on first change; a missing row means visibility 'admins' and no
+// prompt. `prompt` is markdown shown above the textarea.
 export const messageBoxSettings = pgTable(
   "message_box_settings",
   {
@@ -240,8 +210,7 @@ export const messageBoxSettings = pgTable(
   (table) => [check("message_box_settings_visibility", sql`${table.visibility} IN ('members', 'admins')`)],
 ).enableRLS();
 
-// Messages left in a program's message box. Both FKs cascade: deleting a
-// program or a member's account removes their messages with it.
+// Both FKs cascade.
 export const messageBoxMessages = pgTable(
   "message_box_messages",
   {
@@ -254,8 +223,7 @@ export const messageBoxMessages = pgTable(
       .references(() => profiles.id, { onDelete: "cascade" }),
     body: text("body").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    // Set = archived by an admin: kept in the database, hidden from the program
-    // page for everyone, shown only in the admin area where it can be restored.
+    // Archived by an admin: hidden from the program page, restorable.
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
   (table) => [index("message_box_messages_program_created_idx").on(table.programId, table.createdAt)],

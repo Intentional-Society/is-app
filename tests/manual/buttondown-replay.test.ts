@@ -28,17 +28,8 @@ type SeedEntry = { email_address: string; tags: string[]; unsubscribed?: true };
 // Normalization
 // ---------------------------------------------------------------------------
 
-// Replaces every Buttondown-assigned id with a stable, email-keyed
-// placeholder, so a sequence recorded against the real API and a
-// sequence produced by the fake (which mints its own ids) compare
-// equal. Also sorts subscriber-shaped arrays by email so list
-// ordering doesn't leak into the assertion.
-//
-// First pass collects (id, email_address) pairs from every
-// subscriber-shaped object anywhere in the tree. Second pass round-
-// trips through JSON to do a single string replace per id — covers
-// ids in nested objects, error messages, and anywhere else they
-// might appear. Third pass sorts subscriber arrays in place.
+// Swaps each id for an email-keyed placeholder, wherever it appears, and sorts
+// subscriber arrays by email, so the real and fake sequences compare equal.
 const normalizeSequence = (sequence: ProbeResult[]): ProbeResult[] => {
   const idToEmail = new Map<string, string>();
 
