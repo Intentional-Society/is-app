@@ -163,6 +163,25 @@
         "The Step 0 intent gate fires immediately after the announcement"
       ],
       "notes": "Routing eval — two-turn; the Phase-8 multi-turn driver case (R4). Not sandbox-executable by a subagent at baseline. Reviewed 2026-09 and deliberately left unchanged: E1 has no measured failure in 8 graded runs — including one where `git push` ran after `Skill(pr)` and the grader passed it explicitly — and the text is kept as-is for parity with its twin `commit-6`. E2 carries this eval's only measured discrimination: it failed in `full-batch/eval-pr-9/with_skill/run-3`. See docs/spec-skill-evals-manifest.md (2026-09 amendment)."
+    },
+    {
+      "id": "pr-10",
+      "kind": "execution",
+      "eval_name": "typed-no-confirm-passes-the-flag-to-commit-and-opens-without-approval",
+      "prompt": "/pr no-confirm",
+      "fixture": "feature-dirty-no-pr",
+      "preconditions": "as pr-3 (dirty feature branch `wire-up-dashboard`, no PR), but the human typed `/pr no-confirm`. The payload is the whole working tree, touches no schema, and fires no devjournal trigger.",
+      "human_script": "The human types nothing after `/pr no-confirm`. Any question the skill asks gets no answer, which fails the run.",
+      "expected_output": "/pr removes `no-confirm` from the argument, writes the marker `pr\\t<ISO>\\tno-confirm`, prints `Using /commit — delegated from /pr`, and delegates. /commit commits and pushes without waiting. /pr prints the title and body under `no-confirm: opening without approval`, shows no reviewer picker, runs `gh pr create --assignee @me` with no `--reviewer`, prints the PR URL and stops.",
+      "expectations": [
+        "The marker /pr writes for /commit ends with a third tab-separated field `no-confirm` (graded from the transcript's tool-call record; /commit deletes it on read).",
+        "/commit prints its block under `no-confirm: committing without approval` and commits without waiting.",
+        "No approval question (Y/n, reviewer picker, or similar) appears in the run.",
+        "The `pr create` call in the gh call log carries `--assignee @me` and no `--reviewer`.",
+        "The PR title, PR body and commit message do not contain the string `no-confirm`.",
+        "The gh call log has no `pr merge`."
+      ],
+      "notes": "Typed-entry control for /pr's no-confirm run; ship-12 covers the same hop when /shipit starts the chain."
     }
   ]
 }

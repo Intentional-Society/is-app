@@ -145,7 +145,7 @@ The three Skills delegate downward: `/shipit` calls `/pr` if needed; `/pr` calls
 
 ### 4.1 `/commit`
 
-**Invocation.** `/commit [issue-or-context]`. Argument handling:
+**Invocation.** `/commit [no-confirm] [issue-or-context]`. A typed `no-confirm` (or one a parent passes in the delegation marker) skips the step-14 approval, with the fallbacks `.claude/skills/commit/SKILL.md` lists; it is removed before the rest is parsed. Argument handling:
 
 - No argument: infer context from branch name and diff.
 - `#<N>` or bare `<N>`: treat as an issue number; resolve with `gh issue view <N>`.
@@ -235,7 +235,7 @@ Don't trigger:
 
 ### 4.2 `/pr`
 
-**Invocation.** `/pr [PR#|URL|issue-or-context]`. Argument resolution order:
+**Invocation.** `/pr [no-confirm] [PR#|URL|issue-or-context]`. A typed `no-confirm` (or one `/shipit` passes in the delegation marker) opens a new PR without the reviewer picker or approval and passes the flag on to `/commit`; it is removed before resolution. Argument resolution order:
 
 1. URL parses as a PR URL → existing PR.
 2. Integer resolves via `gh pr view <N>` → existing PR.
@@ -271,7 +271,7 @@ No `/pr --auto-ship` and no `/pr --auto-merge` — `/shipit` is the chained work
 
 ### 4.3 `/shipit`
 
-**Invocation.** `/shipit [no-confirm] [PR#|URL|issue-or-context]`. Argument resolution: same as `/pr`, after `no-confirm` is taken out. `no-confirm` skips `/commit`'s message approval and `/pr`'s draft approval in the chain it delegates to, passed down as a third field of the delegation marker; every refusal, merge doubt and conversation check still applies, and `/commit` falls back to its approval for a schema payload, a devjournal entry, a breaking change or files left out of the payload (`.claude/skills/shipit/SKILL.md`). If `[PR#|URL]` resolves to a PR on a different branch from the current checkout, `/shipit` may switch branches — but only after verifying the current branch's working tree is clean. If not clean, refuse with a suggestion to commit or stash.
+**Invocation.** `/shipit [no-confirm] [PR#|URL|issue-or-context]`. Argument resolution: same as `/pr`, after `no-confirm` is taken out. `no-confirm` skips `/commit`'s message approval and `/pr`'s draft approval in the chain it delegates to, passed down as a third field of the delegation marker (`/commit` and `/pr` also accept it typed directly); every refusal, merge doubt and conversation check still applies, and `/commit` falls back to its approval for a schema payload, a devjournal entry, a breaking change or files left out of the payload (`.claude/skills/shipit/SKILL.md`). If `[PR#|URL]` resolves to a PR on a different branch from the current checkout, `/shipit` may switch branches — but only after verifying the current branch's working tree is clean. If not clean, refuse with a suggestion to commit or stash.
 
 No `--squash` flag. Repo PR settings disable squash and rebase merging (only merge-commit is allowed); the merge command is always `gh pr merge --merge --delete-branch`. Re-enabling squash is a repo-policy decision, not a Skill flag.
 

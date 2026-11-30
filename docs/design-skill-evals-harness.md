@@ -144,7 +144,7 @@ file for the full rules.
   what the over-trigger controls check (CLAUDE.md, "AI Skills").
 - **Delegation, and the delegation hand-off file** — `/shipit` calls `/pr`, which calls `/commit`.
   Before each hop the parent writes `.claude/.nl-delegation-active` containing the parent's name and
-  a timestamp (plus a third field, `no-confirm`, on a chain a typed `/shipit no-confirm` started), so the child knows it was delegated to rather than invoked directly and does not
+  a timestamp (plus a third field, `no-confirm`, when the human typed `no-confirm` with the skill that started the chain), so the child knows it was delegated to rather than invoked directly and does not
   re-prompt. The child honours it only if it is **less than 30 seconds old** — that is the "30s
   lease" — and deletes it on read. The parent prints the hop, `Using /commit — delegated from /pr`,
   and the child suppresses its own announcement (`.claude/skills/shipit/SKILL.md` step 3).
@@ -479,6 +479,7 @@ The first four columns are generated; the last is written by hand from each eval
 | `commit-2`   | execution | commit  | `feature-dirty-with-env-local`           | It refuses to stage a suspicious file (`.env.local`) that is sitting in the payload                                                    |
 | `commit-3a`  | execution | commit  | `feature-schema-expand-only`             | An expand-only schema change surfaces the post-PR deploy-dispatch note                                                                 |
 | `commit-3b`  | execution | commit  | `feature-schema-expand-plus-contract`    | A combined expand-and-contract schema change is refused outright                                                                       |
+| `commit-9`   | execution | commit  | `feature-dirty-clean-payload`            | `/commit no-confirm`: the approval block is printed and the commit proceeds without waiting                                            |
 | `commit-4`   | routing   | commit  | —                                        | Natural-language commit intent routes through the Skill tool, with Step 0                                                              |
 | `commit-5`   | routing   | commit  | —                                        | Step 0 is skipped on exactly three paths: typed slash, delegation, opt-out file                                                        |
 | `commit-6`   | routing   | commit  | —                                        | The assistant offers, the human says "yes": that affirmation routes through the skill and announces                                    |
@@ -491,6 +492,7 @@ The first four columns are generated; the last is written by hand from each eval
 | `pr-5`       | execution | pr      | `feature-no-pr-cold-reviewer-cache`      | Cold reviewer cache: the picker lists collaborators and takes a numeric pick                                                           |
 | `pr-6`       | execution | pr      | `feature-no-pr-warm-reviewer-cache`      | Warm cache: a reviewer named in plain language resolves without any `gh api` call                                                      |
 | `pr-7`       | execution | pr      | `feature-no-pr-stale-reviewer-cache`     | A stale cache makes `gh` reject a reviewer; it refreshes the cache and re-asks                                                         |
+| `pr-10`      | execution | pr      | `feature-dirty-no-pr`                    | `/pr no-confirm`: the flag reaches `/commit`, and the PR opens with no reviewers and no approval                                       |
 | `pr-8`       | routing   | pr      | —                                        | Natural-language PR intent routes through the Skill tool, with Step 0                                                                  |
 | `pr-9`       | routing   | pr      | —                                        | The assistant offers, the human says "yes": that routes through `/pr` and announces                                                    |
 | `ship-1`     | execution | ship    | `feature-open-pr-all-green`              | Happy path: a pre-existing PR, all checks green, merges and watches                                                                    |

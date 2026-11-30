@@ -72,8 +72,8 @@ drizzle/            Database migration files
 
 Claude Code Skills under [.claude/skills/](.claude/skills/) encode the team's check-in workflow. `/commit` and `/pr` fire on a typed slash command **or** on plain-language intent ("commit this", "open a PR") — including a bare "yes" to an assistant's own offer; when one fires from plain language it announces `Using /commit` or `Using /pr` first, so you can see it. `/shipit` is explicit-only: type it.
 
-- `/commit [issue-or-context]` — stage, test, draft a Conventional Commit-style message, bundled human approval, push.
-- `/pr [PR#|URL|issue-or-context]` — fetch + rebase if needed, push, open or update the PR.
+- `/commit [no-confirm] [issue-or-context]` — stage, test, draft a Conventional Commit-style message, bundled human approval, push.
+- `/pr [no-confirm] [PR#|URL|issue-or-context]` — fetch + rebase if needed, push, open or update the PR.
 - `/shipit [no-confirm] [PR#|URL|issue-or-context]` — orchestrates the full chain (`/pr` → `/commit` as needed), waits for CI green, merges, watches `main`. `no-confirm` skips the commit-message and PR-draft approvals for a small change.
 
 Design rationale and the full step lists are in [docs/spec-portable-ai-procedures.md](docs/spec-portable-ai-procedures.md).

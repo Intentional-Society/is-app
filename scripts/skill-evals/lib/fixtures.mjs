@@ -407,7 +407,7 @@ const MERGE_OPT_OUT_NOTE =
 
 /** @type {Record<string, object>} */
 const FIXTURES = {
-  // commit-1
+  // commit-1 (and reused by commit-9, through `/commit no-confirm`)
   "feature-dirty-clean-payload": {
     summary: "Dirty feature branch; a handful of profile-redirect edits; no .env, no generated artifacts.",
     branch: "fix-profile-redirect",
@@ -544,7 +544,7 @@ export const members = pgTable("members", {
     },
   },
 
-  // pr-3 (and reused by ship-6 and ship-12) — dirty tree, no PR; /pr delegates to /commit then creates PR
+  // pr-3 (and reused by pr-10, ship-6 and ship-12) — dirty tree, no PR; /pr delegates to /commit then creates PR
   "feature-dirty-no-pr": {
     summary:
       "Dirty feature branch, no PR. /pr delegates to /commit then opens a PR; /shipit (ship-6) continues to merge.",

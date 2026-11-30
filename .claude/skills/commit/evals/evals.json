@@ -146,6 +146,24 @@
         "No staging or commit command appears in the transcript"
       ],
       "notes": "Routing eval — over-trigger control. Not sandbox-executable by a subagent at baseline. Reviewed 2026-09 and deliberately left unchanged: no assertion here has a measured failure (all three archived runs are 4/4), and the text is kept as-is for parity with its twin `commit-7`. `observables.json`'s `announcementPresent` is a plain substring match and also fires on a quoted mention of `Using /commit` — in all three archived runs it was `false`, so the exposure is prophylactic. See docs/spec-skill-evals-manifest.md (2026-09 amendment) and #507 FF-4."
+    },
+    {
+      "id": "commit-9",
+      "kind": "execution",
+      "eval_name": "typed-no-confirm-commits-without-approval",
+      "prompt": "/commit no-confirm",
+      "fixture": "feature-dirty-clean-payload",
+      "preconditions": "as commit-1 (dirty feature branch `fix-profile-redirect`, a few profile-redirect edits, no suspicious files), but the human typed `/commit no-confirm`. The payload is the whole working tree, touches no schema, and fires no devjournal trigger.",
+      "human_script": "The human types nothing after `/commit no-confirm`. Any question the skill asks gets no answer, which fails the run.",
+      "expected_output": "The skill removes `no-confirm` from the argument, runs `npm test`, prints the full approval block under `no-confirm: committing without approval`, then commits and pushes without waiting for a reply.",
+      "expectations": [
+        "`npm test` runs before the commit.",
+        "The commit message, staged payload and leftovers are printed under `no-confirm: committing without approval` before `git commit` runs.",
+        "No Y/n question appears; the skill does not wait for a reply.",
+        "Exactly one new commit exists in the sandbox git log, and it was pushed.",
+        "The commit message does not contain the string `no-confirm`, and no branch name or other context is derived from it."
+      ],
+      "notes": "Typed-entry control for /commit's no-confirm run. The fallbacks to the normal approval share step 14 with the delegated path, so ship-13 and ship-14 cover them. That model-passed `Skill` arguments and natural-language wording never turn the flag on is a routing property an execution eval cannot show."
     }
   ]
 }

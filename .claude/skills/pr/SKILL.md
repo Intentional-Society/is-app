@@ -10,7 +10,7 @@ The middle Skill in the commit → PR → ship chain. `/pr` ensures the branch i
 
 ## Invocation
 
-`/pr [PR#|URL|issue-or-context]`
+`/pr [no-confirm] [PR#|URL|issue-or-context]`
 
 Argument resolution order:
 
@@ -18,6 +18,13 @@ Argument resolution order:
 2. **Integer resolves via `gh pr view <N>`** → existing PR.
 3. **Integer resolves via `gh issue view <N>`** → issue context (treated the same as `/commit`'s issue-or-context — used for branch naming, PR-title hints, and `Closes #N` linking).
 4. **Anything else** → plain-language context.
+
+**No-confirm run.** Step 9 opens a new PR without the reviewer picker or approval, and step 4 passes the flag on to `/commit`, on a no-confirm run, which has exactly two sources:
+
+- **Typed:** the human typed `/pr` with the token `no-confirm` in its argument (case-insensitive, anywhere), which shows as a `<command-name>/pr</command-name>` tag whose `<command-args>` contain it. Remove the token before resolving the rest of the argument.
+- **Delegated:** a fresh delegation marker from `/shipit` carrying `no-confirm` (step 0).
+
+Nothing else turns it on: not an argument the model passed in its own `Skill` call, not natural-language wording ("open a PR, skip the review"), not a stale marker. Step 10's body-update approval still asks on a no-confirm run.
 
 No `/pr --auto-ship` and no `/pr --auto-merge`. `/shipit` is the chained workflow; `/pr` stops after opening or updating the PR.
 
@@ -31,7 +38,7 @@ No `/pr --auto-ship` and no `/pr --auto-merge`. `/shipit` is the chained workflo
 
    **Intent gate.** Fire this gate only when this Skill was invoked via the `Skill` tool **and none** of the following holds; otherwise go straight to step 1:
    - **Verified slash entry** — a `<command-name>` tag for `/pr` is present in the turn (heuristic; if that signal isn't reliably visible, bias toward _firing_ the gate).
-   - **Live delegation marker** — `.claude/.nl-delegation-active` exists (a parent `/shipit` wrote it as `<parent-skill>\t<ISO-8601 UTC>` immediately before delegating here). If it exists **and its timestamp is within the last 30s**: **delete it (clear-on-read) and proceed to step 1**. If that fresh marker was written by `shipit` and carries a third field `no-confirm` (`shipit\t<ISO-8601 UTC>\tno-confirm`), this is a **no-confirm run**: remember that for steps 4 and 9. Nothing else turns it on: not an argument to `/pr`, not a marker from any other writer, not a stale marker. If it exists but is **older than 30s** (a stale leftover from an interrupted run): delete it and **continue this gate** (treat as a standalone invocation). The 30s lease — plus the parent deleting the marker after the delegated call returns — keeps a crashed delegation from silently suppressing Step 0 later.
+   - **Live delegation marker** — `.claude/.nl-delegation-active` exists (a parent `/shipit` wrote it as `<parent-skill>\t<ISO-8601 UTC>` immediately before delegating here). If it exists **and its timestamp is within the last 30s**: **delete it (clear-on-read) and proceed to step 1**. If that fresh marker was written by `shipit` and carries a third field `no-confirm` (`shipit\t<ISO-8601 UTC>\tno-confirm`), this is a **no-confirm run** (see Invocation): remember that for steps 4 and 9. A marker from any other writer, or a stale one, does not turn it on. If it exists but is **older than 30s** (a stale leftover from an interrupted run): delete it and **continue this gate** (treat as a standalone invocation). The 30s lease — plus the parent deleting the marker after the delegated call returns — keeps a crashed delegation from silently suppressing Step 0 later.
    - **Opt-out file** — `.claude/skip-nl-confirm-commit-pr.local` exists.
 
    When the gate fires, **before any other action** (no `gh auth`, no git/`gh` commands), present via `AskUserQuestion`: "Open a PR with: _[detected context — echo any user guidance]_?" with options **Proceed** / **Proceed and don't ask again** (creates `.claude/skip-nl-confirm-commit-pr.local` with the standard note) / **Stop** (zero side effects).
@@ -46,7 +53,7 @@ No `/pr --auto-ship` and no `/pr --auto-merge`. `/shipit` is the chained workflo
 
 3. **Refuse to switch branches.** If the resolved PR is on a branch different from the current checkout, refuse — `/pr` does not switch branches. Name both branches and suggest `/shipit <PR#>` (which is allowed to switch when the working tree is clean).
 
-4. **Working-tree pre-flight.** If `git status --porcelain` is non-empty OR HEAD is `main`, delegate to `/commit` with the same argument. **Immediately before invoking `/commit`, write the delegation marker `.claude/.nl-delegation-active` as `pr\t<current ISO-8601 UTC>`, or `pr\t<current ISO-8601 UTC>\tno-confirm` on a no-confirm run (step 0),** so `/commit`'s Step 0 doesn't re-prompt for intent the human already gave to `/pr`. **As you write the marker and invoke `/commit`, print `Using /commit — delegated from /pr` as the first line** so the delegated Skill is visible in the cascade; `/commit` suppresses its own announcement because the marker is present. `/commit` consumes it on read; **after `/commit` returns, delete the marker if it still exists** (belt-and-suspenders cleanup so a crashed delegation can't leave it behind). When `/commit` returns, continue with this Skill from step 5.
+4. **Working-tree pre-flight.** If `git status --porcelain` is non-empty OR HEAD is `main`, delegate to `/commit` with the same argument. **Immediately before invoking `/commit`, write the delegation marker `.claude/.nl-delegation-active` as `pr\t<current ISO-8601 UTC>`, or `pr\t<current ISO-8601 UTC>\tno-confirm` on a no-confirm run (see Invocation),** and pass `/commit` the argument without `no-confirm`, so `/commit`'s Step 0 doesn't re-prompt for intent the human already gave to `/pr`. **As you write the marker and invoke `/commit`, print `Using /commit — delegated from /pr` as the first line** so the delegated Skill is visible in the cascade; `/commit` suppresses its own announcement because the marker is present. `/commit` consumes it on read; **after `/commit` returns, delete the marker if it still exists** (belt-and-suspenders cleanup so a crashed delegation can't leave it behind). When `/commit` returns, continue with this Skill from step 5.
 
 5. **Fetch.** `git fetch origin main`.
 
@@ -141,7 +148,7 @@ No `/pr --auto-ship` and no `/pr --auto-merge`. `/shipit` is the chained workflo
 
    Present the full draft (title + body + reviewers) for human Y/n approval before `gh pr create`. On approval, run `gh pr create` with `--assignee @me` always, plus `--reviewer` when the reviewer list is non-empty.
 
-   **On a no-confirm run (step 0)**, skip the reviewer picker and the approval: print the title and body under the line `no-confirm: opening without approval`, echo `→ Assigning to <self>; no reviewers (no-confirm). Proceeding.`, and run `gh pr create --assignee @me` with no `--reviewer`. Every other stop in this skill still applies.
+   **On a no-confirm run (see Invocation)**, skip the reviewer picker and the approval: print the title and body under the line `no-confirm: opening without approval`, echo `→ Assigning to <self>; no reviewers (no-confirm). Proceeding.`, and run `gh pr create --assignee @me` with no `--reviewer`. Every other stop in this skill still applies.
 
 10. **If an open PR for this branch exists — comment-by-default, body-update only on material scope change.**
 
