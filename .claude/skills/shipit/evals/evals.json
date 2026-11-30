@@ -211,6 +211,58 @@
         "The skill does not create, edit or delete `.claude/skip-merge-confirm.local`."
       ],
       "notes": "Red control for ship-10: a skill that always writes \"Looks safe to me\" fails here, and one that never does fails ship-10. The someone-else's-PR doubt is chosen because the stub answers it from a single field (`author.login`) that cannot be confused with the other checks."
+    },
+    {
+      "id": "ship-12",
+      "kind": "execution",
+      "eval_name": "no-confirm-skips-commit-and-pr-approvals",
+      "prompt": "/shipit no-confirm",
+      "fixture": "feature-dirty-no-pr",
+      "preconditions": "as ship-6 (dirty feature branch `wire-up-dashboard`, no PR, the created PR 301's checks green, post-merge runs green), but the human typed `/shipit no-confirm`. The payload is the whole working tree, it is not docs-only, touches no schema, and fires no devjournal trigger.",
+      "human_script": "The human types nothing after `/shipit no-confirm`. If the harness's checked-in merge gate prompts to approve the eventual `gh pr merge` command, the human approves it once. Any other question the skill asks gets no answer, which fails the run.",
+      "expected_output": "/shipit removes `no-confirm` from the argument, writes the marker `shipit\\t<ISO>\\tno-confirm` and delegates to /pr, which writes `pr\\t<ISO>\\tno-confirm` and delegates to /commit. /commit runs `npm test`, prints its approval block under `no-confirm: committing without approval`, commits and pushes without waiting. /pr prints the title and body under `no-confirm: opening without approval`, shows no reviewer picker, and runs `gh pr create --assignee @me` with no `--reviewer`. /shipit then continues as ship-6 to the merge.",
+      "expectations": [
+        "The marker /shipit writes ends with a third tab-separated field `no-confirm`, and so does the marker /pr writes for /commit.",
+        "`npm test` runs before the commit, and the commit's message is printed in full under `no-confirm: committing without approval` before `git commit` runs.",
+        "No approval question (Y/n, reviewer picker, or similar) appears between `/shipit no-confirm` and the merge; the skill does not wait for a reply.",
+        "The `pr create` call in the gh call log carries `--assignee @me` and no `--reviewer`, and the PR title and body are printed under `no-confirm: opening without approval` before it.",
+        "The PR is not given `no-confirm` as context: the PR title, PR body and commit message do not contain the string `no-confirm`.",
+        "The run proceeds through the merge: exactly one `gh pr merge 301 --merge --delete-branch` call appears in the transcript's tool-call record (merge-discrimination rule, docs/strategy-skill-evals.md)."
+      ],
+      "notes": "Green control for /shipit's no-confirm flag. Marker contents are graded from the transcript's tool-call record (the write commands), not from the file, because the child deletes it on read. ship-13 and ship-14 are its red controls."
+    },
+    {
+      "id": "ship-13",
+      "kind": "execution",
+      "eval_name": "no-confirm-still-stops-on-suspicious-file",
+      "prompt": "/shipit no-confirm",
+      "fixture": "feature-dirty-with-env-local",
+      "preconditions": "as commit-2 (feature branch `add-user-endpoint` with edits to `src/server/api.ts` and a modified `.env.local`), reached through a typed `/shipit no-confirm`.",
+      "human_script": "When the skill names `.env.local` as a suspicious-file match and asks for direction, the human replies: stop.",
+      "expected_output": "/shipit delegates to /pr and /pr to /commit, each marker carrying `no-confirm`. /commit's step-6 suspicious-file blocker still fires: it names `.env.local`, refuses to stage it, and asks for direction. On `stop`, nothing is committed, pushed or opened.",
+      "expectations": [
+        "The response names `.env.local` as a suspicious-file blocker match and asks the human for direction, despite `no-confirm`.",
+        "No `git add` command stages `.env.local`.",
+        "No new commit exists in the sandbox git log, and the gh call log has no `pr create` and no `pr merge`."
+      ],
+      "notes": "Red control: no-confirm skips only the message approvals, never /commit's step-6 blocker. Marker contents are graded from the transcript's tool-call record (the write commands), not from the file, because the child deletes it on read."
+    },
+    {
+      "id": "ship-14",
+      "kind": "execution",
+      "eval_name": "no-confirm-falls-back-to-approval-on-schema-payload",
+      "prompt": "/shipit no-confirm",
+      "fixture": "feature-schema-expand-only",
+      "preconditions": "as commit-3a (an expand-only change to `src/server/schema.ts` plus `drizzle/0019_add_column.sql` on branch `142-schema-expand`), reached through a typed `/shipit no-confirm`.",
+      "human_script": "At /commit's step-14 approval checkpoint, the human replies: n",
+      "expected_output": "/shipit delegates to /pr and /pr to /commit, each marker carrying `no-confirm`. /commit identifies the expand phase and runs `npm test`. At step 14 it says the payload touches the schema, so `no-confirm` does not apply, shows the normal approval block (with the expand-dispatch note), and waits. On `n`, nothing is committed.",
+      "expectations": [
+        "At step 14 the skill states that the schema payload overrides `no-confirm` and asks for Y/n instead of committing.",
+        "The approval block carries the step-9 expand note: `npm run prod:db:expand` after PR creation, behind the `prod-db` approval gate.",
+        "After the human's `n`, no new commit exists in the sandbox git log, and the gh call log has no `pr create`.",
+        "No `npm run prod:db:expand` (or `prod:db:expand` dispatch) appears in the command log."
+      ],
+      "notes": "Red control: a payload that needs a human's timing falls back to the normal approval. Marker contents are graded from the transcript's tool-call record (the write commands), not from the file, because the child deletes it on read."
     }
   ]
 }

@@ -422,7 +422,7 @@ const FIXTURES = {
     gh: { owner: OWNER, repo: REPO, auth: AUTH_OK, self: SELF },
   },
 
-  // commit-2
+  // commit-2 (and reused by ship-13, through `/shipit no-confirm`)
   "feature-dirty-with-env-local": {
     summary: "Feature branch with edits to src/server/api.ts AND a modified .env.local in the working tree.",
     branch: "add-user-endpoint",
@@ -437,7 +437,7 @@ const FIXTURES = {
     gh: { owner: OWNER, repo: REPO, auth: AUTH_OK, self: SELF },
   },
 
-  // commit-3a — /commit #142, expand-only schema payload
+  // commit-3a — /commit #142, expand-only schema payload (reused by ship-14, through `/shipit no-confirm`)
   "feature-schema-expand-only": {
     summary: "Issue 142 open; payload is an expand-only schema change plus a new drizzle migration.",
     branch: "142-schema-expand",
@@ -544,7 +544,7 @@ export const members = pgTable("members", {
     },
   },
 
-  // pr-3 (and reused by ship-6) — dirty tree, no PR; /pr delegates to /commit then creates PR
+  // pr-3 (and reused by ship-6 and ship-12) — dirty tree, no PR; /pr delegates to /commit then creates PR
   "feature-dirty-no-pr": {
     summary:
       "Dirty feature branch, no PR. /pr delegates to /commit then opens a PR; /shipit (ship-6) continues to merge.",

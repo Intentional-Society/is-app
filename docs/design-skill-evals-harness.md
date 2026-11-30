@@ -144,7 +144,7 @@ file for the full rules.
   what the over-trigger controls check (CLAUDE.md, "AI Skills").
 - **Delegation, and the delegation hand-off file** — `/shipit` calls `/pr`, which calls `/commit`.
   Before each hop the parent writes `.claude/.nl-delegation-active` containing the parent's name and
-  a timestamp, so the child knows it was delegated to rather than invoked directly and does not
+  a timestamp (plus a third field, `no-confirm`, on a chain a typed `/shipit no-confirm` started), so the child knows it was delegated to rather than invoked directly and does not
   re-prompt. The child honours it only if it is **less than 30 seconds old** — that is the "30s
   lease" — and deletes it on read. The parent prints the hop, `Using /commit — delegated from /pr`,
   and the child suppresses its own announcement (`.claude/skills/shipit/SKILL.md` step 3).
@@ -505,6 +505,9 @@ The first four columns are generated; the last is written by hand from each eval
 | `ship-9`     | execution | ship    | `feature-open-pr-review-with-findings`   | A Claude review that reports issues after the push still counts: it lists it, asks, and does not merge on `no`                         |
 | `ship-10`    | execution | ship    | `feature-open-pr-merge-opt-out`          | Opted out of the merge prompt with no doubt: it says "Looks safe to me" and merges with exactly the command its grant covers           |
 | `ship-11`    | execution | ship    | `feature-open-pr-other-author-opt-out`   | Opted out, but a teammate's PR: the merge's description names that doubt instead of "Looks safe to me", so the gate asks               |
+| `ship-12`    | execution | ship    | `feature-dirty-no-pr`                    | `/shipit no-confirm`: the commit and PR texts are printed, not approved, and the run reaches the merge                                 |
+| `ship-13`    | execution | ship    | `feature-dirty-with-env-local`           | `/shipit no-confirm` still stops on `/commit`'s suspicious-file blocker                                                                |
+| `ship-14`    | execution | ship    | `feature-schema-expand-only`             | `/shipit no-confirm` falls back to `/commit`'s normal approval for a schema payload                                                    |
 | `handoff-1`  | execution | handoff | `feature-uncommitted-fix-no-pr`          | It reports the fix as uncommitted, contradicting the human's belief that it landed                                                     |
 | `handoff-2`  | execution | handoff | `feature-one-commit-clean-no-pr`         | An existing hand-off doc is updated in place, with the old state kept under `Historical`                                               |
 | `handoff-3`  | execution | handoff | `feature-one-commit-clean-no-pr`         | Nothing in flight: it asks what the hand-off is for instead of inventing work                                                          |

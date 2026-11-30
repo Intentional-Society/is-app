@@ -74,7 +74,7 @@ Claude Code Skills under [.claude/skills/](.claude/skills/) encode the team's ch
 
 - `/commit [issue-or-context]` — stage, test, draft a Conventional Commit-style message, bundled human approval, push.
 - `/pr [PR#|URL|issue-or-context]` — fetch + rebase if needed, push, open or update the PR.
-- `/shipit [PR#|URL|issue-or-context]` — orchestrates the full chain (`/pr` → `/commit` as needed), waits for CI green, merges, watches `main`.
+- `/shipit [no-confirm] [PR#|URL|issue-or-context]` — orchestrates the full chain (`/pr` → `/commit` as needed), waits for CI green, merges, watches `main`. `no-confirm` skips the commit-message and PR-draft approvals for a small change.
 
 Design rationale and the full step lists are in [docs/spec-portable-ai-procedures.md](docs/spec-portable-ai-procedures.md).
 

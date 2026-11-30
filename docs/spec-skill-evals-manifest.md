@@ -34,6 +34,11 @@ No original is dropped or semantically rewritten (I.4 full-fidelity Must); split
 > **Merge-gate opt-out amendment (2026-11-27):** `ship-10` and `ship-11` added → **30 entries = 21
 > execution + 9 routing** for `/commit`, `/pr` and `/shipit`; with `/handoff`, **40 entries = 31
 > execution + 9 routing; 23 fixture profiles.** See the amendment section at the end of this file.
+>
+> **`no-confirm` amendment (2026-11-29):** `ship-12` to `ship-14` added → **33 entries = 24
+> execution + 9 routing** for `/commit`, `/pr` and `/shipit`; with `/handoff`, **43 entries = 34
+> execution + 9 routing; 23 fixture profiles** (all three reuse existing profiles). See the last
+> amendment section.
 
 ## commit (8 originals → 9 entries: 4 execution, 5 routing)
 
@@ -479,3 +484,24 @@ branch's real head),
 `tests/functional/skills/skill-contract.test.ts` (`EXPECTED_EXECUTION_IDS.ship`),
 `tests/functional/skills/gh-stub.test.ts`, `docs/design-skill-evals-harness.md`,
 `docs/strategy-skill-evals.md`, and this manifest.
+
+## 2026-11 amendment — `ship-12` to `ship-14` added for `/shipit no-confirm` (2026-11-29)
+
+**Status:** three net-new execution evals for the `no-confirm` argument, which skips `/commit`
+step 14's and `/pr` step 9's approvals in a chain a typed `/shipit no-confirm` started. All three
+reuse existing fixtures, so the profile count is unchanged.
+
+| Resulting | Kind      | Fixture                        | Notes                                                                                                                                                        |
+| --------- | --------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ship-12   | execution | `feature-dirty-no-pr`          | Green control: both markers carry `no-confirm`, the commit and PR texts are printed but not approved, the PR has no reviewers, and the run reaches the merge |
+| ship-13   | execution | `feature-dirty-with-env-local` | Red control: `/commit` step 6's suspicious-file blocker still stops the run                                                                                  |
+| ship-14   | execution | `feature-schema-expand-only`   | Red control: a schema payload falls back to `/commit` step 14's normal approval                                                                              |
+
+**Totals:** **33 entries = 24 execution + 9 routing** for `/commit`, `/pr` and `/shipit` (ship: 13
+execution, 2 routing); with `/handoff`, **43 entries = 34 execution + 9 routing** and **23** fixture
+profiles.
+
+**Files updated in lockstep:** `.claude/skills/{commit,pr,shipit}/SKILL.md`,
+`.claude/skills/shipit/evals/evals.json`, `scripts/skill-evals/lib/fixtures.mjs` (reuse comments),
+`tests/functional/skills/skill-contract.test.ts` (`EXPECTED_EXECUTION_IDS.ship`),
+`docs/design-skill-evals-harness.md`, `docs/spec-portable-ai-procedures.md`, and this manifest.

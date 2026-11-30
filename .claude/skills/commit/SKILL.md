@@ -32,7 +32,7 @@ Run these in order. Each step's failure mode is in the Failure modes section bel
 
    **Intent gate.** Fire this gate only when this Skill was invoked via the `Skill` tool **and none** of the following holds; otherwise go straight to step 1:
    - **Verified slash entry** — a `<command-name>` tag for `/commit` is present in the turn (heuristic; if that signal isn't reliably visible, bias toward _firing_ the gate — a redundant confirm is harmless, a missed one isn't).
-   - **Live delegation marker** — `.claude/.nl-delegation-active` exists (a parent `/pr` or `/shipit` wrote it as `<parent-skill>\t<ISO-8601 UTC>` immediately before delegating here). If it exists **and its timestamp is within the last 30s**: **delete it (clear-on-read) and proceed to step 1**. If it exists but is **older than 30s** (a stale leftover from an interrupted run): delete it and **continue this gate** (treat as a standalone invocation). The 30s lease — plus the parent deleting the marker after the delegated call returns — keeps a crashed delegation from silently suppressing Step 0 on a later standalone run.
+   - **Live delegation marker** — `.claude/.nl-delegation-active` exists (a parent `/pr` or `/shipit` wrote it as `<parent-skill>\t<ISO-8601 UTC>` immediately before delegating here). If it exists **and its timestamp is within the last 30s**: **delete it (clear-on-read) and proceed to step 1**. If that fresh marker was written by `pr` and carries a third field `no-confirm` (`pr\t<ISO-8601 UTC>\tno-confirm`, which `/pr` writes only when a typed `/shipit no-confirm` started the chain), this is a **no-confirm run**: remember that for step 14. Nothing else turns it on: not an argument to `/commit`, not a marker from any other writer, not a stale marker. If it exists but is **older than 30s** (a stale leftover from an interrupted run): delete it and **continue this gate** (treat as a standalone invocation). The 30s lease — plus the parent deleting the marker after the delegated call returns — keeps a crashed delegation from silently suppressing Step 0 on a later standalone run.
    - **Opt-out file** — `.claude/skip-nl-confirm-commit-pr.local` exists.
 
    When the gate fires, **before any other action** (no `gh auth`, no git commands), present via `AskUserQuestion`: "Run `/commit` with: _[detected context — echo any user guidance such as issue refs or commit-splitting instructions]_?" with options:
@@ -110,6 +110,14 @@ Run these in order. Each step's failure mode is in the Failure modes section bel
     - The devjournal draft, if any.
 
     Wait for Y/n. Do not proceed without an explicit yes. After approval, run to completion through step 19.
+
+    **On a no-confirm run (step 0)**, print the same block under the line `no-confirm: committing without approval` and continue to step 15 without waiting, unless the payload needs a human's words or timing. In any of these cases, say which one applies and wait for Y/n as usual:
+    - step 13 drafted a devjournal entry, or offered one on a soft trigger;
+    - the payload touches `src/server/schema.ts` or `drizzle/` (step 9);
+    - the subject carries `!` (a breaking change);
+    - unstaged or untracked files remain outside the payload, so step 5 chose what to leave out.
+
+    The steps that refuse or ask before this one (6, 9, 11, and the co-author fallback) are unchanged on a no-confirm run.
 
 15. **Re-verify staging after approval.** Run `git diff --cached --name-status` again. If the staged set has changed between approval and commit (race with another tool, edited a file, etc.), stop and re-show the approval block.
 

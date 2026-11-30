@@ -271,7 +271,7 @@ No `/pr --auto-ship` and no `/pr --auto-merge` — `/shipit` is the chained work
 
 ### 4.3 `/shipit`
 
-**Invocation.** `/shipit [PR#|URL|issue-or-context]`. Argument resolution: same as `/pr`. If `[PR#|URL]` resolves to a PR on a different branch from the current checkout, `/shipit` may switch branches — but only after verifying the current branch's working tree is clean. If not clean, refuse with a suggestion to commit or stash.
+**Invocation.** `/shipit [no-confirm] [PR#|URL|issue-or-context]`. Argument resolution: same as `/pr`, after `no-confirm` is taken out. `no-confirm` skips `/commit`'s message approval and `/pr`'s draft approval in the chain it delegates to, passed down as a third field of the delegation marker; every refusal, merge doubt and conversation check still applies, and `/commit` falls back to its approval for a schema payload, a devjournal entry, a breaking change or files left out of the payload (`.claude/skills/shipit/SKILL.md`). If `[PR#|URL]` resolves to a PR on a different branch from the current checkout, `/shipit` may switch branches — but only after verifying the current branch's working tree is clean. If not clean, refuse with a suggestion to commit or stash.
 
 No `--squash` flag. Repo PR settings disable squash and rebase merging (only merge-commit is allowed); the merge command is always `gh pr merge --merge --delete-branch`. Re-enabling squash is a repo-policy decision, not a Skill flag.
 
