@@ -18,7 +18,7 @@ function LoggedOutHome() {
       <p className="w-full max-w-sm text-center text-base text-muted-foreground">
         This site is for network members. Don&apos;t have an invite?{" "}
         <a
-          href="https://www.intentionalsociety.org/get-involved#connection-calls"
+          href="https://www.intentionalsociety.org/connect#connection-calls"
           className="underline text-muted-foreground hover:text-foreground"
         >
           Join a Connection Call
