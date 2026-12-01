@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { relationMiniMapQueryKey } from "@/app/myweb/query-keys";
+import type { FitPadding } from "@/app/myweb/use-web-graph-simulation";
 import { WebGraphCanvas } from "@/app/myweb/web-graph-canvas";
 import { computeNormalization, type Normalize } from "@/app/myweb/web-graph-layout";
 import { ErrorText } from "@/components/error-text";
@@ -15,9 +16,9 @@ import { readJson } from "@/lib/read-json";
 // A read-only WebGraphCanvas on a member's profile: the member (emphasized,
 // unpinned), their strong connections, and the viewer's lit path to them.
 
-// Roomier than the full graph's 0.10: avatars are fixed-size, so a wide path on
+// Roomier than the full graph's 4.5%: avatars are fixed-size, so a wide path on
 // a narrow screen needs margin to keep the end labels in frame.
-const MINI_MAP_FIT_PADDING = 0.12;
+const MINI_MAP_FIT_PADDING: FitPadding = "5.4%";
 
 // A small target, so fitView zooms in and avatars and names read larger in the
 // embed. Bounding-box framing suits a short path better than neighbor spacing.
