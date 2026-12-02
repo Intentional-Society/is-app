@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  applyNodeChanges,
-  type Edge,
-  type Node,
-  type NodeChange,
-  type OnNodeDrag,
-  type ReactFlowInstance,
-} from "@xyflow/react";
+import type { Edge, Node, NodeChangeset, OnNodeDrag, ReactFlowInstance } from "@xyflow/react";
 import { forceCollide, forceLink, forceManyBody, forceSimulation, type Simulation } from "d3-force";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -32,10 +25,14 @@ type SimEdge = {
   value: number;
 };
 
+// A fitView margin, as a share of the canvas on each side. xyflow reads a bare
+// number as pixels, so the unit is part of the type.
+export type FitPadding = `${number}%`;
+
 // Padding for every fitView — initial, settle, mode-toggle and the Controls
 // button — so they all frame the web identically and no zoom shift creeps in
 // between them.
-export const FIT_VIEW_PADDING = 0.1;
+export const FIT_VIEW_PADDING: FitPadding = "4.5%";
 
 // The subgraph the layout runs over, with its three node roles. WebGraph passes
 // you for all three; the mini-map splits them (root + emphasis = them, nothing
@@ -56,7 +53,7 @@ type FlowInstance = ReactFlowInstance<Node<MemberNodeData>, Edge<EdgeData>>;
 
 type WebGraphSimulation = {
   nodes: Node<MemberNodeData>[];
-  onNodesChange: (changes: NodeChange<Node<MemberNodeData>>[]) => void;
+  onNodesChange: (changes: NodeChangeset<Node<MemberNodeData>>) => void;
   onNodeDragStart: OnNodeDrag<Node<MemberNodeData>>;
   onNodeDrag: OnNodeDrag<Node<MemberNodeData>>;
   onNodeDragStop: OnNodeDrag<Node<MemberNodeData>>;
@@ -75,7 +72,7 @@ type WebGraphSimulation = {
 // layout settles, and integrates node dragging.
 export function useWebGraphSimulation(
   filtered: SimulationSubgraph | null,
-  fitPadding: number = FIT_VIEW_PADDING,
+  fitPadding: FitPadding = FIT_VIEW_PADDING,
   normalize: Normalize,
 ): WebGraphSimulation {
   const [nodes, setNodes] = useState<Node<MemberNodeData>[]>([]);
@@ -274,8 +271,8 @@ export function useWebGraphSimulation(
   }, [filtered]);
 
   // Without this, a drag never reaches the controlled `nodes` state.
-  const onNodesChange = useCallback((changes: NodeChange<Node<MemberNodeData>>[]) => {
-    setNodes((nds) => applyNodeChanges(changes, nds));
+  const onNodesChange = useCallback((changes: NodeChangeset<Node<MemberNodeData>>) => {
+    setNodes((nds) => changes.applyTo(nds));
   }, []);
 
   // A drag pins the node via fx/fy so the rest of the graph relaxes around it;

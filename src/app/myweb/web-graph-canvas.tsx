@@ -5,7 +5,7 @@ import "@xyflow/react/dist/style.css";
 import { type Edge, type EdgeMouseHandler, type Node, type NodeMouseHandler, ReactFlow } from "@xyflow/react";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useMemo } from "react";
 
-import { FIT_VIEW_PADDING, useWebGraphSimulation } from "./use-web-graph-simulation";
+import { FIT_VIEW_PADDING, type FitPadding, useWebGraphSimulation } from "./use-web-graph-simulation";
 import { edgeStrokeOpacity, edgeStrokeWidth, type Normalize } from "./web-graph-layout";
 import {
   type EdgeData,
@@ -58,8 +58,8 @@ type WebGraphCanvasProps = {
   viewerCueNodeId?: string | null;
   // Edge numbers and the relating dialog; null in read-only views.
   edgeInteraction?: EdgeInteraction | null;
-  // Fraction of the canvas kept as breathing room on every fitView.
-  fitViewPadding?: number;
+  // Share of the canvas kept as breathing room on each side on every fitView.
+  fitViewPadding?: FitPadding;
   // A new identity re-fits the settled layout.
   normalize: Normalize;
   // False locks pan, zoom and drag, so the mini-map never hijacks page scroll.
@@ -184,6 +184,9 @@ export function WebGraphCanvas({
           edges={decoratedEdges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
+          // Our tokens theme everything xyflow draws (see globals.css), so its
+          // light defaults stay put whatever the OS colour scheme.
+          forceColorMode="light"
           fitView
           fitViewOptions={{ padding: fitViewPadding }}
           onInit={registerFlow}
