@@ -1,12 +1,12 @@
 "use client";
 
 import { House, Menu, Moon, Settings, ShieldCheck, Sun, XIcon } from "lucide-react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLogger } from "next-axiom";
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
+import { FreshLink } from "@/components/fresh-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { clearNavHistory } from "@/lib/page-titles";
@@ -21,7 +21,7 @@ function MenuLink({
   className,
   children,
 }: {
-  href: React.ComponentProps<typeof Link>["href"];
+  href: React.ComponentProps<typeof FreshLink>["href"];
   className?: string;
   children: React.ReactNode;
 }) {
@@ -29,9 +29,9 @@ function MenuLink({
     <SheetClose
       nativeButton={false}
       render={
-        <Link href={href} onClick={clearNavHistory} className={cn("rounded px-2 py-2 hover:bg-muted", className)}>
+        <FreshLink href={href} onClick={clearNavHistory} className={cn("rounded px-2 py-2 hover:bg-muted", className)}>
           {children}
-        </Link>
+        </FreshLink>
       }
     />
   );
@@ -41,14 +41,14 @@ function MenuLink({
 function HomeLink() {
   return (
     <div className="fixed top-0 left-0 z-40 p-3" data-tour="home-icon">
-      <Link
+      <FreshLink
         href="/"
         aria-label="Home"
         onClick={clearNavHistory}
         className={buttonVariants({ variant: "ghost", size: "icon" })}
       >
         <House />
-      </Link>
+      </FreshLink>
     </div>
   );
 }

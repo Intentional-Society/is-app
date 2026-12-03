@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { apiClient } from "@/lib/api";
 import { BUILD } from "@/lib/build-identity";
+import { checkLiveVersion, useLiveVersion } from "@/lib/live-version";
 import {
   computeUpdateTier,
   FEATURE_INITIAL_HOLD_MS,
   isUpdateDue,
-  type LiveVersion,
   PATCH_INITIAL_HOLD_MS,
   type UpdateTier,
 } from "@/lib/update-tier";
@@ -37,10 +36,9 @@ export type NewVersionState = {
 };
 
 export function useNewVersionAvailable(): NewVersionState {
-  const [live, setLive] = useState<LiveVersion | null>(null);
+  const live = useLiveVersion();
   const [patchDismissedAt, setPatchDismissedAt] = useState<number | null>(null);
   const [featureDismissedAt, setFeatureDismissedAt] = useState<number | null>(null);
-  const inFlight = useRef(false);
 
   // In an effect, so render never reads localStorage.
   useEffect(() => {
@@ -49,39 +47,17 @@ export function useNewVersionAvailable(): NewVersionState {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    const check = async () => {
-      // Focus and visibilitychange can fire together.
-      if (inFlight.current) return;
-      inFlight.current = true;
-      try {
-        const res = await apiClient.api.version.$get();
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled) setLive(data);
-      } catch {
-        // Keep the last state; the next focus retries.
-      } finally {
-        inFlight.current = false;
-      }
-    };
-
-    void check(); // on mount
+    void checkLiveVersion(); // on mount
 
     // On focus, when a member returns to possibly stale code; no timer runs in
     // the background.
-    const onFocus = () => void check();
+    const onFocus = () => void checkLiveVersion();
     const onVisible = () => {
-      if (document.visibilityState === "visible") void check();
+      if (document.visibilityState === "visible") void checkLiveVersion();
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      cancelled = true;
-      // `inFlight` is shared across runs; a torn-down run holding it would block
-      // the remount's poll (common under React's dev double-invoke).
-      inFlight.current = false;
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     };

@@ -1,10 +1,10 @@
 "use client";
 
 import type { UrlObject } from "node:url";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { FreshLink } from "@/components/fresh-link";
 import { HISTORY_KEY, labelForPath } from "@/lib/page-titles";
 
 type Props = {
@@ -48,12 +48,12 @@ export function BreadcrumbLink({ fallback, className }: Props) {
   }, [pathname]);
 
   // typedRoutes requires a known route or a UrlObject — the in-app
-  // pathname stack holds arbitrary strings, so we hand Link a UrlObject.
+  // pathname stack holds arbitrary strings, so we hand FreshLink a UrlObject.
   const target = previous ?? fallback;
   const href: UrlObject = { pathname: target };
   return (
-    <Link href={href} className={className ?? DEFAULT_CLASSES}>
+    <FreshLink href={href} className={className ?? DEFAULT_CLASSES}>
       ← {labelForPath(target)}
-    </Link>
+    </FreshLink>
   );
 }

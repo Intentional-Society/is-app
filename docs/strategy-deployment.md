@@ -262,6 +262,27 @@ if one does, the reload is skipped and the banner takes over. A short `sessionSt
 cooldown guards against a reload loop if the version endpoint ever flaps. Home can hold
 inputs freely — only the reload's _timing_ carries the guarantee.
 
+### Nav links: a full load when stale
+
+The site header's home icon and menu links, and each page's breadcrumb, render
+`FreshLink` (`src/components/fresh-link.tsx`). While the tab is current it is a plain
+`<Link>`. Once a check has found production ahead of the tab's build, a click cancels
+the in-app navigation through Link's `onNavigate` and loads the destination as a
+document instead, which pulls the latest bundle. Like the home safe-refresh, it skips
+the tier holds.
+
+This is safe by the home page's argument. An in-app navigation already unmounts the
+page being left, discarding its unsaved state, and the destination has not been touched
+yet, so the full load costs only the speed of a client-side transition, once per stale
+tab. Link keeps deciding which clicks are in-app navigations at all: a modified click
+(new tab) or a `download` link never reaches `onNavigate`.
+
+The banner, the home safe-refresh and `FreshLink` read one shared result
+(`src/lib/live-version.ts`): the latest `/api/version` response, held in module state so
+it survives in-app navigation. The banner's mount and focus checks and the home page's
+arrival check refresh it, and checks that overlap share one request. A link learns of a
+deploy at the same moment the banner could.
+
 ## Relationship to the changelog
 
 Two identities do two jobs, and the split is the point:
@@ -281,8 +302,8 @@ to an immediate one. Writing the entry and choosing the tier are one action.
 ## Rejected alternatives
 
 - **Automatic force-refresh on a working surface** — discards unsaved work; see "Why
-  never force-refresh." The home page is the deliberate exception — a safe-refresh point
-  that reloads pre-interaction, see above.
+  never force-refresh." The home page and nav-link clicks are the deliberate exceptions:
+  each loads the new build at a moment with no unsaved work, see above.
 - **Notifying equally on every deploy** — rejected as notification fatigue. Most
   deploys are patches nobody is waiting on; interrupting an active session for each one
   trains members to ignore the banner, blunting it for the feature and urgent deploys

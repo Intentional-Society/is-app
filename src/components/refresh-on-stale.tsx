@@ -2,9 +2,7 @@
 
 import { useEffect } from "react";
 
-import { apiClient } from "@/lib/api";
-import { BUILD } from "@/lib/build-identity";
-import { computeUpdateTier, type LiveVersion } from "@/lib/update-tier";
+import { checkLiveVersion, isStale } from "@/lib/live-version";
 
 // One auto-reload, then quiet for this long — a backstop against a reload
 // loop if /api/version ever flaps. The normal path needs no cooldown: a
@@ -30,17 +28,12 @@ export function RefreshOnStale() {
       const lastReload = Number(window.sessionStorage.getItem(RELOAD_AT_KEY) ?? 0);
       if (Date.now() - lastReload < RELOAD_COOLDOWN_MS) return;
 
-      try {
-        const res = await apiClient.api.version.$get();
-        if (!res.ok) return;
-        const live: LiveVersion = await res.json();
-        if (interacted) return; // a keystroke may have landed during the fetch
-        if (computeUpdateTier(BUILD, live) !== null) {
-          window.sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now()));
-          window.location.reload();
-        }
-      } catch {
-        // A failed check is a non-event; the banner is the fallback.
+      // A failed check is a non-event; the banner is the fallback.
+      if (!(await checkLiveVersion())) return;
+      if (interacted) return; // a keystroke may have landed during the fetch
+      if (isStale()) {
+        window.sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now()));
+        window.location.reload();
       }
     };
 

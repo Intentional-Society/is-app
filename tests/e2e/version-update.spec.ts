@@ -1,8 +1,9 @@
 import { expect, type Page, test } from "./helpers/fixtures";
 import { TIMEOUT_MS } from "./helpers/session";
 
-// The update banner and the home page's auto-refresh
-// (docs/strategy-deployment.md). Each test stubs /api/version as newer.
+// The update banner, the home page's auto-refresh, and nav links that load the
+// latest build (docs/strategy-deployment.md). Tests that need a stale tab stub
+// /api/version as newer.
 
 test.use({ user: "member" });
 
@@ -79,4 +80,52 @@ test("the home page auto-reloads a stale tab on arrival", async ({ page }) => {
       { timeout: TIMEOUT_MS },
     )
     .not.toBeNull();
+});
+
+// Set before a click and read after it: an in-app navigation keeps the
+// window, a full document load replaces it.
+const MARKER = "__e2eSameDocument";
+const markDocument = (page: Page) => page.evaluate((key) => Object.assign(window, { [key]: true }), MARKER);
+const sameDocument = (page: Page) => page.evaluate((key) => key in window, MARKER);
+
+// Each load's mount check must land before a click can see the result.
+const gotoAndPoll = async (page: Page, path: string) => {
+  const polled = page.waitForResponse("**/api/version");
+  await page.goto(path);
+  await polled;
+};
+
+test("a stale tab's breadcrumb and menu links load the latest build", async ({ page }) => {
+  // A patch-level newer deploy: below every banner hold, but a nav click
+  // still takes a full load.
+  await stubVersion(page, { id: STALE_ID, appVersion: OLD_APP_VERSION, urgentReleasedAt: EPOCH });
+
+  // Visiting /me first puts "← My page" on /about's breadcrumb.
+  await gotoAndPoll(page, "/me");
+  await gotoAndPoll(page, "/about");
+
+  await markDocument(page);
+  const mePolled = page.waitForResponse("**/api/version");
+  await page.getByRole("link", { name: "← My page" }).click();
+  await page.waitForURL("**/me");
+  expect(await sameDocument(page)).toBe(false);
+  await mePolled;
+
+  await markDocument(page);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  // SheetClose gives its menu links role="button".
+  await page.getByRole("dialog").getByRole("button", { name: "About" }).click();
+  await page.waitForURL("**/about");
+  expect(await sameDocument(page)).toBe(false);
+});
+
+test("a current tab's breadcrumb navigates in-app", async ({ page }) => {
+  // No stub: /api/version reports this build, so links stay client-side.
+  await gotoAndPoll(page, "/me");
+  await gotoAndPoll(page, "/about");
+
+  await markDocument(page);
+  await page.getByRole("link", { name: "← My page" }).click();
+  await page.waitForURL("**/me");
+  expect(await sameDocument(page)).toBe(true);
 });
