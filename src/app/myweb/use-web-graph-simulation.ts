@@ -65,6 +65,9 @@ type WebGraphSimulation = {
   // Refits at the shared padding; the parent drives it during the mode
   // height animation.
   fitView: () => void;
+  // The simulation has ended and its closing fit has landed, so the layout and
+  // viewport hold still until the next data change or drag.
+  layoutSettled: boolean;
 };
 
 // Owns the d3-force layout: builds the simulation over the filtered subgraph,
@@ -97,10 +100,12 @@ export function useWebGraphSimulation(
   // tracks the settling graph; after it only explicit fits run, so a
   // drag-induced re-warm doesn't move the viewport.
   const initialSettleDoneRef = useRef(false);
+  const [layoutSettled, setLayoutSettled] = useState(false);
 
   // Build (or rebuild) the simulation whenever the subgraph changes.
   useEffect(() => {
     if (!filtered) return;
+    setLayoutSettled(false);
     const { rootId, pinnedNodeId, emphasizedNodeId, nodes: subNodes, edges: subEdges } = filtered;
 
     // Positions persist across data changes (a new relation, a hops or depth
@@ -211,9 +216,14 @@ export function useWebGraphSimulation(
         // closed; the fit below then covers a later drag-induced re-warm.
         paintFromSim();
         initialSettleDoneRef.current = true;
-        if (!userMovedViewportRef.current) {
-          requestAnimationFrame(() => {
-            flowRef.current?.fitView({ padding: fitPaddingRef.current, duration: 200 });
+        if (userMovedViewportRef.current) {
+          setLayoutSettled(true);
+        } else {
+          // Settled once the animated fit lands or is interrupted, unless a new
+          // subgraph has replaced this simulation meanwhile.
+          requestAnimationFrame(async () => {
+            await flowRef.current?.fitView({ padding: fitPaddingRef.current, duration: 200 });
+            if (simRef.current === sim) setLayoutSettled(true);
           });
         }
       });
@@ -371,5 +381,6 @@ export function useWebGraphSimulation(
     registerFlow,
     markUserMoved,
     fitView,
+    layoutSettled,
   };
 }

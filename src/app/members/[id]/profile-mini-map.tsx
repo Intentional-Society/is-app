@@ -18,7 +18,7 @@ import { readJson } from "@/lib/read-json";
 
 // Roomier than the full graph's 4.5%: avatars are fixed-size, so a wide path on
 // a narrow screen needs margin to keep the end labels in frame.
-const MINI_MAP_FIT_PADDING: FitPadding = "5.4%";
+export const MINI_MAP_FIT_PADDING: FitPadding = "5.4%";
 
 // A small target, so fitView zooms in and avatars and names read larger in the
 // embed. Bounding-box framing suits a short path better than neighbor spacing.
