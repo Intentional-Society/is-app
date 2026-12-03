@@ -37,20 +37,20 @@ describe.each([
   ["the full graph", FIT_VIEW_PADDING],
   ["the profile mini-map", MINI_MAP_FIT_PADDING],
 ])("fitView padding for %s", (_, padding) => {
-  // xyflow floors the per-side pixels, hence the 1px tolerance.
-  const tolerance = 1 / CANVAS.width;
+  // xyflow floors the per-side pixels, hence a 1px tolerance on each axis.
+  // Both graphs outsize the canvas, so fitView zooms out.
 
   it("leaves the padding on both sides of a graph wider than the canvas", () => {
-    const m = screenMargins(padding, { x: -400, y: -50, width: 800, height: 100 });
+    const m = screenMargins(padding, { x: -800, y: -50, width: 1600, height: 100 });
     expect(m.left).toBeGreaterThan(0);
-    expect(Math.abs(m.left - share(padding))).toBeLessThanOrEqual(tolerance);
-    expect(Math.abs(m.right - share(padding))).toBeLessThanOrEqual(tolerance);
+    expect(Math.abs(m.left - share(padding))).toBeLessThanOrEqual(1 / CANVAS.width);
+    expect(Math.abs(m.right - share(padding))).toBeLessThanOrEqual(1 / CANVAS.width);
   });
 
   it("leaves the padding above and below a graph taller than the canvas", () => {
     const m = screenMargins(padding, { x: -50, y: -400, width: 100, height: 800 });
     expect(m.top).toBeGreaterThan(0);
-    expect(Math.abs(m.top - share(padding))).toBeLessThanOrEqual(2 / CANVAS.height);
-    expect(Math.abs(m.bottom - share(padding))).toBeLessThanOrEqual(2 / CANVAS.height);
+    expect(Math.abs(m.top - share(padding))).toBeLessThanOrEqual(1 / CANVAS.height);
+    expect(Math.abs(m.bottom - share(padding))).toBeLessThanOrEqual(1 / CANVAS.height);
   });
 });

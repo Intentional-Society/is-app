@@ -136,8 +136,17 @@ export function WebGraphCanvas({
     });
   }, [subgraph]);
 
-  const { nodes, onNodesChange, onNodeDragStart, onNodeDrag, onNodeDragStop, registerFlow, markUserMoved, fitView } =
-    useWebGraphSimulation(subgraph, fitViewPadding, normalize);
+  const {
+    nodes,
+    onNodesChange,
+    onNodeDragStart,
+    onNodeDrag,
+    onNodeDragStop,
+    registerFlow,
+    markUserMoved,
+    fitView,
+    layoutSettled,
+  } = useWebGraphSimulation(subgraph, fitViewPadding, normalize);
 
   useEffect(() => onReady?.(fitView), [onReady, fitView]);
 
@@ -187,6 +196,8 @@ export function WebGraphCanvas({
           // Our tokens theme everything xyflow draws (see globals.css), so its
           // light defaults stay put whatever the OS colour scheme.
           forceColorMode="light"
+          // Lets the e2e suite wait for the layout instead of guessing a delay.
+          data-layout-settled={layoutSettled}
           fitView
           fitViewOptions={{ padding: fitViewPadding }}
           onInit={registerFlow}

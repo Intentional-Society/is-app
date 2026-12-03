@@ -40,10 +40,32 @@ const openStubbedWeb = async (page: Page) => {
   await expect(page.locator(".react-flow__node")).toHaveCount(WEB.nodes.length, { timeout: TIMEOUT_MS });
 };
 
+// Set once the simulation has ended and its closing animated fit has landed.
+const waitForSettledLayout = (page: Page) =>
+  expect(page.locator(".react-flow")).toHaveAttribute("data-layout-settled", "true", { timeout: TIMEOUT_MS });
+
 const nodeBox = async (page: Page, displayName: string) => {
   const box = await page.locator(".react-flow__node", { hasText: displayName }).boundingBox();
   if (!box) throw new Error(`no box for node ${displayName}`);
   return box;
+};
+
+// The node's box once two reads 100ms apart agree, so a pointer move has been
+// drawn before it's measured.
+const drawnNodeBox = async (page: Page, displayName: string) => {
+  let last = "";
+  await expect
+    .poll(
+      async () => {
+        const box = JSON.stringify(await nodeBox(page, displayName));
+        const same = box === last;
+        last = box;
+        return same;
+      },
+      { intervals: [100] },
+    )
+    .toBe(true);
+  return nodeBox(page, displayName);
 };
 
 // The tighter axis's margin, as a share of the canvas: that axis is the one
@@ -66,10 +88,11 @@ const fitMargin = (page: Page) =>
 // FIT_VIEW_PADDING is 4.5% a side; xyflow floors it to whole pixels.
 test("fitView leaves the padding around the settled web", async ({ page }) => {
   await openStubbedWeb(page);
+  await waitForSettledLayout(page);
 
-  // The layout refits as it settles; poll until the margin is in.
-  await expect.poll(() => fitMargin(page), { timeout: TIMEOUT_MS }).toBeGreaterThanOrEqual(0.035);
-  expect(await fitMargin(page)).toBeLessThanOrEqual(0.06);
+  const margin = await fitMargin(page);
+  expect(margin).toBeGreaterThanOrEqual(0.035);
+  expect(margin).toBeLessThanOrEqual(0.06);
 });
 
 // Covers dragging end to end. The node moves through two paths, onNodesChange
@@ -78,19 +101,8 @@ test("fitView leaves the padding around the settled web", async ({ page }) => {
 // breaks outright.
 test("a dragged node follows the pointer", async ({ page }) => {
   await openStubbedWeb(page);
-  // Wait out the settling refits, so the viewport holds still under the drag.
-  let last = "";
-  await expect
-    .poll(
-      async () => {
-        const box = JSON.stringify(await nodeBox(page, "Stub 3"));
-        const still = box === last;
-        last = box;
-        return still;
-      },
-      { intervals: [250], timeout: TIMEOUT_MS },
-    )
-    .toBe(true);
+  // The viewport holds still under the drag once the layout has settled.
+  await waitForSettledLayout(page);
 
   const start = await nodeBox(page, "Stub 3");
   const from = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
@@ -100,7 +112,7 @@ test("a dragged node follows the pointer", async ({ page }) => {
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 5, from.y + 5);
-  const grabbed = await nodeBox(page, "Stub 3");
+  const grabbed = await drawnNodeBox(page, "Stub 3");
   const to = { x: from.x + 65, y: from.y + 45 };
   await page.mouse.move(to.x, to.y, { steps: 10 });
 
