@@ -219,10 +219,11 @@ export function useWebGraphSimulation(
         if (userMovedViewportRef.current) {
           setLayoutSettled(true);
         } else {
-          // Settled once the animated fit lands or is interrupted.
+          // Settled once the animated fit lands or is interrupted, unless a new
+          // subgraph has replaced this simulation meanwhile.
           requestAnimationFrame(async () => {
             await flowRef.current?.fitView({ padding: fitPaddingRef.current, duration: 200 });
-            setLayoutSettled(true);
+            if (simRef.current === sim) setLayoutSettled(true);
           });
         }
       });
