@@ -54,7 +54,9 @@ function HomeLink() {
 }
 
 // The top-right corner: the hamburger trigger and the nav sheet it opens.
-function MenuSheet({ displayName, isAdmin }: { displayName: string | null; isAdmin: boolean }) {
+type MenuProps = { displayName: string | null; isAdmin: boolean; isIvParticipant: boolean };
+
+function MenuSheet({ displayName, isAdmin, isIvParticipant }: MenuProps) {
   const { user } = useAuth();
   const log = useLogger();
   const [isDark, setIsDark] = useState(false);
@@ -161,6 +163,7 @@ function MenuSheet({ displayName, isAdmin }: { displayName: string | null; isAdm
             <MenuLink href="/myweb">My web</MenuLink>
             <MenuLink href="/invites">Invite a friend</MenuLink>
             <MenuLink href="/about">About</MenuLink>
+            {isIvParticipant ? <MenuLink href="/iv">IV Dashboard</MenuLink> : null}
             <a
               href="https://docs.google.com/forms/d/e/1FAIpQLScXhdSxbQ3LxjiYhqN2fmuyy66SK292rTYEZV3QaHgzn1eVjA/viewform?usp=dialog"
               target="_blank"
@@ -191,7 +194,7 @@ function MenuSheet({ displayName, isAdmin }: { displayName: string | null; isAdm
   );
 }
 
-export function SiteHeader({ displayName, isAdmin }: { displayName: string | null; isAdmin: boolean }) {
+export function SiteHeader({ displayName, isAdmin, isIvParticipant }: MenuProps) {
   const { user } = useAuth();
   const pathname = usePathname();
 
@@ -207,7 +210,7 @@ export function SiteHeader({ displayName, isAdmin }: { displayName: string | nul
        * single target), sized to the icons' box (size-8 + p-3). */}
       <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 h-14" data-tour="top-bar" />
       <HomeLink />
-      <MenuSheet displayName={displayName} isAdmin={isAdmin} />
+      <MenuSheet displayName={displayName} isAdmin={isAdmin} isIvParticipant={isIvParticipant} />
     </header>
   );
 }

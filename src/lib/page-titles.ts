@@ -31,6 +31,14 @@ export const PAGE_TITLES = {
   "/welcome/profile": { title: "Welcome · Profile" },
   "/welcome/programs": { title: "Welcome · Programs" },
   "/colors": { title: "Theme palette" },
+  "/iv": { title: "Intentional Ventures", crumb: "IV" },
+  "/iv/funds": { title: "IV · Funds", crumb: "Funds" },
+  "/iv/ventures": { title: "IV · Ventures & Projects", crumb: "Ventures" },
+  "/iv/meetings": { title: "IV · Meetings & Decisions", crumb: "Meetings" },
+  "/iv/commons": { title: "IV · Learning Commons", crumb: "Learning Commons" },
+  "/iv/offers": { title: "IV · Offers & Needs", crumb: "Offers & Needs" },
+  "/iv/network": { title: "IV · Network Map", crumb: "IV Network" },
+  "/iv/system": { title: "IV · System & Treasury", crumb: "IV System" },
 } satisfies Record<string, PageTitle>;
 
 // The home page keeps the layout's unprefixed title.default, so isn't here.
@@ -44,6 +52,9 @@ const CRUMB_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ["/admin/programs/", "Admin programs"],
   ["/programs/", "Programs"],
   ["/members/", "Member"],
+  ["/iv/funds/", "Funds"],
+  ["/iv/ventures/", "Ventures"],
+  ["/iv/commons/", "Learning Commons"],
 ];
 
 // The back-link label for any path, with "Back" as a last resort.

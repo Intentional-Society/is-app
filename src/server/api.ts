@@ -38,6 +38,8 @@ import {
   parseInviteBody,
   revokeInvite,
 } from "./invites";
+import { isIvParticipant } from "./iv";
+import { ivRoutes } from "./iv/router";
 import { deleteMemberAccount, listActiveMemberEmails, listMembersAdmin, setAdminStatus } from "./members-admin";
 import {
   createMessage,
@@ -402,7 +404,8 @@ const api = new Hono<{ Variables: ApiVariables }>()
   .get("/metrics", async (c) => c.json({ metrics: await getSystemMetrics() }))
   .get("/me", async (c) => {
     const user = c.get("user");
-    return c.json({ id: user.id, email: user.email, profile: await getOrCreateOwnProfile(user) });
+    const [profile, ivParticipant] = await Promise.all([getOrCreateOwnProfile(user), isIvParticipant(user.id)]);
+    return c.json({ id: user.id, email: user.email, profile, isIvParticipant: ivParticipant });
   })
   .put("/me", jsonBody(parseEditableProfile), async (c) => {
     const user = c.get("user");
@@ -636,6 +639,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
   // current production's id.
   .get("/version", (c) => c.json({ id: process.env.VERCEL_DEPLOYMENT_ID ?? "dev", appVersion, urgentReleasedAt }))
   .route("/programs/:id/message-box", messageBoxRoutes)
+  .route("/iv", ivRoutes)
   .route("/admin", adminRoutes);
 
 // CI-only reset for the seeded e2e users, gated by the token alone: preview and
