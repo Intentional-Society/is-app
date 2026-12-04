@@ -115,7 +115,7 @@ export function IVShell({
               ) : (
                 <>
                   <Link
-                    href="/signin"
+                    href={`/signin?next=${encodeURIComponent(pathname || "/iv")}`}
                     className="rounded-md bg-primary px-3 py-1 font-medium text-primary-foreground hover:opacity-90"
                   >
                     Sign in to IS Web
