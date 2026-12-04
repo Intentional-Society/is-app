@@ -5,7 +5,9 @@ import { useRef } from "react";
 
 import { isStale } from "@/lib/live-version";
 
-type Props = Omit<React.ComponentProps<typeof Link>, "onNavigate">;
+// replace and scroll are left out: the stale path's full load always adds a
+// history entry and resets scroll, so they would hold only while current.
+type Props = Omit<React.ComponentProps<typeof Link>, "onNavigate" | "replace" | "scroll">;
 
 // A Link that, once production has moved past this tab's build, navigates with
 // a full document load instead, so the click lands on the latest version

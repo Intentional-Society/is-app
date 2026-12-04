@@ -11,9 +11,15 @@ let live: LiveVersion | null = null;
 let inFlight: Promise<LiveVersion | null> | null = null;
 const listeners = new Set<() => void>();
 
+// A stalled request would otherwise be shared by every later check, so it is
+// abandoned in time for the next focus to retry.
+const CHECK_TIMEOUT_MS = 10_000;
+
 async function fetchLiveVersion(): Promise<LiveVersion | null> {
   try {
-    const res = await apiClient.api.version.$get();
+    const res = await apiClient.api.version.$get(undefined, {
+      init: { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) },
+    });
     if (!res.ok) return null;
     const data = await res.json();
     live = data;
