@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 import { RefreshOnStale } from "@/components/refresh-on-stale";
-import { loadMe } from "@/lib/api-server";
+import { loadMe, requireUser } from "@/lib/api-server";
 
-export const metadata: Metadata = { title: "IV Dashboard" };
+// A static title would label a non-participant's 404 "IV Dashboard" and give
+// the page away; without one it gets the default title, like any missing page.
+export async function generateMetadata(): Promise<Metadata> {
+  return (await loadMe())?.isIvMember ? { title: "IV Dashboard" } : {};
+}
 
 type PlaceholderCardProps = {
   title: string;
@@ -54,8 +58,9 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export default async function IVDashboard() {
-  const me = await loadMe();
-  if (!me) redirect("/signin");
+  const me = await requireUser();
+  // Hidden, not just locked: a non-participant gets the same 404 as a missing page.
+  if (!me.isIvMember) notFound();
 
   const greeting = me.profile?.displayName ? `Welcome, ${me.profile.displayName}` : "Welcome back";
 
@@ -69,7 +74,6 @@ export default async function IVDashboard() {
       </div>
 
       <div className="flex w-full max-w-lg flex-col gap-6">
-        {/* Projects */}
         <section aria-label="Projects" className="flex flex-col gap-3">
           <SectionLabel>Projects</SectionLabel>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -86,7 +90,6 @@ export default async function IVDashboard() {
           </div>
         </section>
 
-        {/* Funds */}
         <section aria-label="Funds" className="flex flex-col gap-3">
           <SectionLabel>Funds</SectionLabel>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -103,7 +106,6 @@ export default async function IVDashboard() {
           </div>
         </section>
 
-        {/* Members */}
         <section aria-label="Members" className="flex flex-col gap-3">
           <SectionLabel>Members</SectionLabel>
           <div className="grid gap-4 sm:grid-cols-2">
