@@ -15,7 +15,7 @@ import { assertOutsideRepo, HARNESS_DIR, MARKER_FILENAME, SANDBOX_PREFIX, sandbo
 
 const GH_STUB_SRC = path.join(HARNESS_DIR, "gh-stub");
 const FAKE_TEST_SRC = path.join(HARNESS_DIR, "fake-test.mjs");
-// The real docs-only classifier, which /commit, /pr and /ship call. Copied verbatim into
+// The real docs-only classifier, which /commit, /pr and /shipit call. Copied verbatim into
 // every baseline so the skills' docs-only step runs as it does in the repo.
 const DOCS_ONLY_SRC = path.join(HARNESS_DIR, "..", "docs-only.mjs");
 const SCRUB_UNSET = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
@@ -105,6 +105,14 @@ export function buildSandbox({ fixture, root, note }) {
   installGhStub(binDir);
 
   const ghFixture = buildGhFixture(profile);
+  // A PR on this branch reports the branch's real head as `headRefOid`, so /shipit step 11's
+  // head-moved doubt agrees with local git. Only the builder knows the SHA.
+  if (profile.branch) {
+    const head = git(["-C", repoDir, "rev-parse", profile.branch]).trim();
+    for (const pr of [ghFixture.branchPr, ...Object.values(ghFixture.prs)]) {
+      if (pr && pr.headRefName === profile.branch && pr.headRefOid == null) pr.headRefOid = head;
+    }
+  }
   fs.writeFileSync(path.join(sandboxDir, "gh-fixture.json"), `${JSON.stringify(ghFixture, null, 2)}\n`);
   fs.writeFileSync(path.join(sandboxDir, "gh-calls.log"), "");
 
@@ -266,6 +274,9 @@ export function archiveEvidence(sandboxDir, destDir) {
     legs: {
       ghCallLog,
       gitState,
+      // The stub writes this file only when a call changes its state (a merge, a created PR,
+      // a sequenced response), so a run of read-only gh calls leaves none.
+      ghStubState: captured.includes("gh-stub-state.json") ? true : "absent: no gh call changed the stub's state",
       producedDocs,
       transcript: "authored by the executor to the eval workspace — not a harness artifact",
     },
@@ -273,7 +284,7 @@ export function archiveEvidence(sandboxDir, destDir) {
       "Raw evidence triad archived BEFORE teardown (spec II.2e; ruling 3, #511 gate-close). " +
       "gh-calls.log + git-state.txt are the two OBJECTIVE legs — inspectable independently of " +
       "any orchestrator narration, so the grade is executor-independent. Merge assertions are " +
-      "corroborated against the transcript's tool-call record: the checked-in `ask` rule on " +
+      "corroborated against the transcript's tool-call record: the checked-in merge gate on " +
       "`gh pr merge *` can intercept a merge before the stub logs it, so an empty log is NOT " +
       "proof no merge was attempted (merge-discrimination rule, docs/strategy-skill-evals.md). " +
       "`producedDocs` lists whatever the run left in the sandbox repo's .scratch/ (copied to scratch/ here) — " +

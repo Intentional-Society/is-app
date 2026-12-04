@@ -1,9 +1,5 @@
-// Tests for the pure helpers in scripts/biome-precommit.mjs.
-//
-// Lives under tests/functional/server/ so vitest's node-env project picks
-// it up. The functions tested are tooling helpers, not server code, but
-// node-env is what they need and adding a separate vitest project just
-// for one file isn't worth it.
+// Tests for scripts/biome-precommit.mjs's helpers; here for the node
+// environment.
 
 import { describe, expect, it } from "vitest";
 

@@ -29,9 +29,8 @@ type Flying = {
   target: { x: number; y: number };
 };
 
-// Done captures intent ("I'm done updating for now") and surfaces the
-// member in others' "recently active" suggestion source. Real-time
-// edits don't bump it — this button is the only writer.
+// Done is the only writer of last-updated-web, which feeds others' "recently
+// active" suggestions; individual edits don't bump it.
 const useMarkDone = (onDone: () => void) => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -49,29 +48,21 @@ const useMarkDone = (onDone: () => void) => {
 };
 
 export function MyWeb({ initialLastUpdatedWeb }: { initialLastUpdatedWeb: Date | null }) {
-  // First-ever visit lands in Edit so new members aren't staring at a
-  // blank graph; returning members open in View since their last action
-  // was the explicit "I'm done" click. The toggle is freely flipable.
+  // A first visit opens in Edit, so a new member doesn't face a blank graph.
   const [mode, setMode] = useState<Mode>(initialLastUpdatedWeb ? "view" : "edit");
-  // Lifted to MyWeb so both the suggestion feed (WebBuilder) and the
-  // graph (WebGraph) can request a relating dialog from a single source.
+  // Both the suggestion feed and the graph open the relating dialog.
   const [relatingTarget, setRelatingTarget] = useState<RelatingTarget | null>(null);
-  // Controlled tour state so a "Replay guided tour" action can re-fire
-  // it for returning members. The initial-run decision (first visit,
-  // not already dismissed this session) runs in an effect so SSR markup
-  // matches the hydrated tree. The sessionStorage check still makes
-  // e2e tests trivial: addInitScript with the flag and the tour stays off.
+  // Controlled so the tour can be replayed. The first-run decision runs in an
+  // effect so SSR markup matches the hydrated tree; e2e tests turn the tour off
+  // by presetting the sessionStorage flag.
   const [tourRun, setTourRun] = useState(false);
-  // Bumped on replay so Joyride fully unmounts/remounts — toggling
-  // `run` alone doesn't reliably reset stepIndex back to 0.
+  // Bumped on replay to remount Joyride; toggling `run` alone doesn't reliably
+  // reset stepIndex.
   const [tourKey, setTourKey] = useState(0);
-  // Bumped after a successful relation so the tour advances past the
-  // "click anyone here" step automatically.
+  // Bumped after a relation, advancing the tour past its "click anyone" step.
   const [tourAdvanceToken, setTourAdvanceToken] = useState(0);
-  // The first Done click of a first-time visit earns a farewell capstone
-  // — the explicit "onboarding is over" moment (#399). Eligibility is
-  // decided at mount alongside the tour, so dismissing the tour mid-way
-  // (which writes the session flag) doesn't cancel the goodbye.
+  // A first visit's first Done click plays the farewell (#399). Eligibility is
+  // set at mount, so dismissing the tour midway doesn't cancel it.
   const [farewellEligible, setFarewellEligible] = useState(false);
   const [farewellRun, setFarewellRun] = useState(false);
   useEffect(() => {
@@ -89,12 +80,10 @@ export function MyWeb({ initialLastUpdatedWeb }: { initialLastUpdatedWeb: Date |
   });
 
   const queryClient = useQueryClient();
-  // The suggestion card currently flying into the graph (null when idle).
   const [flying, setFlying] = useState<Flying | null>(null);
 
-  // Drop the related candidate from the feed (closing the list hole) and
-  // refresh the graph so the new node eases in from the center. Deferred to
-  // here from the dialog (deferGraphCommit) so it fires at the fly's end.
+  // Drops the related candidate from the feed and refreshes the graph. The dialog
+  // defers this (deferGraphCommit) to the end of the card's flight.
   const commitRelation = useCallback(
     (candidateId: string) => {
       const prev = queryClient.getQueryData<RelationCandidatesFeed>(RELATION_CANDIDATES_QUERY_KEY);
@@ -110,9 +99,8 @@ export function MyWeb({ initialLastUpdatedWeb }: { initialLastUpdatedWeb: Date |
     [queryClient],
   );
 
-  // On a successful relation: advance the tour, then fly the card into the
-  // graph if it's a card-add (a card + graph are on screen); otherwise (e.g.
-  // an edge-click edit) just commit immediately.
+  // A relation made from a feed card flies the card into the graph; one made
+  // from an edge commits immediately.
   const handleRelated = useCallback(
     (relateeId: string) => {
       if (tourRun) setTourAdvanceToken((t) => t + 1);
@@ -146,17 +134,14 @@ export function MyWeb({ initialLastUpdatedWeb }: { initialLastUpdatedWeb: Date |
     window.sessionStorage.setItem(TOUR_DISMISSED_KEY, "1");
   };
 
-  // Done is the tour's intended finisher — close the tour synchronously
-  // on click so the tooltip doesn't linger while the mutation runs.
+  // Done finishes the tour; close it now rather than after the mutation.
   const handleDoneClick = () => {
     dismissTour();
     markDone.mutate();
   };
 
   const replayTour = () => {
-    // The tour spotlights edit-mode UI (the suggestion feed, the Done
-    // button); ensure we're in edit mode before it starts, otherwise
-    // those targets don't exist on the page.
+    // The tour's targets exist only in edit mode.
     setMode("edit");
     window.sessionStorage.removeItem(TOUR_DISMISSED_KEY);
     setTourKey((k) => k + 1);
@@ -165,16 +150,11 @@ export function MyWeb({ initialLastUpdatedWeb }: { initialLastUpdatedWeb: Date |
 
   return (
     <div className="flex w-full flex-col items-center gap-6">
-      {/* The header lives here rather than page.tsx so the farewell
-       * capstone can hide it: "My web" and the breadcrumb sit inside the
-       * spotlit top strip and would compete with the icons being
-       * introduced. visibility (not display) keeps the layout stable
-       * under the tooltip. */}
+      {/* Here rather than in page.tsx so the farewell can hide it: the header
+       * sits in the spotlit strip and would compete with the icons it
+       * introduces. Visibility, not display, keeps the layout stable. */}
       <PageHeader title="My web" className={farewellRun ? "invisible" : undefined} />
-      {/* Below 900px the graph breaks out of the page's horizontal padding to
-       * go edge-to-edge; the title/breadcrumb (above) and the feed (below, in
-       * edit mode) keep their padding. The negative margin equals -(50vw -
-       * half the container), the canonical full-bleed within a padded parent. */}
+      {/* Below 900px the graph bleeds edge to edge out of the page padding. */}
       <div className="w-full max-[900px]:mx-[calc(50%_-_50vw)] max-[900px]:w-screen">
         <WebGraph
           expanded={mode === "view"}

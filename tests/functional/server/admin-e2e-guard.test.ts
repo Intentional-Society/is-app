@@ -1,6 +1,4 @@
-import { randomUUID } from "node:crypto";
-import type { User } from "@supabase/supabase-js";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@supabase/ssr", () => ({
@@ -29,8 +27,6 @@ vi.mock("@/server/buttondown-runner", () => ({
   runProfileResyncForServer: vi.fn(),
 }));
 
-import { createServerClient } from "@supabase/ssr";
-
 import app from "@/server/api";
 import { E2E_ADMIN_READS } from "@/server/auth-middleware";
 import { runButtondownSyncForServer } from "@/server/buttondown-runner";
@@ -39,7 +35,8 @@ import { createInvite } from "@/server/invites";
 import { invites, profiles } from "@/server/schema";
 import { E2E_ACCOUNTS } from "@/server/test-reset";
 
-const mockCreateServerClient = vi.mocked(createServerClient);
+import { authAs, cleanup, createUser, fakeUser, jsonInit } from "./helpers";
+
 const mockButtondownSync = vi.mocked(runButtondownSyncForServer);
 
 const E2E_ADMIN_EMAIL = E2E_ACCOUNTS.admin;
@@ -49,38 +46,11 @@ const E2E_ADMIN_EMAIL = E2E_ACCOUNTS.admin;
 // session, isAdmin reads the flag by id. The auth.users row keeps a
 // unique per-run address so it can't collide with a seeded e2e account
 // on dev DBs.
-const authAs = (id: string, email: string, appMetadata: Record<string, unknown> = {}) => {
-  mockCreateServerClient.mockReturnValue({
-    auth: {
-      getUser: vi.fn().mockResolvedValue({
-        data: {
-          user: {
-            id,
-            email,
-            user_metadata: {},
-            app_metadata: appMetadata,
-            aud: "authenticated",
-            created_at: "2026-01-01T00:00:00Z",
-          } as User,
-        },
-        error: null,
-      }),
-    },
-    // biome-ignore lint/suspicious/noExplicitAny: test mock shape
-  } as any);
-};
+const authAsEmail = (id: string, email: string, appMetadata: Record<string, unknown> = {}) =>
+  authAs(fakeUser(id, { email, app_metadata: appMetadata }));
 
-const insertUserAndProfile = async (id: string, opts: { isAdmin?: boolean } = {}) => {
-  await db.execute(
-    sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${id}::uuid, ${`${id}@testfake.local`}, false, false)`,
-  );
-  await db.insert(profiles).values({ id, isAdmin: opts.isAdmin ?? false });
-};
-
-const deleteUserAndProfile = async (id: string) => {
-  await db.delete(profiles).where(eq(profiles.id, id));
-  await db.execute(sql`DELETE FROM auth.users WHERE id = ${id}::uuid`);
-};
+const isAdminRow = async (id: string) =>
+  (await db.select({ isAdmin: profiles.isAdmin }).from(profiles).where(eq(profiles.id, id)))[0].isAdmin;
 
 type Ctx = { admin: string; member: string; inviteId: string; inviteCode: string };
 
@@ -93,12 +63,6 @@ type DeniedCase = {
   effect?: (ctx: Ctx) => Promise<boolean>;
 };
 
-const jsonPatch = (body: unknown): RequestInit => ({
-  method: "PATCH",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
-
 const read = (path: string): DeniedCase => ({
   name: `GET ${path}`,
   request: () => [path],
@@ -109,13 +73,10 @@ const read = (path: string): DeniedCase => ({
 const DENIED: DeniedCase[] = [
   {
     name: "promote a member to admin",
-    request: (ctx) => [`/api/admin/members/${ctx.member}/admin`, jsonPatch({ isAdmin: true })],
+    request: (ctx) => [`/api/admin/members/${ctx.member}/admin`, jsonInit("PATCH", { isAdmin: true })],
     e2eStatus: 404,
     adminStatus: 200,
-    effect: async (ctx) => {
-      const [row] = await db.select({ isAdmin: profiles.isAdmin }).from(profiles).where(eq(profiles.id, ctx.member));
-      return row.isAdmin;
-    },
+    effect: (ctx) => isAdminRow(ctx.member),
   },
   {
     name: "delete a member",
@@ -167,10 +128,8 @@ describe("e2e admin account guard", () => {
   const ctx = {} as Ctx;
 
   beforeEach(async () => {
-    ctx.admin = randomUUID();
-    ctx.member = randomUUID();
-    await insertUserAndProfile(ctx.admin, { isAdmin: true });
-    await insertUserAndProfile(ctx.member);
+    ctx.admin = await createUser({ isAdmin: true });
+    ctx.member = await createUser();
     const r = await createInvite({ createdBy: ctx.member, note: "e2e admin guard" });
     if ("error" in r) throw new Error("seed failed");
     const [row] = await db.select({ id: invites.id }).from(invites).where(eq(invites.code, r.code));
@@ -179,16 +138,14 @@ describe("e2e admin account guard", () => {
   });
 
   afterEach(async () => {
-    mockCreateServerClient.mockReset();
     mockButtondownSync.mockClear();
     // By id: deleting the member null-sets invites.created_by.
     await db.delete(invites).where(eq(invites.id, ctx.inviteId));
-    await deleteUserAndProfile(ctx.admin);
-    await deleteUserAndProfile(ctx.member);
+    await cleanup();
   });
 
   it.each(E2E_ADMIN_READS)("allows the e2e suite's read %s", async (path) => {
-    authAs(ctx.admin, E2E_ADMIN_EMAIL);
+    authAsEmail(ctx.admin, E2E_ADMIN_EMAIL);
     const res = await app.request(path);
     expect(res.status).toBe(200);
   });
@@ -196,11 +153,10 @@ describe("e2e admin account guard", () => {
   // A password holder can move the account off its testfake.local email
   // (see isE2EAccount); the app_metadata flag keeps the guard on.
   it("still denies a flagged account after an email change", async () => {
-    authAs(ctx.admin, `${ctx.admin}@testfake.local`, { e2e_account: true });
-    const res = await app.request(`/api/admin/members/${ctx.member}/admin`, jsonPatch({ isAdmin: true }));
+    authAsEmail(ctx.admin, `${ctx.admin}@testfake.local`, { e2e_account: true });
+    const res = await app.request(`/api/admin/members/${ctx.member}/admin`, jsonInit("PATCH", { isAdmin: true }));
     expect(res.status).toBe(404);
-    const [row] = await db.select({ isAdmin: profiles.isAdmin }).from(profiles).where(eq(profiles.id, ctx.member));
-    expect(row.isAdmin).toBe(false);
+    expect(await isAdminRow(ctx.member)).toBe(false);
   });
 
   // Each case runs twice with the same user id, route and body. The
@@ -208,14 +164,14 @@ describe("e2e admin account guard", () => {
   // typo'd path or a rejected body.
   describe.each(DENIED)("$name", (tc) => {
     it("is denied to the e2e admin", async () => {
-      authAs(ctx.admin, E2E_ADMIN_EMAIL);
+      authAsEmail(ctx.admin, E2E_ADMIN_EMAIL);
       const res = await app.request(...tc.request(ctx));
       expect(res.status).toBe(tc.e2eStatus);
       if (tc.effect) expect(await tc.effect(ctx)).toBe(false);
     });
 
     it("is allowed to a regular admin (control)", async () => {
-      authAs(ctx.admin, `${ctx.admin}@testfake.local`);
+      authAsEmail(ctx.admin, `${ctx.admin}@testfake.local`);
       const res = await app.request(...tc.request(ctx));
       expect(res.status).toBe(tc.adminStatus);
       if (tc.effect) expect(await tc.effect(ctx)).toBe(true);

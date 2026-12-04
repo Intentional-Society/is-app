@@ -1,10 +1,7 @@
 import { expect, test } from "./helpers/fixtures";
 
-// Password-reset flow. Like the other auth specs, Supabase's auth
-// endpoints are intercepted at the Playwright level so we can drive the
-// UI without sending real recovery emails. resetPasswordForEmail is a
-// public call and needs no session; only the /auth/reset-password happy
-// path does, so that one test runs signed in.
+// Supabase's auth endpoints are intercepted, so no recovery emails go out.
+// Only the /auth/reset-password happy path needs a session.
 
 const SUPABASE_AUTH = "**/auth/v1/**";
 
@@ -40,11 +37,8 @@ test("submitting the forgot-password form sends a recovery email and confirms", 
   await page.getByRole("button", { name: "Send reset link" }).click();
 
   await expect(page.getByText("Password reset email sent — check your inbox.")).toBeVisible();
-  // The form's `redirectTo` is the full callback URL so the email's
-  // action link points back at this origin (env-aware). The callback's
-  // recovery branch then redirects to /auth/reset-password. The
-  // callback URL — not /auth/reset-password — must be on the Supabase
-  // redirect allowlist.
+  // The callback URL, which redirects recovery to /auth/reset-password. It is
+  // the callback that must be on Supabase's redirect allowlist.
   expect(decodeURIComponent(recoverUrl ?? "")).toContain("/auth/callback?type=recovery");
 });
 
@@ -68,10 +62,8 @@ test.describe("signed in", () => {
   test.use({ user: "member" });
 
   test("reset-password updates the password and confirms", async ({ page, account }) => {
-    // updateUser requires a session. The PUT is stubbed so the seeded
-    // user's real password is never changed — a normal session stands in
-    // for the recovery session here, since the form's success branch
-    // doesn't depend on which kind it is.
+    // Stubbed, so the seeded password never changes. A normal session stands
+    // in for a recovery one; the form doesn't care which.
     await page.route(SUPABASE_AUTH, async (route) => {
       const req = route.request();
       if (req.method() === "PUT" && req.url().includes("/user")) {

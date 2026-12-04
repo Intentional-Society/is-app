@@ -1,7 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { apiClient } from "@/lib/api";
-import { errorFrom, MESSAGE_GONE } from "@/lib/message-box-errors";
+import { MESSAGE_GONE, messageBoxErrors } from "@/lib/message-box-errors";
+import { readJson } from "@/lib/read-json";
 
 import { messageBoxArchivedQueryKey, messageBoxQueryKey } from "./query-keys";
 
@@ -17,12 +18,8 @@ export const patchArchived = async (programId: string, messageId: string, archiv
     param: { id: programId, messageId },
     json: { archived },
   });
-  if (!res.ok) {
-    throw new Error(
-      await errorFrom(res, archived ? "Couldn't archive the message." : "Couldn't restore the message.", MESSAGE_GONE),
-    );
-  }
-  const body = await res.json();
+  const failure = archived ? "Couldn't archive the message." : "Couldn't restore the message.";
+  const body = await readJson(res, failure, messageBoxErrors(MESSAGE_GONE));
   return "changed" in body ? body.changed : true;
 };
 
@@ -31,7 +28,7 @@ export const deleteForever = async (programId: string, messageId: string) => {
   const res = await apiClient.api.admin.programs[":id"]["message-box"].messages[":messageId"].$delete({
     param: { id: programId, messageId },
   });
-  if (!res.ok) throw new Error(await errorFrom(res, "Couldn't delete the message.", MESSAGE_GONE));
+  await readJson(res, "Couldn't delete the message.", messageBoxErrors(MESSAGE_GONE));
 };
 
 // Hiding, restoring or deleting a message changes both lists.

@@ -2,10 +2,7 @@
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-// A "?" beside the Redeemed count: clicking it lists the members who
-// joined by redeeming an invite. Renders nothing when the list is empty,
-// so the "?" only appears when there's something to show. These are
-// members, so the names are fine to show on the member-facing page.
+// Lists the members who joined by invite; nothing when there are none.
 export function RedeemedNamesHint({ names }: { names: { id: string; name: string | null }[] }) {
   if (names.length === 0) return null;
   return (

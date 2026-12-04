@@ -11,7 +11,9 @@ import { GET, POST } from "@/app/auth/callback/route";
 import { createClient } from "@/lib/supabase/server";
 import { db } from "@/server/db";
 import { createInvite } from "@/server/invites";
-import { invites, profilePrograms, profiles, programs } from "@/server/schema";
+import { invites, profilePrograms, profiles } from "@/server/schema";
+
+import { deleteUserAndProfile, ensureWeeklyProgram, insertAuthUser } from "./helpers";
 
 const mockCreateClient = vi.mocked(createClient);
 
@@ -26,16 +28,21 @@ const makePost = (fields: Record<string, string>) =>
     body: new URLSearchParams(fields).toString(),
   });
 
-const mockSupabase = (user: { id: string; email: string } | null) => {
+const expectRedirect = (res: Response, status: number, path: string) => {
+  expect(res.status).toBe(status);
+  expect(res.headers.get("location")).toBe(`http://testfake.local${path}`);
+};
+
+const mockSupabase = (userId: string | null) => {
   const signOut = vi.fn().mockResolvedValue({ error: null });
   mockCreateClient.mockResolvedValue({
     auth: {
       verifyOtp: vi.fn().mockResolvedValue({
-        data: user
+        data: userId
           ? {
               user: {
-                id: user.id,
-                email: user.email,
+                id: userId,
+                email: "newbie@testfake.local",
                 user_metadata: { displayName: "New Member" },
                 app_metadata: {},
                 aud: "authenticated",
@@ -44,7 +51,7 @@ const mockSupabase = (user: { id: string; email: string } | null) => {
               session: { access_token: "x", refresh_token: "y" },
             }
           : { user: null, session: null },
-        error: user ? null : { message: "expired", status: 400 },
+        error: userId ? null : { message: "expired", status: 400 },
       }),
       signOut,
     },
@@ -53,64 +60,24 @@ const mockSupabase = (user: { id: string; email: string } | null) => {
   return { signOut };
 };
 
-const insertAuthUser = async (id: string, email: string) => {
-  await db.execute(
-    sql`INSERT INTO auth.users (id, email, is_sso_user, is_anonymous) VALUES (${id}::uuid, ${email}, false, false)`,
-  );
-};
+const membershipsOf = (profileId: string) =>
+  db.select().from(profilePrograms).where(eq(profilePrograms.profileId, profileId));
+const profileRows = (id: string) => db.select().from(profiles).where(eq(profiles.id, id));
 
-const deleteAuthUser = async (id: string) => {
-  await db.delete(profiles).where(eq(profiles.id, id));
-  await db.execute(sql`DELETE FROM auth.users WHERE id = ${id}::uuid`);
-};
-
-// The auto-subscribe target's slug is fixed in the production code, so
-// concurrent tests would otherwise race on inserting/deleting the same
-// row. Upsert with ON CONFLICT DO NOTHING and never delete — the slug
-// has a unique constraint, so there's only ever one row, and leaving
-// it across tests is harmless.
-const ensureWeeklyProgram = async (): Promise<string> => {
-  await db
-    .insert(programs)
-    .values({
-      slug: "weekly-web-updates",
-      name: "Weekly Web Updates",
-      description: "Auto-subscribe target (test-managed).",
-    })
-    .onConflictDoNothing({ target: programs.slug });
-  const [row] = await db.select({ id: programs.id }).from(programs).where(eq(programs.slug, "weekly-web-updates"));
-  return row.id;
-};
+beforeEach(() => {
+  mockCreateClient.mockReset();
+});
 
 describe("GET /auth/callback (renders the transit page, never verifies)", () => {
-  beforeEach(() => {
-    mockCreateClient.mockReset();
-  });
-
-  it("redirects to /signin?error=missing_token when the token_hash query param is absent", () => {
-    const res = GET(makeGet("/auth/callback?type=email"));
-
-    expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://testfake.local/signin?error=missing_token");
-    expect(mockCreateClient).not.toHaveBeenCalled();
-  });
-
-  it("redirects to /signin?error=missing_token when the type query param is absent", () => {
-    const res = GET(makeGet("/auth/callback?token_hash=abc"));
-
-    expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://testfake.local/signin?error=missing_token");
-    expect(mockCreateClient).not.toHaveBeenCalled();
-  });
-
-  it("redirects to /signin?error=missing_token when type is not one we handle", () => {
-    // `signup` is a valid EmailOtpType in the Supabase SDK but our
-    // templates never emit it — the runtime guard rejects it before we
-    // ever render a verifiable form.
-    const res = GET(makeGet("/auth/callback?token_hash=abc&type=signup"));
-
-    expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://testfake.local/signin?error=missing_token");
+  it.each([
+    ["the token_hash query param is absent", "type=email"],
+    ["the type query param is absent", "token_hash=abc"],
+    // `signup` is a valid EmailOtpType in the Supabase SDK but our templates
+    // never emit it — the runtime guard rejects it before we ever render a
+    // verifiable form.
+    ["type is not one we handle", "token_hash=abc&type=signup"],
+  ])("redirects to /signin?error=missing_token when %s", (_label, query) => {
+    expectRedirect(GET(makeGet(`/auth/callback?${query}`)), 307, "/signin?error=missing_token");
     expect(mockCreateClient).not.toHaveBeenCalled();
   });
 
@@ -125,19 +92,20 @@ describe("GET /auth/callback (renders the transit page, never verifies)", () => 
     expect(res.headers.get("cache-control")).toBe("no-store");
 
     const html = await res.text();
-    expect(html).toContain('method="POST"');
-    expect(html).toContain('action="/auth/callback"');
-    expect(html).toContain('name="token_hash"');
-    expect(html).toContain('value="tok123"');
-    expect(html).toContain('name="type"');
-
+    for (const fragment of [
+      'method="POST"',
+      'action="/auth/callback"',
+      'name="token_hash"',
+      'value="tok123"',
+      'name="type"',
+    ]) {
+      expect(html).toContain(fragment);
+    }
     expect(mockCreateClient).not.toHaveBeenCalled();
   });
 
   it("carries the invite code into the transit form", async () => {
-    const res = GET(makeGet("/auth/callback?token_hash=tok123&type=email&invite=ABCDEFGHIJ"));
-    const html = await res.text();
-
+    const html = await GET(makeGet("/auth/callback?token_hash=tok123&type=email&invite=ABCDEFGHIJ")).text();
     expect(html).toContain('name="invite"');
     expect(html).toContain('value="ABCDEFGHIJ"');
   });
@@ -152,43 +120,27 @@ describe("GET /auth/callback (renders the transit page, never verifies)", () => 
 });
 
 describe("POST /auth/callback (verifies the token)", () => {
-  beforeEach(() => {
-    mockCreateClient.mockReset();
-  });
-
   it("redirects to /signin?error=missing_token when params are absent", async () => {
-    const res = await POST(makePost({ type: "email" }));
-
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://testfake.local/signin?error=missing_token");
+    expectRedirect(await POST(makePost({ type: "email" })), 303, "/signin?error=missing_token");
     expect(mockCreateClient).not.toHaveBeenCalled();
   });
 
   it("redirects to /signin?error=verify_failed when verifyOtp errors", async () => {
     mockSupabase(null);
-
-    const res = await POST(makePost({ token_hash: "bad", type: "email" }));
-
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://testfake.local/signin?error=verify_failed");
+    expectRedirect(await POST(makePost({ token_hash: "bad", type: "email" })), 303, "/signin?error=verify_failed");
   });
 
   it("redirects recovery flows to /auth/reset-password without touching the profile", async () => {
     const userId = randomUUID();
-    await insertAuthUser(userId, `${userId}@testfake.local`);
-    mockSupabase({ id: userId, email: `${userId}@testfake.local` });
+    await insertAuthUser(userId);
+    mockSupabase(userId);
 
     try {
-      const res = await POST(makePost({ token_hash: "hash", type: "recovery" }));
-
-      expect(res.status).toBe(303);
-      expect(res.headers.get("location")).toBe("http://testfake.local/auth/reset-password");
-
+      expectRedirect(await POST(makePost({ token_hash: "hash", type: "recovery" })), 303, "/auth/reset-password");
       // No profile row created — recovery branch skips that step.
-      const rows = await db.select().from(profiles).where(eq(profiles.id, userId));
-      expect(rows).toHaveLength(0);
+      expect(await profileRows(userId)).toHaveLength(0);
     } finally {
-      await deleteAuthUser(userId);
+      await deleteUserAndProfile(userId);
     }
   });
 });
@@ -198,44 +150,27 @@ describe("POST /auth/callback (ordinary sign-in, auto-subscribe to weekly-web-up
   let weeklyProgramId: string;
 
   beforeEach(async () => {
-    mockCreateClient.mockReset();
     userId = randomUUID();
-    await insertAuthUser(userId, `${userId}@testfake.local`);
+    await insertAuthUser(userId);
     weeklyProgramId = await ensureWeeklyProgram();
   });
 
-  afterEach(async () => {
-    await db.delete(profilePrograms).where(eq(profilePrograms.profileId, userId));
-    await deleteAuthUser(userId);
-  });
+  afterEach(() => deleteUserAndProfile(userId));
 
   it("auto-subscribes the new member to weekly-web-updates", async () => {
-    mockSupabase({ id: userId, email: "newbie@testfake.local" });
-
-    const res = await POST(makePost({ token_hash: "hash", type: "email" }));
-
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://testfake.local/");
-
-    const rows = await db.select().from(profilePrograms).where(eq(profilePrograms.profileId, userId));
-    expect(rows).toHaveLength(1);
-    expect(rows[0].programId).toBe(weeklyProgramId);
+    mockSupabase(userId);
+    expectRedirect(await POST(makePost({ token_hash: "hash", type: "email" })), 303, "/");
+    expect((await membershipsOf(userId)).map((r) => r.programId)).toEqual([weeklyProgramId]);
   });
 
   it("does not re-subscribe an existing member who has opted out", async () => {
     // Simulate a member who signed in once (so their profile exists)
     // and then opted out of the weekly update.
     await db.insert(profiles).values({ id: userId, displayName: "Returning" });
+    mockSupabase(userId);
 
-    mockSupabase({ id: userId, email: "returning@testfake.local" });
-
-    const res = await POST(makePost({ token_hash: "hash", type: "email" }));
-
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://testfake.local/");
-
-    const rows = await db.select().from(profilePrograms).where(eq(profilePrograms.profileId, userId));
-    expect(rows).toHaveLength(0);
+    expectRedirect(await POST(makePost({ token_hash: "hash", type: "email" })), 303, "/");
+    expect(await membershipsOf(userId)).toHaveLength(0);
   });
 });
 
@@ -245,99 +180,60 @@ describe("POST /auth/callback (invited sign-in, invite field)", () => {
   let weeklyProgramId: string;
 
   beforeEach(async () => {
-    mockCreateClient.mockReset();
     inviterId = randomUUID();
     newUserId = randomUUID();
-    await insertAuthUser(inviterId, `${inviterId}@testfake.local`);
+    await insertAuthUser(inviterId);
     await db.insert(profiles).values({ id: inviterId, displayName: "Inviter" });
-    await insertAuthUser(newUserId, `${newUserId}@testfake.local`);
+    await insertAuthUser(newUserId);
     weeklyProgramId = await ensureWeeklyProgram();
   });
 
   afterEach(async () => {
-    await db.delete(profilePrograms).where(eq(profilePrograms.profileId, newUserId));
-    await db.delete(invites).where(eq(invites.createdBy, inviterId));
-    await deleteAuthUser(newUserId);
-    await deleteAuthUser(inviterId);
+    await deleteUserAndProfile(newUserId);
+    await deleteUserAndProfile(inviterId);
   });
 
   const invitePost = (inviteCode: string) => makePost({ token_hash: "hash", type: "email", invite: inviteCode });
+  const seedInvite = async () => {
+    const r = await createInvite({ createdBy: inviterId, note: "welcome to the society, friend" });
+    if ("error" in r) throw new Error("seed failed");
+    return r.code;
+  };
 
   it("redeems a valid invite and stamps referredBy + displayName", async () => {
-    const r = await createInvite({
-      createdBy: inviterId,
-      note: "welcome to the society, friend",
-    });
-    if ("error" in r) throw new Error("seed failed");
-    mockSupabase({ id: newUserId, email: "newbie@testfake.local" });
+    const code = await seedInvite();
+    mockSupabase(newUserId);
 
-    const res = await POST(invitePost(r.code));
+    expectRedirect(await POST(invitePost(code)), 303, "/");
 
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://testfake.local/");
-
-    const [profile] = await db.select().from(profiles).where(eq(profiles.id, newUserId));
-    expect(profile.referredBy).toBe(inviterId);
-    expect(profile.displayName).toBe("New Member");
-
-    const [inviteRow] = await db.select().from(invites).where(eq(invites.code, r.code));
+    expect((await profileRows(newUserId))[0]).toMatchObject({ referredBy: inviterId, displayName: "New Member" });
+    const [inviteRow] = await db.select().from(invites).where(eq(invites.code, code));
     expect(inviteRow.redeemedBy).toBe(newUserId);
     expect(inviteRow.redeemedAt).not.toBeNull();
   });
 
   it("signs out and redirects with invite_invalid when the code is already redeemed", async () => {
-    const r = await createInvite({
-      createdBy: inviterId,
-      note: "already-redeemed invite for the callback test",
-    });
-    if ("error" in r) throw new Error("seed failed");
-    // Pre-redeem it.
-    await db.update(invites).set({ redeemedBy: inviterId, redeemedAt: sql`now()` }).where(eq(invites.code, r.code));
+    const code = await seedInvite();
+    await db.update(invites).set({ redeemedBy: inviterId, redeemedAt: sql`now()` }).where(eq(invites.code, code));
+    const { signOut } = mockSupabase(newUserId);
 
-    const { signOut } = mockSupabase({
-      id: newUserId,
-      email: "newbie@testfake.local",
-    });
-
-    const res = await POST(invitePost(r.code));
-
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://testfake.local/signin?error=invite_invalid");
+    expectRedirect(await POST(invitePost(code)), 303, "/signin?error=invite_invalid");
     expect(signOut).toHaveBeenCalledOnce();
-
     // No profile created for the would-be new user.
-    const rows = await db.select().from(profiles).where(eq(profiles.id, newUserId));
-    expect(rows).toHaveLength(0);
+    expect(await profileRows(newUserId)).toHaveLength(0);
   });
 
   it("redirects with invite_invalid when the code does not exist", async () => {
-    const { signOut } = mockSupabase({
-      id: newUserId,
-      email: "newbie@testfake.local",
-    });
-
-    const res = await POST(invitePost("ZZZZZZZZZZ"));
-
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://testfake.local/signin?error=invite_invalid");
+    const { signOut } = mockSupabase(newUserId);
+    expectRedirect(await POST(invitePost("ZZZZZZZZZZ")), 303, "/signin?error=invite_invalid");
     expect(signOut).toHaveBeenCalledOnce();
   });
 
   it("auto-subscribes the newly redeemed member to weekly-web-updates", async () => {
-    const r = await createInvite({
-      createdBy: inviterId,
-      note: "invited path auto-subscribe test",
-    });
-    if ("error" in r) throw new Error("seed failed");
-    mockSupabase({ id: newUserId, email: "newbie@testfake.local" });
+    const code = await seedInvite();
+    mockSupabase(newUserId);
 
-    const res = await POST(invitePost(r.code));
-
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://testfake.local/");
-
-    const rows = await db.select().from(profilePrograms).where(eq(profilePrograms.profileId, newUserId));
-    expect(rows).toHaveLength(1);
-    expect(rows[0].programId).toBe(weeklyProgramId);
+    expectRedirect(await POST(invitePost(code)), 303, "/");
+    expect((await membershipsOf(newUserId)).map((r) => r.programId)).toEqual([weeklyProgramId]);
   });
 });

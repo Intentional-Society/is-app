@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
+import { readJson } from "@/lib/read-json";
 
 type Status = { kind: "idle" } | { kind: "confirming" } | { kind: "removing" } | { kind: "error"; message: string };
 
@@ -15,18 +17,15 @@ export function RemovePasswordForm({ onRemoved }: { onRemoved?: () => void }) {
   const handleRemove = async () => {
     setStatus({ kind: "removing" });
     try {
-      const res = await apiClient.api.me.password.$delete({});
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setStatus({ kind: "error", message: body.error ?? "Failed to remove password." });
-        return;
-      }
+      await readJson(await apiClient.api.me.password.$delete({}), "Failed to remove password.");
       // Re-fetch the server component so `profile.hasPassword` flips to false
       // and this form unmounts — otherwise it stays stuck on "Removing…".
       router.refresh();
       onRemoved?.();
-    } catch {
-      setStatus({ kind: "error", message: "Unexpected error. Please try again." });
+    } catch (err) {
+      // fetch rejects with a TypeError when the request got no response.
+      const message = err instanceof TypeError ? "Unexpected error. Please try again." : (err as Error).message;
+      setStatus({ kind: "error", message });
     }
   };
 
@@ -60,9 +59,5 @@ export function RemovePasswordForm({ onRemoved }: { onRemoved?: () => void }) {
     return <p className="text-sm text-muted-foreground">Removing password…</p>;
   }
 
-  return (
-    <p role="alert" className="text-sm text-destructive">
-      {status.message}
-    </p>
-  );
+  return <ErrorText>{status.message}</ErrorText>;
 }

@@ -1,27 +1,28 @@
 "use client";
 
 import type { UrlObject } from "node:url";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ConfirmButton } from "@/components/confirm-button";
+import { ErrorText } from "@/components/error-text";
 import { LocalTime } from "@/components/local-time";
 import { Markdown, MarkdownInline } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { ProgramDetail } from "@/lib/api-types";
+import { readJson } from "@/lib/read-json";
 
+import { joinProgram, leaveProgram } from "../membership";
 import { HYDRATED_STALE_TIME, messageBoxQueryKey, programQueryKey } from "./query-keys";
 
-const fetchProgram = async (slug: string): Promise<ProgramDetail> => {
-  const res = await apiClient.api.programs["by-slug"][":slug"].$get({ param: { slug } });
-  // 404 is a final answer (archived or unknown), not a transient failure.
-  if (res.status === 404) throw new Error("not_found");
-  if (!res.ok) throw new Error(`programs/by-slug/${slug}: ${res.status}`);
-  const body = await res.json();
-  return body.program;
-};
+// A 404 (archived or unknown) throws "not_found": a final answer, not a
+// transient failure.
+const fetchProgram = async (slug: string): Promise<ProgramDetail> =>
+  (await readJson(await apiClient.api.programs["by-slug"][":slug"].$get({ param: { slug } }), "programs/by-slug"))
+    .program;
 
 // `children` are the program-feature sections the server page renders (each an
 // async Server Component in its own <Suspense>). They show between the join
@@ -43,11 +44,10 @@ export function ProgramSlugDetail({ slug, children }: { slug: string; children?:
     if (query.isPending) {
       return <p className="w-full max-w-3xl text-sm text-muted-foreground">Loading…</p>;
     }
-    const missing = query.error instanceof Error && query.error.message === "not_found";
     return (
-      <p role="alert" className="w-full max-w-3xl text-sm text-destructive">
-        {missing ? "Program not found." : "Couldn't load this program."}
-      </p>
+      <ErrorText className="w-full max-w-3xl">
+        {query.error?.message === "not_found" ? "Program not found." : "Couldn't load this program."}
+      </ErrorText>
     );
   }
 
@@ -56,46 +56,43 @@ export function ProgramSlugDetail({ slug, children }: { slug: string; children?:
 
 function ProgramBody({ program, children }: { program: ProgramDetail; children?: ReactNode }) {
   const queryClient = useQueryClient();
-  // Joining or leaving changes whether the viewer can post to a feature's box.
-  const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: programQueryKey(program.slug) });
-    queryClient.invalidateQueries({ queryKey: messageBoxQueryKey(program.id) });
+  // Joining changes who can post to a feature's box. Runs after a failure too,
+  // which usually means the page is stale. A success waits for the refetch, so
+  // the old `joined` state never shows with live buttons; a failure doesn't
+  // wait, so its error shows at once.
+  const refresh = (error: Error | null) => {
+    const refetch = invalidate();
+    return error ? undefined : refetch;
   };
+  const invalidate = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: programQueryKey(program.slug) }),
+      queryClient.invalidateQueries({ queryKey: messageBoxQueryKey(program.id) }),
+    ]);
 
   const joinMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiClient.api.programs[":id"].join.$post({ param: { id: program.id } });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(
-          body.error === "signups_closed"
-            ? "Signups for this program are closed."
-            : body.error === "already_joined"
-              ? "You've already joined this program."
-              : "Failed to join program.",
-        );
-      }
-      return res.json();
-    },
-    onSuccess: invalidate,
+    mutationFn: () => joinProgram(program.id),
+    onSettled: (_data, error) => refresh(error),
   });
-
   const leaveMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiClient.api.programs[":id"].leave.$post({ param: { id: program.id } });
-      if (!res.ok) throw new Error("Failed to leave program.");
-      return res.json();
-    },
-    onSuccess: invalidate,
+    mutationFn: () => leaveProgram(program.id),
+    onSettled: (_data, error) => refresh(error),
   });
-
-  const actionError =
-    joinMutation.error instanceof Error
-      ? joinMutation.error.message
-      : leaveMutation.error instanceof Error
-        ? leaveMutation.error.message
-        : null;
-  const pending = joinMutation.isPending || leaveMutation.isPending;
+  const actionError = (joinMutation.error ?? leaveMutation.error)?.message;
+  // The program refetch after a failure: hold the buttons until it lands, so a
+  // stale page is not offered the same failing action again.
+  const refetching = useIsFetching({ queryKey: programQueryKey(program.slug) }) > 0;
+  const pending = joinMutation.isPending || leaveMutation.isPending || refetching;
+  // Each action clears the other's error, so the message always belongs to the
+  // latest action.
+  const join = () => {
+    leaveMutation.reset();
+    joinMutation.mutate();
+  };
+  const leave = () => {
+    joinMutation.reset();
+    return leaveMutation.mutateAsync();
+  };
 
   return (
     <div className="flex w-full max-w-3xl flex-col gap-6">
@@ -119,11 +116,16 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
 
       <div className="flex items-center gap-3">
         {program.joined ? (
-          <Button type="button" variant="primary" disabled={pending} onClick={() => leaveMutation.mutate()}>
-            {leaveMutation.isPending ? "Leaving…" : "Leave program"}
-          </Button>
+          <ConfirmButton
+            label="Leave program"
+            confirmLabel="Yes, leave program"
+            pendingLabel="Leaving…"
+            pending={refetching}
+            disabled={joinMutation.isPending}
+            onConfirm={leave}
+          />
         ) : program.signupsOpen ? (
-          <Button type="button" disabled={pending} onClick={() => joinMutation.mutate()}>
+          <Button type="button" disabled={pending} focusableWhenDisabled onClick={join}>
             {joinMutation.isPending ? "Joining…" : "Join program"}
           </Button>
         ) : (
@@ -132,11 +134,7 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
           </Button>
         )}
       </div>
-      {actionError && (
-        <p role="alert" className="text-sm text-destructive">
-          {actionError}
-        </p>
-      )}
+      <ErrorText>{actionError}</ErrorText>
 
       {children}
 

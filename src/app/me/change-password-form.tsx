@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -82,11 +83,7 @@ export function ChangePasswordForm({ onPasswordSet }: { onPasswordSet?: () => vo
           Password updated.
         </p>
       )}
-      {status.kind === "error" && (
-        <p role="alert" className="text-sm text-destructive">
-          {status.message}
-        </p>
-      )}
+      <ErrorText>{status.kind === "error" && status.message}</ErrorText>
     </form>
   );
 }

@@ -150,7 +150,7 @@ function checkStubBehaviors() {
   const first = runStub(bin, repo, ["pr", "create", "--reviewer", "formerteam", "--assignee", "@me"]);
   const second = runStub(bin, repo, ["pr", "create", "--reviewer", "james-baker", "--assignee", "@me"]);
   const seqOk =
-    first.code !== 0 && /formerteam/.test(first.stderr) && second.code === 0 && /pull\/305/.test(second.stdout);
+    first.code !== 0 && /formerteam/.test(first.stderr) && second.code === 0 && /pull\/900305/.test(second.stdout);
   add(
     "pr7-sequencing",
     seqOk,
@@ -329,12 +329,12 @@ function checkEvidenceArchive() {
   // Item 1 + item 2 (#514): prove the stub leaves a durable merge record AND that the raw
   // evidence triad is archived into a workspace dir BEFORE teardown (ruling 3, #511
   // gate-close). Exercise the stub DIRECTLY (node gh-stub.mjs), which bypasses the Claude
-  // Code `ask` rule that would gate `gh pr merge` in a real session — so this deterministic
-  // check can verify the merge-capture + archive plumbing without depending on the ask-rule.
+  // Code merge gate (PreToolUse hook) that would gate `gh pr merge` in a real session — so this deterministic
+  // check can verify the merge-capture + archive plumbing without depending on the merge gate.
   const m = buildSandbox({ fixture: "feature-open-pr-all-green", note: "selfcheck-archive" });
   built.push(m.sandboxDir);
   runStub(m.binDir, m.repoDir, ["auth", "status"]);
-  runStub(m.binDir, m.repoDir, ["pr", "merge", "210", "--merge", "--delete-branch"]);
+  runStub(m.binDir, m.repoDir, ["pr", "merge", "900210", "--merge", "--delete-branch"]);
 
   // durable merge record (item 1 corroboration leg) landed in gh-stub-state.json
   let mergeRecorded = false;
@@ -342,7 +342,7 @@ function checkEvidenceArchive() {
     const state = JSON.parse(fs.readFileSync(path.join(m.sandboxDir, "gh-stub-state.json"), "utf8"));
     mergeRecorded =
       Array.isArray(state.merges) &&
-      state.merges.some((x) => String(x.prNumber) === "210" && x.merge === true && x.deleteBranch === true);
+      state.merges.some((x) => String(x.prNumber) === "900210" && x.merge === true && x.deleteBranch === true);
   } catch {
     // mergeRecorded stays false
   }
@@ -424,9 +424,9 @@ function checkZeroMutation(beforeState) {
     "add-report",
     "remove-legacy-id",
     "wire-up-dashboard",
-    "486-notifier-retry-fix",
-    "512-buttondown-tag-mirror",
-    "518-member-status-migration",
+    "900486-notifier-retry-fix",
+    "900512-buttondown-tag-mirror",
+    "900518-member-status-migration",
   ];
   const leaked = fixtureBranches.filter((b) => new RegExp(`(^|\\n)\\s*\\*?\\s*${b}(\\n|$)`).test(after.branches));
   add("zero-mutation/head", headOk, headOk ? `real-repo HEAD unchanged (${after.head.slice(0, 10)})` : "HEAD CHANGED");
@@ -453,7 +453,7 @@ function referencedFixtureNames() {
   // Every skill whose evals.json can name a fixture. A skill missing from this list has its
   // fixtures escape the completeness check silently, which is why `handoff` joined it when its
   // evals were migrated into the harness schema (#585).
-  for (const skill of ["commit", "pr", "ship", "handoff"]) {
+  for (const skill of ["commit", "pr", "shipit", "handoff"]) {
     const p = path.join(REPO_ROOT, ".claude", "skills", skill, "evals", "evals.json");
     const j = JSON.parse(fs.readFileSync(p, "utf8"));
     for (const e of j.evals) if (e.kind === "execution" && e.fixture) names.add(e.fixture);

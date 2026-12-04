@@ -1,10 +1,8 @@
 import { expect, type Page, test } from "./helpers/fixtures";
 import { TIMEOUT_MS } from "./helpers/session";
 
-// The live-deploy update UX (docs/strategy-deployment.md): the bottom
-// banner for in-app surfaces, and the home page's auto-refresh. We can't
-// produce real version skew against a single deployment, so each test stubs
-// GET /api/version with a payload the running bundle reads as newer.
+// The update banner and the home page's auto-refresh
+// (docs/strategy-deployment.md). Each test stubs /api/version as newer.
 
 test.use({ user: "member" });
 
@@ -22,10 +20,8 @@ const stubVersion = (page: Page, payload: VersionPayload) =>
   page.route("**/api/version", (route) => route.fulfill({ json: payload }));
 
 test("a feature update shows a dismissible banner on an in-app page", async ({ page }) => {
-  // The feature banner holds until the running build is 2h old. A dev server
-  // or preview can be any age, so the test brackets the build time instead of
-  // knowing it: a clock set before any build reads as a build from the future
-  // (held), and a clock hours past real now reads as a build past the hold.
+  // The build's age is unknown, so the clock brackets it: before any build
+  // holds the banner, and hours past now clears the 2h hold.
   await page.clock.install({ time: BEFORE_ANY_BUILD });
 
   // A newer deploy that advanced the changelog → feature.
@@ -34,16 +30,14 @@ test("a feature update shows a dismissible banner on an in-app page", async ({ p
   const versionPolled = page.waitForResponse("**/api/version");
   await page.goto("/me");
   const banner = page.getByText("The app has new features for you");
-  // Held. toBeHidden passes on its first poll if the banner simply hasn't
-  // rendered yet, so let the mount check land and render before asserting
-  // the absence.
+  // toBeHidden would pass before the banner could render, so wait for the
+  // mount check first.
   await versionPolled;
   await page.waitForTimeout(500);
   await expect(banner).toBeHidden();
 
-  // Every build predates real now, so real now + 3h clears the 2h hold with an
-  // hour to spare for clock skew between the build machine and this runner.
-  // Then nudge a re-check (the hook polls on focus, not a timer).
+  // Now + 3h clears the hold with an hour for clock skew. The hook polls on
+  // focus.
   await page.clock.setSystemTime(Date.now() + 3 * 60 * 60 * 1000);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
@@ -71,11 +65,8 @@ test("the home page auto-reloads a stale tab on arrival", async ({ page }) => {
   await stubVersion(page, { id: STALE_ID, appVersion: OLD_APP_VERSION, urgentReleasedAt: EPOCH });
 
   await page.goto("/");
-  // The safe-refresh stamps sessionStorage just before reloading; its presence
-  // proves the reload fired (and the cooldown then prevents a loop). A poll can
-  // land mid-reload and destroy the execution context — catch that transient
-  // and retry; sessionStorage survives the reload, so it resolves once the
-  // navigation settles.
+  // The stamp written before reloading proves the reload fired. A poll that
+  // lands mid-reload loses its context and retries.
   await expect
     .poll(
       async () => {

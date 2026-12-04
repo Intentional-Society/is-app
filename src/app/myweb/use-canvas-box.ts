@@ -2,41 +2,28 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { type CanvasDims, fitAspectClamped } from "./web-graph-layout";
 
-// Space reserved below the canvas — the page's own padding (myweb/page.tsx's
-// `main` carries `pb-8`/`px-8`, both 2rem), so the gap under the canvas matches
-// the gap beside it and view mode never spills into a vertical scrollbar. If that
-// page padding changes, change this with it. Edit mode's feed legitimately
-// scrolls — the no-scrollbar guarantee is a view-mode one.
+// Space reserved below the canvas, matching page.tsx's `pb-8`/`px-8` so view
+// mode never shows a vertical scrollbar. Change it with that padding.
 const PAGE_PAD_REM = 2;
 
-// The root font-size in px. The app sets it larger than 16 (112.5%), so the
-// reserve must resolve against the live value to land on the same px the page
-// padding uses. Read once and cached by the caller — getComputedStyle forces a
-// style flush, and this value doesn't change at runtime (it's a fixed app-level
-// setting, unaffected by web-font loading). Falls back to 16 off the document.
+// The app's root font-size is 112.5%, so rem must resolve against the live value.
+// The caller caches it, since getComputedStyle forces a style flush.
 function rootFontPx(): number {
   if (typeof document === "undefined") return 16;
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 }
 
 type CanvasBox = {
-  // Callback ref for the full-width wrapper whose width and viewport offset are
-  // measured to size the box inside (the box's own width is derived, so measuring
-  // it would be circular).
+  // The full-width wrapper to measure.
   wrapRef: (el: HTMLDivElement | null) => void;
-  // The aspect-clamped view/edit dimensions, or null before the first measure.
+  // Null before the first measure.
   dims: CanvasDims | null;
-  // Whether the height CSS transition is armed — true for mode toggles, false for
-  // the initial measure and resizes (which commit instantly). The caller applies
-  // the transition; this just gates it.
+  // False after the initial measure and resizes, so only mode toggles ease.
   animateHeight: boolean;
 };
 
-// Measures the available rectangle (wrapper width × the space from its top down
-// to the viewport floor, less the bottom reserve) and derives the aspect-clamped
-// canvas dimensions. Re-measures on resize and once web fonts settle (they grow
-// the header a few px, shifting the wrapper's top). Owns the transition-arming so
-// only mode toggles ease, not resizes. See fitAspectClamped.
+// Measures the wrapper's width and the space from its top to the viewport floor,
+// and derives the aspect-clamped canvas dimensions.
 export function useCanvasBox(): CanvasBox {
   const [avail, setAvail] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const lastAvailRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
@@ -54,14 +41,13 @@ export function useCanvasBox(): CanvasBox {
     const prev = lastAvailRef.current;
     if (Math.abs(w - prev.w) < 0.5 && Math.abs(h - prev.h) < 0.5) return;
     lastAvailRef.current = { w, h };
-    setAnimateHeight(false); // a resize commits instantly; only mode toggles ease
+    setAnimateHeight(false);
     setAvail({ w, h });
   }, []);
 
-  // Callback ref: attach a width observer once the wrapper mounts (it only
-  // renders after the loading/empty early-returns in WebGraph). A ResizeObserver
-  // on the full-width element catches layout-width changes; the window 'resize'
-  // listener below catches viewport-height changes the observer wouldn't see.
+  // A callback ref, since the wrapper mounts only after WebGraph's loading
+  // guards. The observer catches width changes; the window 'resize' listener
+  // catches viewport height.
   const wrapRef = useCallback(
     (el: HTMLDivElement | null) => {
       resizeObsRef.current?.disconnect();
@@ -80,19 +66,15 @@ export function useCanvasBox(): CanvasBox {
 
   useEffect(() => {
     window.addEventListener("resize", measure);
-    // Web fonts load after first paint and grow the header a few px, shifting the
-    // wrapper's top — a one-time drift neither observer above would catch, and
-    // which would otherwise leave the height slightly too tall (a faint
-    // scrollbar). Re-measure once fonts settle. (?. short-circuits the whole chain
-    // where FontFaceSet is absent, e.g. jsdom.)
+    // Web fonts grow the header a few px after first paint, moving the wrapper's
+    // top. (document.fonts is absent in jsdom.)
     document.fonts?.ready.then(() => measure());
     return () => window.removeEventListener("resize", measure);
   }, [measure]);
 
   const dims = useMemo(() => fitAspectClamped(avail.w, avail.h), [avail]);
 
-  // Re-arm the transition one frame after the initial measure or a resize, so the
-  // next mode toggle eases but the size change that just committed didn't.
+  // Re-arm the transition one frame after a measure commits.
   useEffect(() => {
     if (dims && !animateHeight) {
       const id = requestAnimationFrame(() => setAnimateHeight(true));

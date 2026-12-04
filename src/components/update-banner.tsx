@@ -6,23 +6,16 @@ import { Button } from "@/components/ui/button";
 import { useNewVersionAvailable } from "@/lib/use-new-version-available";
 import { cn } from "@/lib/utils";
 
-// Per-tier copy, with the Reload button rendered inline between `before` and
-// `after` so each sentence reads as one instruction with the button as its
-// verb. Patch and feature share the relaxed "when convenient"; only urgent
-// escalates the timing and renders no dismiss control. The patch/feature
-// split lives in the "what": patch is a bare new version, feature names the
-// member-facing win. See docs/strategy-deployment.md.
+// The Reload button sits between `before` and `after`, as the sentence's verb.
+// Only urgent presses for timing, and it can't be dismissed.
 const COPY = {
   patch: { before: "A new version of the app is ready: please ", after: " when convenient." },
   feature: { before: "The app has new features for you: please ", after: " when convenient." },
   urgent: { before: "An urgent update to the app is ready: please ", after: " at the first opportunity." },
 } as const;
 
-// The "an update is available" prompt: a persistent card pinned to the
-// bottom of the viewport, mounted once in the root layout. The hook decides
-// which tier (if any) to surface; this renders its copy. Reload is a full
-// document navigation so it pulls the latest production bundle. See
-// docs/strategy-deployment.md.
+// Mounted once in the root layout (docs/strategy-deployment.md). Reload is a
+// full navigation, so it loads the latest bundle.
 export function UpdateBanner() {
   const { tier, dismiss } = useNewVersionAvailable();
   if (!tier) return null;

@@ -32,15 +32,11 @@ test("tabs switch between profile and settings, and a theme choice persists", as
   await expect(page.locator("html")).not.toHaveClass(/dark/);
 });
 
-// We don't visit the public /members/[slug] page to confirm the change: the
-// seeded accounts are hidden, and a hidden profile 404s from /members/:id
-// for everyone (admins included), so that page is unviewable. Instead, a
-// full reload proves the slug persisted — the settings form re-hydrates
-// from the saved value.
+// The seeded accounts are hidden, so their /members page 404s; a reload of the
+// settings form proves the slug persisted instead.
 test("a member can change their profile URL from settings", async ({ page, account }) => {
-  // Slugs are unique across profiles, so each account picks its own: a
-  // retry can land on the other worker while the first attempt's slug
-  // is still on the first account.
+  // Per account, since a retry can run on another worker's account while the
+  // first attempt's slug is still taken.
   const slug = `e2e-slug-tester-${account.key}`;
 
   await page.goto("/me#settings");

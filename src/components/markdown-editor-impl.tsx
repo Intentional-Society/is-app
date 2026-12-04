@@ -135,10 +135,8 @@ export function MarkdownEditorImpl({
         disabled && "pointer-events-none opacity-50",
         isDark && "dark-theme",
       )}
-      // Reuse the renderer's prose typography so the editor is true WYSIWYG —
-      // headings, list markers, and link colour match the rendered output
-      // (the app's Tailwind preflight strips the browser defaults MDXEditor
-      // otherwise leans on). See docs/design-richtext.md.
+      // The renderer's prose styles, so editing looks like the output (Tailwind
+      // preflight strips the defaults MDXEditor relies on).
       contentEditableClassName={cn(PROSE_CLASSNAME, inline ? "min-h-9" : "min-h-32")}
     />
   );

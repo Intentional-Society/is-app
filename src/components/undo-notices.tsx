@@ -17,12 +17,9 @@ function useNow(active: boolean): number {
   return now;
 }
 
-// The "Undo" notices from `useUndoQueue`. The wrapper is a polite live region
-// that stays mounted even when there are no notices, because screen readers
-// announce content added to a live region that already exists, not one that
-// appears with its text in it. The ticking "(29s)" is aria-hidden and each
-// button's accessible name is fixed ("Undo: <what it undoes>"), so nothing is
-// re-announced every second and several pending notices can be told apart.
+// The live region stays mounted, since screen readers announce only content
+// added to an existing region. The countdown is aria-hidden and each button's
+// name is fixed, so nothing re-announces every second.
 export function UndoNotices({ entries, onUndo }: { entries: UndoEntry[]; onUndo: (id: string) => void }) {
   const now = useNow(entries.length > 0);
   return (

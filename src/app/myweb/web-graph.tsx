@@ -7,8 +7,10 @@ import { Controls, Panel } from "@xyflow/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
+import { readJson } from "@/lib/read-json";
 import { isRelationValue, type RelationValue } from "@/lib/relation-value";
 
 import {
@@ -34,22 +36,11 @@ import { computeNeighborNormalization, NEIGHBOR_GAP_BASE } from "./web-graph-lay
 import type { EdgeInteraction } from "./web-graph-renderers";
 import { edgeEndpoints, pathToCenter, shortestPathTree } from "./web-graph-selection";
 
-const fetchSubgraph = async (opts: SubgraphViewOptions) => {
-  const res = await apiClient.api.relations.subgraph.$get({
-    query: {
-      hops: String(opts.hops),
-    },
-  });
-  if (!res.ok) throw new Error(`relations/subgraph: ${res.status}`);
-  return res.json();
-};
+const fetchSubgraph = async (opts: SubgraphViewOptions) =>
+  readJson(await apiClient.api.relations.subgraph.$get({ query: { hops: String(opts.hops) } }), "relations/subgraph");
 
-// View<->edit canvas sizing lives in useCanvasBox (measurement) and
-// fitAspectClamped (the aspect math). View mode fills the aspect-clamped box;
-// edit mode collapses to a shorter strip so the suggestion feed below stays on
-// screen. Width is identical between modes — only the height animates on the
-// toggle (top-anchored, so the bottom edge travels while ReactFlow re-fits each
-// frame to scale the graph with the box).
+// The view↔edit toggle animates only the canvas height (top-anchored); ReactFlow
+// re-fits each frame so the graph scales with the box. Sizing is in useCanvasBox.
 const MODE_ANIM_MS = 1000;
 const MODE_ANIM_EASE = "cubic-bezier(0.45, 0, 0.55, 1)"; // accelerate + decelerate
 
@@ -63,15 +54,13 @@ export function WebGraph({
   donePending,
   doneError,
 }: {
-  // View mode expands the canvas to fill the available space (aspect clamped to
-  // the 3:4–4:3 range); edit mode keeps the shorter strip so the suggestion feed
-  // below stays in view.
+  // View mode fills the available space (aspect clamped to 3:4–4:3); edit mode
+  // is a shorter strip so the suggestion feed below stays in view.
   expanded: boolean;
   onOpenRelating: (target: RelatingTarget) => void;
   onReplayTour: () => void;
-  // The Edit/Done toggle lives in the canvas's lower-left corner (a Panel
-  // below), but its state and the mark-done mutation stay in MyWeb — passed
-  // down here so the toggle travels with the graph chrome.
+  // The Edit/Done toggle renders in the canvas corner; its state and mutation
+  // live in MyWeb.
   mode: "edit" | "view";
   onEdit: () => void;
   onDone: () => void;
@@ -81,26 +70,19 @@ export function WebGraph({
   const router = useRouter();
   const [view, setView] = useState<SubgraphViewOptions>(DEFAULT_SUBGRAPH_VIEW);
   const [hintOpen, setHintOpen] = useState(false);
-  // True once the mount effect has reconciled `view` with localStorage, and
-  // true once the reconciled view's real data has landed — together they gate
-  // the first paint (see the initialReady latch below).
+  // Set once `view` is reconciled with localStorage, and once that view's own
+  // data has landed; together they gate the first paint.
   const [viewHydrated, setViewHydrated] = useState(false);
   const [initialReady, setInitialReady] = useState(false);
-  // Which relation depths (1..4) are drawn. A client-side cull over the fetched
-  // subgraph (see the `filtered` memo), so toggling re-filters instantly with no
-  // refetch. Lazy init so the default Set isn't a shared module singleton.
+  // Which relation depths (1..4) are drawn: a client-side cull, so toggling
+  // needs no refetch. Lazy init so the default Set isn't a shared singleton.
   const [valueFilter, setValueFilter] = useState<RelationValueFilter>(defaultValueFilter);
-  // The spacing slider's value — a multiplier on the rendered neighbor gap (<1
-  // denser, >1 airier). The normalization holds density constant on its own, so
-  // this is pure taste. Restored from localStorage in the mount effect below;
-  // persisted on its own key.
+  // A multiplier on the rendered neighbor gap (<1 denser, >1 airier).
   const [spacing, setSpacing] = useState<number>(DEFAULT_SPACING);
 
-  // Restore the user's last filter choice across reloads. Done in an
-  // effect rather than the useState initializer so SSR-rendered markup
-  // matches the hydrated client tree; the prefetched cache covers only
-  // the default view, so this triggers a single client refetch when the
-  // stored shape differs (placeholderData below suppresses the flash).
+  // Restored in an effect, not the useState initializers, so SSR markup matches
+  // the hydrated tree. A stored view other than the prefetched default costs one
+  // client refetch.
   useEffect(() => {
     const stored = parseStoredView(window.localStorage.getItem(VIEW_STORAGE_KEY));
     if (stored && stored.hops !== DEFAULT_SUBGRAPH_VIEW.hops) setView(stored);
@@ -122,44 +104,31 @@ export function WebGraph({
   useEffect(() => {
     window.localStorage.setItem(SPACING_STORAGE_KEY, JSON.stringify(spacing));
   }, [spacing]);
-  // The view options become part of the query key so toggling refetches
-  // automatically and the relating-dialog's mutation invalidator (which uses the
-  // bare ["relations", "subgraph"] key) still hits every variant.
+  // Keyed by view, so toggling refetches; the relating dialog's invalidation of
+  // the bare subgraph key still hits every variant.
   const { data, isPending, isError, isPlaceholderData } = useQuery({
     queryKey: [...RELATION_SUBGRAPH_QUERY_KEY, view] as const,
     queryFn: () => fetchSubgraph(view),
-    // The default view is prefetched server-side and dehydrated into
-    // this cache; staleTime keeps the client from immediately refetching
-    // it on mount. Mutations still invalidate via the relating-dialog
-    // onSettled handler, so this only suppresses redundant fetches.
+    // The default view is prefetched server-side; don't refetch it on mount.
     staleTime: 60_000,
-    // Without this, toggling a view checkbox the first time collapses
-    // the graph to the loading placeholder while the new key fetches.
+    // Keeps the old graph on screen while a toggled view fetches.
     placeholderData: keepPreviousData,
   });
 
-  // Hold the first paint until the view reconciled from localStorage has its
-  // own data — otherwise the prefetched default (2 hops) flashes for a beat
-  // before a stored "1 hop" preference refetches and replaces it. isPlaceholderData
-  // is true while keepPreviousData is showing the stale 2-hop result, so we wait
-  // it out: a little extra latency in exchange for landing on the right layout.
-  // One-way latch — once the initial load settles it never re-gates, so later
-  // user toggles still get keepPreviousData's seamless swap.
+  // Hold the first paint until the stored view has its own data, so the
+  // prefetched 2-hop default doesn't flash before a stored 1-hop view replaces
+  // it. A one-way latch: later toggles still get keepPreviousData's swap.
   useEffect(() => {
     if (viewHydrated && !isPending && !isPlaceholderData) setInitialReady(true);
   }, [viewHydrated, isPending, isPlaceholderData]);
 
-  // The relation-depth cull, applied before anything downstream reads the
-  // subgraph: the layout, the rendered edges, and the selection path tree all
-  // operate on this filtered view, so hiding a depth genuinely thins the web
-  // (nodes the cull orphans leave) rather than just hiding lines. Shaped like
-  // `data` so consumers swap straight over. See filterSubgraphByValue.
+  // The depth cull runs before layout, rendering and path-finding, so hiding a
+  // depth thins the web (orphaned nodes leave) rather than just hiding lines.
   const filtered = useMemo(() => {
     if (!data) return null;
     const sub = filterSubgraphByValue(data.nodes, data.edges, data.centerId, valueFilter);
-    // You are the viewer and play all three layout roles — the radial-seed root,
-    // the pinned origin, and the emphasized (larger) node. The mini-map splits
-    // these (you stay the viewer; the profile member is root + emphasis).
+    // Here you are viewer, layout root, pinned origin and emphasized node; the
+    // mini-map gives root and emphasis to the profile member.
     return {
       centerId: data.centerId,
       viewerId: data.centerId,
@@ -171,19 +140,15 @@ export function WebGraph({
     };
   }, [data, valueFilter]);
 
-  // The full graph's normalization strategy: scale the settled layout so
-  // neighbors render a fixed gap apart (× the spacing multiplier), for a density
-  // that's invariant to node count, link strength, and clustering. The new
-  // function identity per spacing change is what tells the canvas to re-fit (see
-  // useWebGraphSimulation). See computeNeighborNormalization.
+  // Scale the settled layout so neighbors render a fixed gap apart, whatever the
+  // node count or clustering. A new identity per spacing change makes the
+  // canvas re-fit.
   const normalize = useMemo(
     () => (points: ReadonlyArray<{ x: number; y: number }>) =>
       computeNeighborNormalization(points, spacing * NEIGHBOR_GAP_BASE),
     [spacing],
   );
 
-  // Flip one depth in/out of the filter. Each toggle is independent (not a
-  // threshold) and a new Set keeps the state update immutable.
   const toggleValue = useCallback((value: RelationValue) => {
     setValueFilter((cur) => {
       const next = new Set(cur);
@@ -193,28 +158,18 @@ export function WebGraph({
     });
   }, []);
 
-  // The canvas owns the d3-force layout and hands us its fitView on mount (see
-  // onReady), so the view↔edit height animation below can refit each frame as
-  // the box resizes. Null until the canvas mounts past the guards.
+  // The canvas hands over its fitView on mount, for the per-frame refit below.
   const fitViewRef = useRef<(() => void) | null>(null);
   const handleCanvasReady = useCallback((fitView: () => void) => {
     fitViewRef.current = fitView;
   }, []);
 
-  // The measured available box and the aspect-clamped view/edit dimensions, plus
-  // whether the height transition is armed (mode toggles ease; resizes commit
-  // instantly). The wrapper's top is set by the page chrome above, which never
-  // changes with the box height, so the measurement is stable across toggles.
-  // See useCanvasBox.
   const { wrapRef, dims, animateHeight } = useCanvasBox();
 
-  // On a mode toggle, re-fit every frame for the duration of the height
-  // transition so the graph zooms to match the shrinking/growing box. The
-  // height eases via CSS, so fitting to the current box each frame inherits
-  // that easing. Skips the first run (initial mount fits via the sim).
+  // On a mode toggle, re-fit every frame of the CSS height transition so the
+  // graph zooms with the box (inheriting its easing). Skips the initial mount,
+  // which the simulation fits.
   const firstModeRef = useRef(true);
-  // `expanded` is the trigger, not a read value — the effect must re-run each
-  // time the mode flips so the fit follows the height transition.
   // biome-ignore lint/correctness/useExhaustiveDependencies: expanded triggers the per-toggle re-fit
   useEffect(() => {
     if (firstModeRef.current) {
@@ -231,26 +186,19 @@ export function WebGraph({
     };
   }, [expanded]);
 
-  // Edge-number reveal. Numbers stay hidden until shown one of two ways:
-  //   - hover (desktop): a transient preview while the pointer is on the line
-  //     or the number, cleared on leave. Suppressed while an edge is selected,
-  //     so a selection doesn't spawn previews as you move around.
-  //   - selection (click/tap): clicking a line selects it and shows its number
-  //     until a click on the pane, a node, or another line. A second click on
-  //     the selected line — or a click on the number — opens the relating dialog.
-  // endPreviewSoon defers the hover hide briefly so the pointer can travel
-  // from the line onto the number; previewEdge (the number's own mouseenter)
-  // cancels that pending hide.
+  // Edge numbers are hidden until revealed by:
+  //   - hover (desktop): a preview while the pointer is on the line or number,
+  //     suppressed while an edge is selected.
+  //   - selection (click/tap): shown until a click elsewhere. A second click on
+  //     the selected line, or a click on the number, opens the relating dialog.
+  // endPreviewSoon delays the hover hide so the pointer can travel from the line
+  // onto the number, whose mouseenter (previewEdge) cancels it.
   const [hoverEdgeId, setHoverEdgeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-  // Node selection (click/tap a circle). Independent of edge selection but
-  // mutually exclusive in practice: selecting one clears the other.
+  // Selecting a node clears the edge selection, and vice versa.
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  // Transient node hover (desktop), independent of selection — reveals just that
-  // node's name while the pointer is on its circle. Cleared on leave.
   const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
-  // Mirror of selectedEdgeId for the stable previewEdge callback to read
-  // without re-creating each time the selection changes.
+  // Lets the stable previewEdge callback read the current selection.
   const selectedEdgeRef = useRef<string | null>(null);
   useEffect(() => {
     selectedEdgeRef.current = selectedEdgeId;
@@ -282,26 +230,17 @@ export function WebGraph({
   }, [clearPreviewTimer]);
   useEffect(() => clearPreviewTimer, [clearPreviewTimer]);
 
-  // Shortest-path tree from the center over the (undirected) edge set, rebuilt
-  // once per subgraph. Selecting a node walks these parent pointers back to the
-  // center to find the chain that should stay lit while the rest dims.
+  // A selected node lights its shortest path back to the center; the rest dims.
   const parentByNode = useMemo(
     () => (filtered ? shortestPathTree(filtered.edges, filtered.centerId) : new Map<string, string | null>()),
     [filtered],
   );
-
-  // The node ids and edge ids on the selected node's path back to the center.
-  // Edge ids are direction-stamped (`relator->relatee`) and we don't know which
-  // way the real edge runs, so add both candidates and let set-membership pick
-  // the one that exists.
   const { pathNodeIds, pathEdgeIds } = useMemo(
     () => pathToCenter(selectedNodeId, parentByNode),
     [selectedNodeId, parentByNode],
   );
 
-  // The selected node's path edges (litEdgeIds) reveal their value bubbles too,
-  // alongside the hovered/selected edge — so highlighting a path shows the
-  // relation values along it. Empty unless a node is selected.
+  // A lit path also reveals the numbers on its edges.
   const edgeInteraction = useMemo<EdgeInteraction>(
     () => ({
       openRelating: onOpenRelating,
@@ -314,15 +253,11 @@ export function WebGraph({
     [onOpenRelating, hoverEdgeId, selectedEdgeId, pathEdgeIds, previewEdge, endPreviewSoon],
   );
 
-  // A node selection lights its path back to you and dims everything off it; an
-  // edge selection just reveals a number, no dimming. So dimming keys off a node
-  // being selected, and the lit sets are that node's path (empty otherwise). The
-  // canvas applies these to the rendered nodes/edges.
+  // Only a node selection dims; an edge selection just reveals its number.
   const dimUnlit = selectedNodeId !== null;
 
-  // The live pointer focus, lifted to the top of the z-stack so a revealed name
-  // reads above its neighbors: the directly-hovered node, plus both endpoints of
-  // a hovered edge (whose names appear alongside its number). See edgeEndpoints.
+  // Raised to the top of the z-stack so their names read above neighbors: the
+  // hovered node and both endpoints of a hovered edge.
   const hoveredNodeIds = useMemo(() => {
     const ids = new Set<string>();
     if (hoverNodeId) ids.add(hoverNodeId);
@@ -334,9 +269,7 @@ export function WebGraph({
     return ids;
   }, [hoverNodeId, hoverEdgeId]);
 
-  // Which nodes show their name. Hidden by default; revealed for the lit path (a
-  // node selection), the hover set above, and the two endpoints of a selected
-  // edge.
+  // Names show for the lit path, the hover set and a selected edge's endpoints.
   const labeledNodeIds = useMemo(() => {
     const ids = new Set<string>(pathNodeIds);
     for (const id of hoveredNodeIds) ids.add(id);
@@ -350,16 +283,8 @@ export function WebGraph({
 
   const empty = !data || data.nodes.length === 0;
 
-  if (isError) {
-    return (
-      <p role="alert" className="text-base text-destructive">
-        Couldn&apos;t load your web.
-      </p>
-    );
-  }
-  // !initialReady covers the first-load hold above; isPending covers a genuine
-  // empty cache. Errors are checked first so a failed refetch surfaces instead
-  // of latching here forever.
+  if (isError) return <ErrorText className="text-base">Couldn't load your web.</ErrorText>;
+  // After the error check, so a failed load can't hold this forever.
   if (isPending || !initialReady) {
     return <p className="text-base text-muted-foreground">Loading your web…</p>;
   }
@@ -370,21 +295,14 @@ export function WebGraph({
       </p>
     );
   }
-  // Data is present past the guards above, so the filtered subgraph is too; this
-  // narrows the nullable memo for the canvas below.
+  // Narrows the memo; data is present past the guards above.
   if (!filtered) return null;
 
-  // Width is shared by both modes (from `dims`); only the height differs — the
-  // full fitted height in view mode, the shorter edit strip in edit mode.
-  // Animating just the height keeps the box from shifting sideways on the toggle;
-  // the top stays put, so the bottom edge is what travels.
   const heightPx = dims ? (expanded ? dims.viewH : dims.editH) : undefined;
 
   return (
-    // Full-width wrapper: its width is the available width (clientWidth) and its
-    // top is the canvas's offset from the viewport top — both read by useCanvasBox
-    // to size the centered box inside without measuring the box's own (derived)
-    // width, which would be circular.
+    // useCanvasBox measures this full-width wrapper, not the box it sizes, which
+    // would be circular.
     <div ref={wrapRef} className="w-full">
       <div
         data-tour="graph"
@@ -395,12 +313,9 @@ export function WebGraph({
         }}
         className="mx-auto overflow-hidden rounded border border-border bg-canvas [--xy-background-color:var(--color-canvas)]"
       >
-        {/* Gated on dims so ReactFlow never mounts into a box whose size isn't
-         * resolved yet — mounting it before the first measurement lands (this
-         * div's width/height above are still undefined) makes ReactFlow log its
-         * "parent needs a width and a height" warning (#004, see #479). Once
-         * dims resolves it stays non-null, so this never unmounts the canvas
-         * afterward — only the pre-measurement frame skips it. */}
+        {/* Gated on dims: mounting ReactFlow before the first measurement logs
+         * its "parent needs a width and a height" warning (#004, see #479).
+         * dims never returns to null, so this never unmounts the canvas. */}
         {dims && (
           <WebGraphCanvas
             subgraph={filtered}
@@ -414,15 +329,10 @@ export function WebGraph({
             edgeInteraction={edgeInteraction}
             normalize={normalize}
             onReady={handleCanvasReady}
-            // Hover previews a number on desktop (off while an edge is selected).
             onEdgeMouseEnter={(_event, edge) => previewEdge(edge.id)}
             onEdgeMouseLeave={() => endPreviewSoon()}
-            // Click/tap a line selects it and shows its number; a second click on
-            // the selected line opens the relating dialog (clicking the number
-            // does the same). Tap within the edge's interactionWidth (±5px) on mobile.
             onEdgeClick={(_event, edge) => {
               clearPreviewTimer();
-              // Selecting an edge supersedes any node selection.
               setSelectedNodeId(null);
               if (selectedEdgeId === edge.id) {
                 const d = edge.data;
@@ -439,9 +349,7 @@ export function WebGraph({
             }}
             onPaneClick={() => clearSelection()}
             onNodeClick={(_event, node) => {
-              // Select the node (re-click toggles off): lights its path back to
-              // you and dims the rest. No viewport pan; clears any edge
-              // selection. Double-click still opens the member's profile.
+              // A re-click toggles the selection off.
               clearPreviewTimer();
               setHoverEdgeId(null);
               setSelectedEdgeId(null);
@@ -454,14 +362,9 @@ export function WebGraph({
               router.push(`/members/${slug}`);
             }}
           >
-            {/* Built-in +/-/fit-view buttons for users who can't or don't
-             * want to scroll-zoom (trackpad pinch, mouse wheel). Lock toggle
-             * is hidden — selection and connection are already disabled. */}
+            {/* Zoom buttons for those who can't scroll-zoom. The lock toggle is
+             * hidden: selection and connection are already disabled. */}
             <Controls position="top-left" showInteractive={false} />
-            {/* Edit/Done in the lower-left corner so the toggle rides with the
-             * graph chrome and the page below stays clear for the feed. Same
-             * affordance in both modes, different label. The Done button carries
-             * the welcome tour's finishing-step anchor (data-tour). */}
             <Panel position="bottom-left" className="flex flex-col items-start gap-2">
               {doneError && (
                 <p
@@ -480,8 +383,7 @@ export function WebGraph({
               )}
             </Panel>
             <Panel position="bottom-right" className="flex flex-row-reverse items-end gap-2">
-              {/* Click-to-toggle (not hover) so the hints stay reachable on
-               * touch devices where hover doesn't exist. */}
+              {/* Click, not hover, so touch devices can reach the hints. */}
               <Button
                 type="button"
                 variant="ghost"

@@ -8,13 +8,8 @@ import { cache } from "react";
 import type { Me } from "@/lib/api-types";
 import app, { type ApiRoutes } from "@/server/api";
 
-// Server-side counterpart to `apiClient`. Calls the Hono app as a
-// function (`app.fetch`) instead of going over HTTP, and forwards the
-// caller's cookies so the API's auth middleware sees the same session.
-//
-// Origin is a placeholder — `hc` only uses it to construct request
-// URLs, and the request is dispatched directly to the in-process
-// Hono app, never to the network.
+// Calls the Hono app in-process with the caller's cookies. The origin is a
+// placeholder; nothing goes over the network.
 export const serverApiClient = hc<ApiRoutes>("http://server.local", {
   fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
     const cookieStore = await cookies();
@@ -32,10 +27,7 @@ export const serverApiClient = hc<ApiRoutes>("http://server.local", {
   },
 });
 
-// Per-request memoized self-profile fetch. Layout and pages may both
-// ask for the current user; cache() keys on the (empty) arg tuple so
-// only one API call happens per render. The /api/me handler self-heals
-// missing profile rows, so callers can treat a 200 as "authenticated".
+// Once per render, however many callers. A 200 means authenticated.
 export const loadMe = cache(async (): Promise<Me | null> => {
   const res = await serverApiClient.api.me.$get();
   if (res.status === 401) return null;

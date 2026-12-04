@@ -2,55 +2,29 @@
 
 import { useState } from "react";
 
+import { ConfirmButton } from "@/components/confirm-button";
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
+import type { ButtondownSyncResult } from "@/lib/api-types";
 
-// Two admin-triggered Buttondown sync actions:
-//
-// - Dry run fires immediately; safe to press any time. Logs a diff
-//   without writing. Useful during rollout and as a "what would the
-//   cron do right now" check after rollout.
-//
-// - Write opens a confirm step. Only the confirm click triggers the
-//   real run. Design discussion in docs/design-buttondown.md →
-//   "Endpoint shape".
-//
-// The result panel is intentionally minimal — the canonical record is
-// in Axiom (filter by message == "buttondown sync"). What's shown
-// here is just enough to confirm the call landed.
-
-type RunResult = { status: "ok"; summary: Record<string, unknown> } | { status: "skipped"; reason: string };
+// Dry run logs what the cron would do, without writing. Write needs a confirm
+// (docs/design-buttondown.md, "Endpoint shape"). The full record is in Axiom
+// (message == "buttondown sync"); this shows just enough to confirm the call.
 
 export function ButtondownSyncButtons() {
   const [pending, setPending] = useState<null | "dry-run" | "write">(null);
-  const [result, setResult] = useState<RunResult | null>(null);
+  const [result, setResult] = useState<ButtondownSyncResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [confirmingWrite, setConfirmingWrite] = useState(false);
 
-  const runDryRun = async () => {
+  const run = async (mode: "dry-run" | "write") => {
     setError(null);
     setResult(null);
-    setPending("dry-run");
+    setPending(mode);
     try {
-      const res = await apiClient.api.admin["buttondown-sync"]["dry-run"].$post();
+      const res = await apiClient.api.admin["buttondown-sync"][mode].$post();
       if (!res.ok) throw new Error(`status ${res.status}`);
-      setResult((await res.json()) as RunResult);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "request failed");
-    } finally {
-      setPending(null);
-    }
-  };
-
-  const runWrite = async () => {
-    setError(null);
-    setResult(null);
-    setPending("write");
-    setConfirmingWrite(false);
-    try {
-      const res = await apiClient.api.admin["buttondown-sync"].write.$post();
-      if (!res.ok) throw new Error(`status ${res.status}`);
-      setResult((await res.json()) as RunResult);
+      setResult(await res.json());
     } catch (e) {
       setError(e instanceof Error ? e.message : "request failed");
     } finally {
@@ -61,40 +35,26 @@ export function ButtondownSyncButtons() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="secondary" size="sm" disabled={pending !== null} onClick={runDryRun}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={pending !== null}
+          focusableWhenDisabled
+          onClick={() => run("dry-run")}
+        >
           {pending === "dry-run" ? "Running…" : "Sync Buttondown (dry run)"}
         </Button>
 
-        {confirmingWrite ? (
-          <>
-            <Button type="button" variant="destructive" size="sm" disabled={pending !== null} onClick={runWrite}>
-              {pending === "write" ? "Running…" : "Yes, write to Buttondown"}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={pending !== null}
-              onClick={() => setConfirmingWrite(false)}
-            >
-              Cancel
-            </Button>
-          </>
-        ) : (
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={pending !== null}
-            onClick={() => {
-              setError(null);
-              setResult(null);
-              setConfirmingWrite(true);
-            }}
-          >
-            Sync Buttondown (write)
-          </Button>
-        )}
+        <ConfirmButton
+          label="Sync Buttondown (write)"
+          confirmLabel="Yes, write to Buttondown"
+          pendingLabel="Running…"
+          pending={pending !== null}
+          onConfirm={() => run("write")}
+          size="sm"
+          triggerVariant="destructive"
+        />
       </div>
 
       <p className="text-xs text-muted-foreground">
@@ -102,11 +62,7 @@ export function ButtondownSyncButtons() {
         applies the diff; dry-run skips every PATCH/POST.
       </p>
 
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          Sync failed: {error}
-        </p>
-      )}
+      <ErrorText>{error && `Sync failed: ${error}`}</ErrorText>
 
       {result && (
         <pre className="rounded border border-border bg-muted/50 p-3 text-xs">{JSON.stringify(result, null, 2)}</pre>

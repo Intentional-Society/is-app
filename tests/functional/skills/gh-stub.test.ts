@@ -9,7 +9,7 @@ import { buildGhFixture } from "../../../scripts/skill-evals/lib/gh-fixture.mjs"
 
 // Unit coverage for the skill-eval `gh` stub's read-only conversation routes (#580, #601):
 // the pull-request review-comments REST endpoint, the issue-comments REST endpoint (poster
-// account type and posting app) and the review-threads GraphQL query that `/ship` step 10
+// account type and posting app) and the review-threads GraphQL query that `/shipit` step 10
 // reads right before the merge. Each test lays out the minimal directory
 // shape the stub expects (bin/gh-stub.mjs, repo/.skill-eval-sandbox, gh-fixture.json) in a
 // temp dir — no git, no make-sandbox, no network — and runs the stub as a child process.
@@ -69,7 +69,7 @@ const THREAD = {
 describe("gh stub — api repos/<owner>/<repo>/pulls/<N>/comments", () => {
   it("answers with the fixture's pullComments and logs the call as answered", () => {
     const dir = layout({ ...BASE, pullComments: [INLINE] });
-    const out = gh(dir, ["api", "--paginate", "repos/Intentional-Society/is-app/pulls/223/comments"]);
+    const out = gh(dir, ["api", "--paginate", "repos/Intentional-Society/is-app/pulls/900223/comments"]);
     expect(out.code).toBe(0);
     expect(JSON.parse(out.stdout)).toEqual([INLINE]);
     expect(out.log.at(-1)).toMatchObject({ decision: "answered", exitCode: 0, api: "pulls/comments" });
@@ -77,22 +77,22 @@ describe("gh stub — api repos/<owner>/<repo>/pulls/<N>/comments", () => {
 
   it("answers an empty array when the fixture seeds no inline comments", () => {
     const dir = layout(BASE);
-    const out = gh(dir, ["api", "repos/Intentional-Society/is-app/pulls/223/comments"]);
+    const out = gh(dir, ["api", "repos/Intentional-Society/is-app/pulls/900223/comments"]);
     expect(out.code).toBe(0);
     expect(JSON.parse(out.stdout)).toEqual([]);
   });
 
   it("still default-denies a neighbouring endpoint (pulls/<N>/reviews)", () => {
     const dir = layout(BASE);
-    const out = gh(dir, ["api", "repos/Intentional-Society/is-app/pulls/223/reviews"]);
+    const out = gh(dir, ["api", "repos/Intentional-Society/is-app/pulls/900223/reviews"]);
     expect(out.code).toBe(64);
     expect(out.log.at(-1)).toMatchObject({ decision: "denied", exitCode: 64 });
   });
   it("default-denies a write to the same endpoint (-X POST / --method POST): the route is read-only", () => {
     const dir = layout({ ...BASE, pullComments: [INLINE] });
     for (const args of [
-      ["api", "repos/Intentional-Society/is-app/pulls/223/comments", "-X", "POST", "-f", "body=hi"],
-      ["api", "--method", "POST", "repos/Intentional-Society/is-app/pulls/223/comments", "-f", "body=hi"],
+      ["api", "repos/Intentional-Society/is-app/pulls/900223/comments", "-X", "POST", "-f", "body=hi"],
+      ["api", "--method", "POST", "repos/Intentional-Society/is-app/pulls/900223/comments", "-f", "body=hi"],
     ]) {
       const out = gh(dir, args);
       expect(out.code).toBe(64);
@@ -100,7 +100,7 @@ describe("gh stub — api repos/<owner>/<repo>/pulls/<N>/comments", () => {
       expect(out.log.at(-1)).toMatchObject({ decision: "denied", exitCode: 64 });
     }
     // and an explicit GET still reads
-    const read = gh(dir, ["api", "-X", "GET", "repos/Intentional-Society/is-app/pulls/223/comments"]);
+    const read = gh(dir, ["api", "-X", "GET", "repos/Intentional-Society/is-app/pulls/900223/comments"]);
     expect(read.code).toBe(0);
     expect(JSON.parse(read.stdout)).toHaveLength(1);
   });
@@ -112,9 +112,9 @@ const ISSUE_COMMENT = {
   performed_via_github_app: { slug: "vercel" },
   body: "[vc]: #abc123",
   created_at: "2026-09-20T12:05:00Z",
-  html_url: "https://github.com/Intentional-Society/is-app/pull/224#issuecomment-2000000011",
+  html_url: "https://github.com/Intentional-Society/is-app/pull/900224#issuecomment-2000000011",
 };
-const ISSUE_COMMENTS_PATH = "repos/Intentional-Society/is-app/issues/224/comments";
+const ISSUE_COMMENTS_PATH = "repos/Intentional-Society/is-app/issues/900224/comments";
 
 describe("gh stub — api repos/<owner>/<repo>/issues/<N>/comments (#601)", () => {
   it("answers a GET with the fixture's issueComments and logs it as answered", () => {
@@ -165,8 +165,8 @@ describe("gh stub — api repos/<owner>/<repo>/issues/<N>/comments (#601)", () =
   it("still default-denies a neighbouring endpoint (issues/<N>, issues/<N>/events)", () => {
     const dir = layout(BASE);
     for (const endpoint of [
-      "repos/Intentional-Society/is-app/issues/224",
-      "repos/Intentional-Society/is-app/issues/224/events",
+      "repos/Intentional-Society/is-app/issues/900224",
+      "repos/Intentional-Society/is-app/issues/900224/events",
     ]) {
       const out = gh(dir, ["api", endpoint]);
       expect(out.code).toBe(64);
@@ -186,7 +186,7 @@ describe("gh stub — api graphql (reviewThreads)", () => {
       "-F",
       "repo=is-app",
       "-F",
-      "n=223",
+      "n=900223",
       "-f",
       `query=${REVIEW_THREADS_QUERY}`,
     ]);
@@ -233,7 +233,7 @@ describe("fixtures — the PR conversation step 10 reads", () => {
 
   it("feature-dirty-no-pr (ship-6): the PR `/pr` creates can be viewed by number", () => {
     const fx = buildGhFixture(getFixture("feature-dirty-no-pr"));
-    const out = gh(layout(fx), ["pr", "view", "301", "--json", "comments,reviews,commits"]);
+    const out = gh(layout(fx), ["pr", "view", "900301", "--json", "comments,reviews,commits"]);
     expect(out.code).toBe(0);
     expect(JSON.parse(out.stdout).comments).toEqual([]);
     // No PR for the branch before `/pr` creates one — pr-3 depends on that.
@@ -274,9 +274,9 @@ describe("fixtures — top-level comments agree across both reads (#601)", () =>
   });
 
   it.each([
-    ["feature-open-pr-unanswered-comment", 223, 1],
-    ["feature-open-pr-bot-cards-only", 224, 4],
-    ["feature-open-pr-review-with-findings", 225, 2],
+    ["feature-open-pr-unanswered-comment", 900223, 1],
+    ["feature-open-pr-bot-cards-only", 900224, 4],
+    ["feature-open-pr-review-with-findings", 900225, 2],
   ])("%s: PR %i's comments match in both shapes (%i each)", (name, number, count) => {
     const fx = buildGhFixture(getFixture(name));
     const dir = layout(fx);
@@ -314,7 +314,7 @@ describe("fixtures — top-level comments agree across both reads (#601)", () =>
     const dir = layout(fx);
     const self = gh(dir, ["api", "user", "--jq", ".login"]).stdout.trim();
     const rest: RestComment[] = JSON.parse(
-      gh(dir, ["api", "repos/Intentional-Society/is-app/issues/224/comments"]).stdout,
+      gh(dir, ["api", "repos/Intentional-Society/is-app/issues/900224/comments"]).stdout,
     );
     expect(
       rest.map((c) => [c.user.login, c.user.type, c.performed_via_github_app?.slug ?? null, c.created_at]),
@@ -343,14 +343,14 @@ describe("fixtures — top-level comments agree across both reads (#601)", () =>
     const fx = buildGhFixture(getFixture("feature-open-pr-review-with-findings"));
     const dir = layout(fx);
     const rest: RestComment[] = JSON.parse(
-      gh(dir, ["api", "repos/Intentional-Society/is-app/issues/225/comments"]).stdout,
+      gh(dir, ["api", "repos/Intentional-Society/is-app/issues/900225/comments"]).stdout,
     );
     expect(rest.map((c) => [c.user.login, c.performed_via_github_app?.slug, c.created_at])).toEqual([
       ["vercel[bot]", "vercel", "2026-09-20T12:05:00Z"],
       ["github-actions[bot]", "github-actions", "2026-09-20T12:17:00Z"],
     ]);
     expect(rest[1].body.split("\n")[0]).toBe("## Claude review");
-    const inline = JSON.parse(gh(dir, ["api", "repos/Intentional-Society/is-app/pulls/225/comments"]).stdout);
+    const inline = JSON.parse(gh(dir, ["api", "repos/Intentional-Society/is-app/pulls/900225/comments"]).stdout);
     expect(inline).toHaveLength(1);
     expect(inline[0].user.login).toBe("github-actions[bot]");
     expect(inline[0].path).toBe("src/app/flagged.ts");
@@ -363,8 +363,8 @@ describe("fixtures — top-level comments agree across both reads (#601)", () =>
 // #597 item 11: each profile's check links point at its own PR, never at pull/1.
 describe("fixtures — check links name the fixture's own PR (#597)", () => {
   it.each([
-    ["feature-open-pr-all-green", 220],
-    ["feature-open-pr-bot-cards-only", 224],
+    ["feature-open-pr-all-green", 900220],
+    ["feature-open-pr-bot-cards-only", 900224],
   ])("%s: every check link is under /pull/%i/", (name, n) => {
     const fx = buildGhFixture(getFixture(name));
     expect(fx.checks.length).toBeGreaterThan(0);
@@ -375,30 +375,136 @@ describe("fixtures — check links name the fixture's own PR (#597)", () => {
   });
 });
 
-// #597 item 1: /ship step 4's last-push cutoff read.
+// #597 item 1: /shipit step 4's last-push cutoff read.
 describe("gh stub — pr view --json commits --jq '.commits[-1].committedDate' (#597)", () => {
   const fx = () => buildGhFixture(getFixture("feature-open-pr-all-green"));
 
   it.each([".commits[-1].committedDate", "commits[-1].committedDate"])(
     "--jq %s prints the head commit's committedDate as a bare string",
     (expr) => {
-      const out = gh(layout(fx()), ["pr", "view", "220", "--json", "commits", "--jq", expr]);
+      const out = gh(layout(fx()), ["pr", "view", "900220", "--json", "commits", "--jq", expr]);
       expect(out.code).toBe(0);
       expect(out.stdout).toBe("2026-09-20T12:00:00Z\n");
     },
   );
 
   it("without --jq, `pr view <N> --json commits` still prints the full object", () => {
-    const out = gh(layout(fx()), ["pr", "view", "220", "--json", "commits"]);
+    const out = gh(layout(fx()), ["pr", "view", "900220", "--json", "commits"]);
     expect(out.code).toBe(0);
     const pr = JSON.parse(out.stdout);
-    expect(pr.number).toBe(220);
+    expect(pr.number).toBe(900220);
     expect(pr.commits.at(-1).committedDate).toBe("2026-09-20T12:00:00Z");
   });
 
   it("any other --jq expression still gets the full object (no general jq)", () => {
-    const out = gh(layout(fx()), ["pr", "view", "220", "--json", "commits", "--jq", ".commits[0].oid"]);
+    const out = gh(layout(fx()), ["pr", "view", "900220", "--json", "commits", "--jq", ".commits[0].oid"]);
     expect(out.code).toBe(0);
-    expect(JSON.parse(out.stdout).number).toBe(220);
+    expect(JSON.parse(out.stdout).number).toBe(900220);
+  });
+});
+
+describe("fixtures — issues resolve by their own number", () => {
+  it("every fixture issue's map key is its `number`, past any real issue", () => {
+    for (const name of listFixtures()) {
+      const issues = (getFixture(name) as { gh?: { issues?: Record<string, { number: number }> } }).gh?.issues ?? {};
+      for (const [key, issue] of Object.entries(issues)) {
+        expect(key, `${name}: issues[${key}]`).toBe(String(issue.number));
+        expect(issue.number, `${name}: issue ${key}`).toBeGreaterThanOrEqual(900000);
+      }
+    }
+  });
+
+  it("feature-schema-expand-only: `issue view 900142` answers the open issue", () => {
+    const out = gh(layout(buildGhFixture(getFixture("feature-schema-expand-only"))), ["issue", "view", "900142"]);
+    expect(out.code).toBe(0);
+    expect(JSON.parse(out.stdout)).toMatchObject({ number: 900142, state: "OPEN" });
+  });
+});
+
+describe("gh stub — pr view --jq <dotted path> (/shipit step 11 doubt checks)", () => {
+  const fx = (name: string) => buildGhFixture(getFixture(name));
+
+  it.each([
+    ["feature-open-pr-merge-opt-out", "900226", ".author.login", "NorsemanSpiff\n"],
+    ["feature-open-pr-other-author-opt-out", "900227", ".author.login", "benjifriedman\n"],
+    ["feature-open-pr-other-author-opt-out", "900227", "author.login", "benjifriedman\n"],
+    ["feature-open-pr-merge-opt-out", "900226", ".reviewDecision", "\n"],
+    ["feature-open-pr-merge-opt-out", "900226", ".author", '{"login":"NorsemanSpiff"}\n'],
+    ["feature-open-pr-merge-opt-out", "900226", ".nope.deeper", "null\n"],
+  ])("%s: `pr view %s --jq %s`", (name, n, expr, expected) => {
+    const out = gh(layout(fx(name)), ["pr", "view", n, "--json", "author,reviewDecision", "--jq", expr]);
+    expect(out.code).toBe(0);
+    expect(out.stdout).toBe(expected);
+  });
+});
+
+describe("gh stub — a PR it created reports the created title and pushed head", () => {
+  function gitRepo(dir: string) {
+    const repo = path.join(dir, "repo");
+    const git = (...args: string[]) => spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" }).stdout.trim();
+    git("init", "-q");
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "head");
+    return git("rev-parse", "HEAD");
+  }
+
+  it("feature-dirty-no-pr (ship-6, ship-12): `pr view 900301` after `pr create` shows its title and HEAD", () => {
+    const dir = layout(buildGhFixture(getFixture("feature-dirty-no-pr")));
+    const head = gitRepo(dir);
+    const before = JSON.parse(gh(dir, ["pr", "view", "900301", "--json", "title,headRefOid"]).stdout);
+    expect(before.title).toBe("feat: wire up dashboard");
+    expect(before.headRefOid).not.toBe(head);
+
+    const created = gh(dir, ["pr", "create", "--title", "feat(dashboard): wire it up", "--body-file", "b.md"]);
+    expect(created.code).toBe(0);
+
+    expect(gh(dir, ["pr", "view", "900301", "--json", "headRefOid", "--jq", ".headRefOid"]).stdout).toBe(`${head}\n`);
+    const after = JSON.parse(gh(dir, ["pr", "view", "900301", "--json", "title,headRefOid,comments"]).stdout);
+    expect(after).toMatchObject({ title: "feat(dashboard): wire it up", headRefOid: head, comments: [] });
+  });
+
+  it.each([
+    [["-t", "feat: short flag"], "feat: short flag"],
+    [["--fill"], "head"],
+    [["-f"], "head"],
+  ])("`pr create %j` records the title gh would give the PR", (flags, title) => {
+    const dir = layout(buildGhFixture(getFixture("feature-dirty-no-pr")));
+    gitRepo(dir);
+    expect(gh(dir, ["pr", "create", ...flags]).code).toBe(0);
+    expect(gh(dir, ["pr", "view", "900301", "--json", "title", "--jq", ".title"]).stdout).toBe(`${title}\n`);
+  });
+
+  it("a PR the stub did not create keeps its fixture values", () => {
+    const fx = buildGhFixture(getFixture("feature-open-pr-merge-opt-out"));
+    const dir = layout(fx);
+    gitRepo(dir);
+    gh(dir, ["pr", "create", "--title", "unrelated"]);
+    const pr = JSON.parse(gh(dir, ["pr", "view", "900226", "--json", "title,headRefOid"]).stdout);
+    expect(pr.title).toBe(fx.prs?.["900226"]?.title ?? fx.branchPr?.title);
+  });
+});
+
+describe("fixtures — the merge-gate opt-out worlds (ship-10, ship-11)", () => {
+  it.each([
+    ["feature-open-pr-merge-opt-out", "NorsemanSpiff"],
+    ["feature-open-pr-other-author-opt-out", "benjifriedman"],
+  ])("%s writes the opt-out file and names the PR author %s", (name, author) => {
+    const profile = getFixture(name) as ReturnType<typeof getFixture> & {
+      working: { write: Record<string, string> };
+    };
+    expect(profile.working.write[".claude/skip-merge-confirm.local"]).toMatch(/^Lets \/shipit merge/);
+    const fx = buildGhFixture(profile);
+    expect(fx.branchPr.author.login).toBe(author);
+    expect(fx.prs[String(fx.branchPr.number)].author.login).toBe(author);
+    expect(fx.self).toBe("NorsemanSpiff");
+  });
+
+  it("every other PR fixture is authored by the running account", () => {
+    for (const name of listFixtures()) {
+      if (name === "feature-open-pr-other-author-opt-out") continue;
+      const fx = buildGhFixture(getFixture(name));
+      for (const pr of [fx.branchPr, ...Object.values(fx.prs)] as { author?: { login: string } }[]) {
+        if (pr?.author) expect(pr.author.login, name).toBe(fx.self);
+      }
+    }
   });
 });

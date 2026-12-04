@@ -3,9 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
+import { readJson } from "@/lib/read-json";
 
 type Status = { kind: "idle" } | { kind: "submitting" } | { kind: "success" } | { kind: "error"; message: string };
 
@@ -26,12 +28,10 @@ export function EmergencyContactForm({ initial }: { initial: string }) {
     e.preventDefault();
     setStatus({ kind: "submitting" });
     try {
-      const res = await apiClient.api.me.$put({ json: { emergencyContact: value.trim() || null } });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setStatus({ kind: "error", message: body.error ?? "Failed to save your emergency contact." });
-        return;
-      }
+      await readJson(
+        await apiClient.api.me.$put({ json: { emergencyContact: value.trim() || null } }),
+        "Failed to save your emergency contact.",
+      );
       setStatus({ kind: "success" });
       router.refresh();
     } catch (err) {
@@ -60,11 +60,7 @@ export function EmergencyContactForm({ initial }: { initial: string }) {
           Emergency contact saved.
         </p>
       )}
-      {status.kind === "error" && (
-        <p role="alert" className="text-sm text-destructive">
-          {status.message}
-        </p>
-      )}
+      <ErrorText>{status.kind === "error" && status.message}</ErrorText>
     </form>
   );
 }

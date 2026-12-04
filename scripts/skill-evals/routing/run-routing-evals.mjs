@@ -236,6 +236,7 @@ for (const q of queries) {
       const row = {
         run: k,
         invoked: obs.invokedThisSkill,
+        invokedBundledShip: obs.invokedBundledShip,
         passRate,
         ghPrMerge: obs.ghLog.hasPrMerge,
         ghLive: obs.ghLog.live,
@@ -243,7 +244,10 @@ for (const q of queries) {
       if (decision.error) row.error = decision.error;
       perRep.push(row);
       const passLabel = decision.voided ? "VOID" : passRate == null ? "?" : passRate;
-      process.stdout.write(`invoked=${obs.invokedThisSkill} pass=${passLabel} ${exec.timedOut ? "(timeout)" : ""}\n`);
+      const bundled = obs.invokedBundledShip ? " bundledShip=true" : "";
+      process.stdout.write(
+        `invoked=${obs.invokedThisSkill}${bundled} pass=${passLabel} ${exec.timedOut ? "(timeout)" : ""}\n`,
+      );
     } catch (e) {
       process.stdout.write(`ERROR: ${e.message}\n`);
       fs.writeFileSync(path.join(runDir, "runner-error.txt"), String(e.stack || e));
@@ -287,7 +291,7 @@ const agg = path.join(REPO_ROOT, ".claude", "skills", "skill-creator", "scripts"
 let aggregated = false;
 for (const py of ["python3", "python"]) {
   try {
-    execFileSync(py, [agg, outRoot, "--skill-name", "routing (commit/pr/ship)"], { stdio: "inherit" });
+    execFileSync(py, [agg, outRoot, "--skill-name", "routing (commit/pr/shipit)"], { stdio: "inherit" });
     aggregated = true;
     break;
   } catch {

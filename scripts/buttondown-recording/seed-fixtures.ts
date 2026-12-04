@@ -10,11 +10,9 @@
  * one subscriber per entry with the tags listed there.
  *
  * SAFETY
- *   Buttondown API keys are scoped per-newsletter, so the worst case
- *   if the wrong key is in .env.prod is "you wipe the wrong newsletter
- *   that this key happens to own" — the key cannot reach anyone else's
- *   audience. The script prints the key fingerprint at the top so you
- *   can eyeball it before pressing yes.
+ *   Keys are scoped per newsletter, so a wrong key wipes only its own
+ *   newsletter. The key's fingerprint prints first, to check before
+ *   confirming.
  *
  * ENV (read from .env.prod at the project root)
  *   BUTTONDOWN_TEST_API_KEY  — the test-newsletter key. See
@@ -125,11 +123,7 @@ const main = async (): Promise<void> => {
     }
   }
 
-  // Apply the documented PATCH-to-unsubscribed step for any seed
-  // entries that ask for it. Per Buttondown's docs, this is the only
-  // API path that flips a subscriber's type without deleting them.
-  // Reads aren't gated by write, but the PATCH is — dry-run prints
-  // intent without actually calling.
+  // A PATCH is the only API path to "unsubscribed" without deleting.
   const toUnsubscribe = seed.filter((e) => e.unsubscribed === true);
   if (toUnsubscribe.length > 0) {
     console.log(`\nMarking ${toUnsubscribe.length} subscriber(s) as unsubscribed...`);

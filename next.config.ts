@@ -8,10 +8,8 @@ const isProd = process.env.NODE_ENV === "production";
 // does not need it, so we keep it out of the production policy.
 const scriptSrc = isProd ? "script-src 'self' 'unsafe-inline'" : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
 
-// Local Supabase (started by `npm run dev`) runs at http://127.0.0.1:54321 by
-// default. Derive the origin from NEXT_PUBLIC_SUPABASE_URL so worktree "lanes"
-// on offset ports (e.g. :54521) work without editing this file — see
-// docs/strategy-worktree-lanes.md.
+// From NEXT_PUBLIC_SUPABASE_URL, so worktree lanes on offset ports work
+// (docs/strategy-worktree-lanes.md).
 const localSupabaseUrl = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321");
 
 // The browser auth client and AuthProvider token refresh call Supabase
@@ -35,11 +33,8 @@ const securityHeaders = [
       "default-src 'self'",
       scriptSrc,
       "style-src 'self' 'unsafe-inline'",
-      // Supabase auth: signin/signup forms and the AuthProvider's token refresh
-      // call GoTrue directly from the browser. Database queries go through Hono
-      // ('self'), so PostgREST is not listed. Realtime is not used.
-      // Sentry ingest goes through the /error-handling tunnel and next-axiom proxies
-      // client telemetry through /_axiom — both covered by 'self'.
+      // The browser calls Supabase only for auth. Data goes through Hono, and
+      // Sentry and Axiom through same-origin tunnels, all under 'self'.
       connectSrc,
       "img-src 'self' data: blob: https:",
       "font-src 'self'",
@@ -53,11 +48,8 @@ const securityHeaders = [
   },
 ];
 
-// Avatar objects are served from Supabase Storage (signed URLs) and
-// rendered through next/image, so the optimizer must be allowed to
-// fetch from the Supabase host. Local dev points at the Supabase
-// container (host/port from NEXT_PUBLIC_SUPABASE_URL) — mirror the isProd
-// CSP branching.
+// The image optimizer fetches avatars from the Supabase host, the local
+// container in dev, as in the CSP above.
 const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
   { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/**" },
 ];
@@ -71,15 +63,10 @@ if (!isProd) {
 }
 
 const nextConfig: NextConfig = {
-  // Inlines build-time values into the client bundle. NEXT_PUBLIC_VERCEL_ENV
-  // lets instrumentation-client.ts gate Sentry to production deploys,
-  // independent of Vercel's "expose system env vars" dashboard toggle.
-  // NEXT_PUBLIC_BUILD_ID / NEXT_PUBLIC_BUILD_TIME are the open tab's frozen
-  // deploy identity for the update banner, compared against the live values
-  // from /api/version (docs/strategy-deployment.md). BUILD_TIME is captured
-  // once per build and serves as both the patch-notify clock and the urgent
-  // comparison. All fall back to a dev sentinel locally, where there is only
-  // ever one "deployment".
+  // NEXT_PUBLIC_VERCEL_ENV gates client Sentry to production regardless of
+  // Vercel's system-env toggle. BUILD_ID and BUILD_TIME are the tab's frozen
+  // identity, compared with /api/version for the update banner
+  // (docs/strategy-deployment.md).
   env: {
     NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "",
     NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_DEPLOYMENT_ID ?? "dev",
@@ -88,13 +75,9 @@ const nextConfig: NextConfig = {
   typedRoutes: true,
   images: {
     remotePatterns,
-    // Hold optimized avatar variants for 31 days instead of the 4h
-    // default. Safe because avatar object paths are immutable — a replace
-    // mints a new random-UUID path (hence a new URL and cache key), so a
-    // stale variant is never served. Without this, each variant expires
-    // every 4h and re-fetches its full 1024² source from Storage; that
-    // intra-day churn was the bulk of our Storage egress (#382). Paired
-    // with the 5-day signed-URL TTL in avatars.ts.
+    // 31 days, not 4h: avatar paths are immutable (a replace mints a new one),
+    // and the 4h churn was most of our Storage egress (#382). Paired with
+    // avatars.ts's 5-day signed-URL TTL.
     minimumCacheTTL: 2_678_400,
     // The local Supabase Storage container lives on 127.0.0.1, which
     // Next 16's optimizer blocks as an SSRF guard. Allow it in dev

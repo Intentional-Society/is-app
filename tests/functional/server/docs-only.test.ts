@@ -1,13 +1,7 @@
-// Tests for scripts/docs-only.mjs, the one definition of a docs-only change.
+// Tests for scripts/docs-only.mjs; here for the node environment.
 //
-// The script is repo tooling rather than server code; the functional-server
-// Vitest project gives it the node environment it needs.
-//
-// The isDocsOnly cases check our pathspec as git applies it, so each builds a
-// throwaway git repo and never touches the real checkout. They cover our
-// choices, not git's behaviour: the rename case fails if the script is ever
-// rewritten to filter a `--name-only` list. parseArgs and the ci.yml drift
-// check need no git.
+// isDocsOnly runs our pathspec through git in a throwaway repo. The rename
+// case fails if the script is rewritten to filter a `--name-only` list.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

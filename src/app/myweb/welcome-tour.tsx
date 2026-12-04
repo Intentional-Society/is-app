@@ -4,9 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import type { Controls, EventData, Step } from "react-joyride";
 
-// react-joyride v3 reads `window` at module load, which would crash the
-// SSR of any client component that imports it. dynamic + ssr:false keeps
-// it client-only. Joyride is a named export, so wrap it into a default.
+// react-joyride reads `window` at module load, which would crash SSR.
 const Joyride = dynamic(() => import("react-joyride").then((m) => ({ default: m.Joyride })), { ssr: false });
 
 const STEPS: Step[] = [
@@ -42,22 +40,17 @@ const STEPS: Step[] = [
   },
 ];
 
-// Only user-driven tour endings should set the session-dismissed flag.
-// Filter on data.action — not data.status — because status="skipped"
-// also fires on passive teardowns (HMR, parent re-render, navigating
-// away mid-tour), which would otherwise poison sessionStorage and hide
-// the tour from that tab forever. Pairing tour:end with action verbs
-// (skip / close / next-on-last-step) leaves passive teardowns alone.
+// Only a user's ending sets the dismissed flag. Keyed on data.action, since
+// status="skipped" also fires on passive teardowns (HMR, re-render, navigating
+// away), which would hide the tour from that tab for good.
 export function WelcomeTour({
   run,
   advanceToken,
   onClose,
 }: {
   run: boolean;
-  // Increment from the parent to programmatically advance the tour by
-  // one step (e.g. after the user completes the step's action). The
-  // ref-vs-prop comparison below ignores the initial value, so a fresh
-  // mount (replay path) doesn't auto-advance.
+  // Each increment advances one step. The initial value is ignored, so a
+  // replay's fresh mount doesn't advance.
   advanceToken: number;
   onClose: () => void;
 }) {
@@ -93,9 +86,7 @@ export function WelcomeTour({
         // Default buttons drop 'skip'; we want a one-click out for users
         // who'd rather poke around themselves.
         buttons: ["back", "skip", "primary"],
-        // Default is "close"; users reported losing the tour to errant
-        // background clicks. Dismiss is now an intentional act via the
-        // Dismiss tour button.
+        // The default, "close", lost tours to stray background clicks.
         overlayClickAction: false,
         // Project teal, matches the rest of the palette closely enough.
         primaryColor: "#4a7c7a",

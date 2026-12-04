@@ -3,14 +3,9 @@ import { expect, test as teardown } from "@playwright/test";
 import { sessionAccounts, storageStatePath } from "./helpers/accounts";
 import { resetAccounts, TIMEOUT_MS } from "./helpers/session";
 
-// Runs once at the end of every e2e run, after every spec: signs each
-// account out through the menu. The app's sign-out ends every session
-// of the account (Supabase's default `global` scope), including the one
-// the specs share, so it can't run while they do. Running it last also
-// means nothing the run created outlives it: the session tokens saved
-// under playwright/.auth are dead, and the reset each test starts with
-// deletes the account's invites, whose codes the report shows in the
-// signup spec's steps.
+// Runs after every spec. Sign-out ends all of an account's sessions, so it must
+// run last. It kills the session tokens saved under playwright/.auth, and its
+// reset deletes the invites whose codes the public report shows.
 
 for (const key of sessionAccounts()) {
   teardown(`sign-out ends every ${key} session`, async ({ browser, baseURL }) => {
@@ -31,9 +26,7 @@ for (const key of sessionAccounts()) {
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
     await context.close();
 
-    // A second browser still holding the saved cookies is signed out
-    // too: the session was ended on the server, not just forgotten by
-    // the browser that clicked.
+    // A second browser with the saved cookies is out too: the server ended it.
     const other = await browser.newContext({ storageState: storageStatePath(key) });
     const otherPage = await other.newPage();
     await otherPage.goto("/");

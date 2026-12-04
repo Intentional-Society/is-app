@@ -37,10 +37,7 @@ function MenuLink({
   );
 }
 
-// The top-left corner: a home link styled as an icon button. Plain
-// anchor + buttonVariants rather than <Button render>: Base UI stamps
-// role="button" on rendered anchors, and this one should announce as
-// the link it is.
+// buttonVariants, not <Button render>, which would give the link role="button".
 function HomeLink() {
   return (
     <div className="fixed top-0 left-0 z-40 p-3" data-tour="home-icon">

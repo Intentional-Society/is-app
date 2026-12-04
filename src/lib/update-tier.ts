@@ -1,6 +1,5 @@
-// Pure update-tier logic for the live-deploy update banner. No React and
-// no browser APIs — the hook (use-new-version-available.ts) wires this to
-// polling and dismissal state. See docs/strategy-deployment.md.
+// The update banner's tier logic, kept pure; use-new-version-available.ts adds
+// polling and dismissal. See docs/strategy-deployment.md.
 
 export type UpdateTier = "patch" | "feature" | "urgent";
 
@@ -18,43 +17,29 @@ export type BuildIdentity = {
   builtAt: string;
 };
 
-// First-nudge holds: how old the running build must be before each tier's
-// banner first appears. Tier-specific — a member-facing feature is worth
-// surfacing sooner than a routine patch, but neither interrupts a just-loaded
-// session. See docs/strategy-deployment.md.
+// How old the running build must be before each tier's banner first appears:
+// a feature sooner than a patch, but neither interrupts a fresh session.
 export const PATCH_INITIAL_HOLD_MS = 6 * 60 * 60 * 1000;
 export const FEATURE_INITIAL_HOLD_MS = 2 * 60 * 60 * 1000;
 
-// Reminder cadence: after dismissing either banner, stay quiet this long
-// before nudging again — shared by patch and feature. Sits far inside the
-// 7-day Skew Protection Max Age, so a dismissed tab is re-nudged well before
-// its pin could lapse (docs/strategy-deployment.md).
+// Quiet time after a dismissal, well inside Skew Protection's 7-day Max Age so
+// a tab is re-nudged before its pin lapses.
 export const REPEAT_HOLD_MS = 8 * 60 * 60 * 1000;
 
-// The highest-severity tier among deploys newer than this build, or null
-// when the tab is already on current production. Severity runs
-// urgent > feature > patch: one pending urgent outranks everything, one
-// pending feature outranks any number of pending patches.
+// The highest tier among newer deploys (urgent > feature > patch), or null on
+// current production.
 export function computeUpdateTier(build: BuildIdentity, live: LiveVersion): UpdateTier | null {
-  // A matching id proves the tab is on the current deployment — nothing
-  // newer exists, so no tier applies.
   if (live.id === build.id) return null;
-  // An urgent deploy whose marker post-dates this build: the tab predates
-  // a fix older clients must not keep running.
+  // The tab predates a fix that older clients must not keep running.
   if (Date.parse(build.builtAt) < Date.parse(live.urgentReleasedAt)) return "urgent";
-  // A member-facing changelog entry landed since this build was made.
   if (live.appVersion > build.appVersion) return "feature";
-  // Something newer exists, but it is neither urgent nor member-facing.
   return "patch";
 }
 
-// Whether a tier's banner should surface yet, given that tier's initial hold.
-// The tier waits until the build is `initialHoldMs` old, then — after a
-// dismissal — stays quiet for the shared REPEAT_HOLD_MS before nudging again.
-// Patch and feature both flow through here, each with its own initial hold and
-// its own dismissal timestamp (tracked separately so a feature still pierces a
-// dismissed patch); urgent skips it entirely. Several updates across a day thus
-// collapse into one eventual nudge, shown at most once per reminder window.
+// Whether a patch or feature banner should show: once the build is
+// `initialHoldMs` old, and not within REPEAT_HOLD_MS of its tier's last
+// dismissal. Separate dismissals let a feature pierce a dismissed patch.
+// Urgent skips this.
 export function isUpdateDue(
   builtAt: string,
   now: number,

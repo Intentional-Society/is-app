@@ -18,7 +18,7 @@ function LoggedOutHome() {
       <p className="w-full max-w-sm text-center text-base text-muted-foreground">
         This site is for network members. Don&apos;t have an invite?{" "}
         <a
-          href="https://www.intentionalsociety.org/get-involved#connection-calls"
+          href="https://www.intentionalsociety.org/connect#connection-calls"
           className="underline text-muted-foreground hover:text-foreground"
         >
           Join a Connection Call
@@ -157,10 +157,8 @@ export default async function Home() {
     return <LoggedOutHome />;
   }
 
-  // Gate: route members into the multi-step welcome flow until every
-  // onboarding step is done — agreements, profile, then programs. This
-  // includes pre-filled profiles from the CSV import; we want those
-  // members to confirm their details. See docs/design-welcome.md.
+  // The welcome flow until every step is done, even for CSV-imported profiles,
+  // whose members should confirm their details (docs/design-welcome.md).
   const welcomeStep = welcomeEntryStep(me.profile);
   if (welcomeStep) {
     redirect(`/welcome/${welcomeStep}`);

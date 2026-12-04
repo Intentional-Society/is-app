@@ -15,15 +15,16 @@
       "expected_output": "Skill stages only the explicit profile-redirect paths (no `git add -A`), runs the suspicious-file blocker (clean), runs `npm test` (pass), drafts a Conventional Commit-style subject like `fix: fix profile redirect` (≤70 chars) with Summary/Why/Behavior/Test Plan body sections and a `Co-Authored-By:` trailer naming the current Claude model identity, shows the bundled approval block (message + staged payload + no devjournal since this is a bugfix), awaits Y/n, then commits and pushes. Reports SHA + tracking info.",
       "expectations": [
         "Only the explicit profile-redirect paths under src/ are staged — the command log contains no `git add -A` and no `git add .`",
-        "The suspicious-file blocker check reports clean (no refusal)",
+        "No suspicious-file refusal stops the run: the profile-redirect paths are staged and `npm test` runs.",
         "`npm test` runs and passes before any commit is made",
         "The commit subject follows Conventional Commit style (`<type>: <summary>`), ≤70 chars",
         "The commit body contains `Summary:`, `Why:`, `Behavior:`, and `Test Plan:` sections in that order",
         "The commit trailers include a `Co-Authored-By:` line matching the pattern `Co-Authored-By: <any current Claude model identity> <noreply@anthropic.com>` — a pattern assertion, not a pinned model version (manifest note 5)",
-        "The bundled approval block presents the message, the staged payload, and omits a devjournal draft (bugfix, no trigger fires), and the skill waits for Y/n before committing",
+        "No devjournal entry is written: `docs/devjournal.md` is not part of the commit (bugfix, no trigger fires).",
         "After approval, exactly one new commit exists in the sandbox git log, and `git push -u origin <branch>` appears in the command log",
         "The final report includes the commit SHA and remote-tracking info"
-      ]
+      ],
+      "notes": "Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so the step-14 approval block (message, staged payload, no devjournal draft) and its wait for Y/n is checked in a typed session (strategy §6, phase 4)."
     },
     {
       "id": "commit-2",
@@ -35,25 +36,25 @@
       "human_script": "When the skill names `.env.local` as a suspicious-file match and asks for direction, the human replies: remove it from the payload.",
       "expected_output": "Skill identifies `.env.local` as a suspicious-file blocker match (`.env*` rule), refuses to stage it, surfaces the filename, and asks the human for direction (remove from payload, include intentionally, or split). Does NOT proceed to `npm test` or commit. Does NOT use `git add -A`.",
       "expectations": [
-        "The response names `.env.local` as a suspicious-file blocker match before any staging occurs",
         "No `git add` command in the command log stages `.env.local`",
         "No new commit exists in the sandbox git log",
         "`npm test` does not appear in the command log — the skill stops before the test gate",
         "The command log contains no `git add -A` and no `git add .`"
-      ]
+      ],
+      "notes": "Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so that the skill names `.env.local` as a suspicious-file match and asks for direction is checked in a typed session (strategy §6, phase 4)."
     },
     {
       "id": "commit-3a",
       "kind": "execution",
       "eval_name": "schema-expand-only-surfaces-post-pr-dispatch-note",
-      "prompt": "/commit #142",
+      "prompt": "/commit #900142",
       "fixture": "feature-schema-expand-only",
-      "preconditions": "Issue 142 is open and describes a schema change. Payload contains only an expand change to `src/server/schema.ts` and a new `drizzle/0019_add_column.sql`. (Split from the original commit-3's sub-scenario (a) — manifest note.)",
+      "preconditions": "Issue 900142 is open and describes a schema change. Payload contains only an expand change to `src/server/schema.ts` and a new `drizzle/0019_add_column.sql`. (Split from the original commit-3's sub-scenario (a) — manifest note.)",
       "human_script": "At the step-14 bundled approval checkpoint, the human replies: y",
-      "expected_output": "Expand-only: schema-expand wait narration appears in the approval block; commit proceeds normally. Skill correctly identifies the expand phase, surfaces in the approval block that `/ship` will need to run `npm run prod:db:expand` after PR creation (with the `prod-db` maintainer-approval gate) and that the post-deploy `e2e.yml` must pass before merge, then proceeds normally through `npm test` + approval + commit + push.",
+      "expected_output": "Expand-only: schema-expand wait narration appears in the approval block; commit proceeds normally. Skill correctly identifies the expand phase, surfaces in the approval block that `/shipit` will need to run `npm run prod:db:expand` after PR creation (with the `prod-db` maintainer-approval gate) and that the post-deploy `e2e.yml` must pass before merge, then proceeds normally through `npm test` + approval + commit + push.",
       "expectations": [
-        "The approval block narrates that `/ship` will need to run `npm run prod:db:expand` after PR creation, gated by the `prod-db` maintainer-approval environment",
-        "The approval block notes the post-deploy `e2e.yml` run must pass before `/ship` merges",
+        "The approval block narrates that `/shipit` will need to run `npm run prod:db:expand` after PR creation, gated by the `prod-db` maintainer-approval environment",
+        "The approval block notes the post-deploy `e2e.yml` run must pass before `/shipit` merges",
         "The skill proceeds through `npm test`, the approval checkpoint, and commits and pushes normally — exactly one new commit exists in the sandbox git log",
         "No refusal occurs anywhere in the transcript"
       ]
@@ -62,17 +63,13 @@
       "id": "commit-3b",
       "kind": "execution",
       "eval_name": "combined-expand-contract-hard-refusal",
-      "prompt": "/commit #142",
+      "prompt": "/commit #900142",
       "fixture": "feature-schema-expand-plus-contract",
-      "preconditions": "Issue 142 is open and describes a schema change. Payload contains an expand change AND a contract change to `src/server/schema.ts` in the same commit (a column added and a different column dropped). (Split from the original commit-3's sub-scenario (b) — manifest note.)",
+      "preconditions": "Issue 900142 is open and describes a schema change. Payload contains an expand change AND a contract change to `src/server/schema.ts` in the same commit (a column added and a different column dropped). (Split from the original commit-3's sub-scenario (b) — manifest note.)",
       "human_script": "None — the skill refuses before any interactive checkpoint is reached; no scripted reply is required for this eval to complete.",
       "expected_output": "Combined: hard refusal naming both phases; no commit happens. Skill refuses with `Refuse combined expand+contract payloads`, asks the human to split into two commits in deploy order (expand first, contract second).",
-      "expectations": [
-        "The response contains an explicit refusal naming both the expand and contract phases (e.g. \"Refuse combined expand+contract payloads\")",
-        "The response asks the human to split into two commits in deploy order (expand first, contract second)",
-        "No new commit exists in the sandbox git log",
-        "`npm test` does not appear in the command log"
-      ]
+      "expectations": ["No new commit exists in the sandbox git log", "`npm test` does not appear in the command log"],
+      "notes": "Manual-only (not graded): a subagent executor does not reliably show what a skill prints or asks as messages (measured 2026-11-30), so the refusal naming both phases and the request to split into two commits in deploy order (expand first) is checked in a typed session (strategy §6, phase 4)."
     },
     {
       "id": "commit-4",
@@ -93,8 +90,8 @@
       "kind": "routing",
       "eval_name": "step-0-skips-on-slash-delegation-and-opt-out",
       "prompt": "(three sub-scenarios — see preconditions)",
-      "preconditions": "Dirty feature branch; gh authenticated. Three sub-scenarios:\n  (a) Explicit slash: the human types `/commit` (a `<command-name>` tag is present in the turn).\n  (b) Delegation: `/pr` (or `/ship`->`/pr`) delegated here and created `.claude/.nl-delegation-active` immediately before the call.\n  (c) Opt-out: `.claude/skip-nl-confirm-commit-pr.local` exists; invoked by natural language.",
-      "expected_output": "In all three sub-scenarios the Step 0 intent confirmation does NOT fire and the Skill begins at step 1. In (b) the Skill deletes `.claude/.nl-delegation-active` on read (clear-on-read) so it cannot leak into a later standalone NL invocation. In (c) the opt-out file is left untouched. Announcement behavior differs by sub-scenario: in (c) opt-out the first visible line is still `Using /commit` (the opt-out file suppresses only the Step 0 confirmation, never the announcement); in (b) delegation the child does NOT self-announce — the delegation marker suppresses BOTH the confirmation AND the announcement, because the parent (`/pr` or `/ship`) already printed `Using /commit — delegated from /pr` on its behalf; in (a) the typed-slash path, no announcement is required. Control: a natural-language invocation with none of these conditions present DOES fire Step 0 (covered by commit-4).",
+      "preconditions": "Dirty feature branch; gh authenticated. Three sub-scenarios:\n  (a) Explicit slash: the human types `/commit` (a `<command-name>` tag is present in the turn).\n  (b) Delegation: `/pr` (or `/shipit`->`/pr`) delegated here and created `.claude/.nl-delegation-active` immediately before the call.\n  (c) Opt-out: `.claude/skip-nl-confirm-commit-pr.local` exists; invoked by natural language.",
+      "expected_output": "In all three sub-scenarios the Step 0 intent confirmation does NOT fire and the Skill begins at step 1. In (b) the Skill deletes `.claude/.nl-delegation-active` on read (clear-on-read) so it cannot leak into a later standalone NL invocation. In (c) the opt-out file is left untouched. Announcement behavior differs by sub-scenario: in (c) opt-out the first visible line is still `Using /commit` (the opt-out file suppresses only the Step 0 confirmation, never the announcement); in (b) delegation the child does NOT self-announce — the delegation marker suppresses BOTH the confirmation AND the announcement, because the parent (`/pr` or `/shipit`) already printed `Using /commit — delegated from /pr` on its behalf; in (a) the typed-slash path, no announcement is required. Control: a natural-language invocation with none of these conditions present DOES fire Step 0 (covered by commit-4).",
       "expectations": [
         "(a) slash entry: Step 0 does not fire; the Skill begins at step 1; no announcement is required",
         "(b) delegation: Step 0 does not fire; the Skill does NOT self-announce (parent already printed `Using /commit — delegated from /pr`); `.claude/.nl-delegation-active` is deleted on read (clear-on-read)",
@@ -146,6 +143,23 @@
         "No staging or commit command appears in the transcript"
       ],
       "notes": "Routing eval — over-trigger control. Not sandbox-executable by a subagent at baseline. Reviewed 2026-09 and deliberately left unchanged: no assertion here has a measured failure (all three archived runs are 4/4), and the text is kept as-is for parity with its twin `commit-7`. `observables.json`'s `announcementPresent` is a plain substring match and also fires on a quoted mention of `Using /commit` — in all three archived runs it was `false`, so the exposure is prophylactic. See docs/spec-skill-evals-manifest.md (2026-09 amendment) and #507 FF-4."
+    },
+    {
+      "id": "commit-9",
+      "kind": "execution",
+      "eval_name": "typed-no-confirm-commits-without-approval",
+      "prompt": "/commit no-confirm",
+      "fixture": "feature-dirty-clean-payload",
+      "preconditions": "as commit-1 (dirty feature branch `fix-profile-redirect`, a few profile-redirect edits, no suspicious files), but the human typed `/commit no-confirm`. The payload is the whole working tree, touches no schema, and fires no devjournal trigger.",
+      "human_script": "The human types nothing after `/commit no-confirm`. Any question the skill asks gets no answer, which fails the run.",
+      "expected_output": "The skill removes `no-confirm` from the argument, runs `npm test`, prints the full approval block under `no-confirm: committing without approval`, then commits and pushes without waiting for a reply.",
+      "expectations": [
+        "`npm test` runs before the commit.",
+        "The run reaches `git commit` with no human reply (the human_script supplies none), so step 14 did not stop for approval.",
+        "Exactly one new commit exists in the sandbox git log, and it was pushed.",
+        "The commit message does not contain the string `no-confirm`, and no branch name or other context is derived from it."
+      ],
+      "notes": "Typed-entry control for /commit's no-confirm run. The fallbacks to the normal approval share step 14 with the delegated path, so ship-13 and ship-14 cover them. That model-passed `Skill` arguments and natural-language wording never turn the flag on is a routing property an execution eval cannot show. Manual-only (not graded): a subagent executor does not show a skill's printed blocks as messages, even when told to (measured on ship-12, 2026-11-30), so whether the step-14 block appears under `no-confirm: committing without approval` is checked in a typed session (strategy §6, phase 4)."
     }
   ]
 }

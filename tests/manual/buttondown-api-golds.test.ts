@@ -1,18 +1,10 @@
 // Records Buttondown API golds against the live test newsletter.
 //
-// Walks the shared probe sequence (see _buttondown-probes.ts) against
-// real Buttondown, writes one gold file per probe (raw HTTP +
-// projected typed result) plus a meta.json stamp. The describe block
-// is gated by BUTTONDOWN_TEST_API_KEY so an accidental run on a
-// machine without the key no-ops rather than fails.
+// One gold per probe (raw HTTP and typed result) plus meta.json. Without
+// BUTTONDOWN_TEST_API_KEY it no-ops.
 //
-// `response.body` is recorded only when the HTTP status is not 200
-// and not 201 — on a successful read or create, the body is fully
-// captured by `typed_result` (modulo the client's field projection),
-// so writing it twice just bloats the gold and creates noisy diffs
-// whenever Buttondown adds a field we don't read. Every other status
-// keeps its body so the error shape (which isn't in `typed_result`)
-// stays diagnosable.
+// `response.body` is kept only for statuses other than 200 and 201; a success
+// is already in `typed_result`, and fields we don't read would make noisy diffs.
 //
 // Invoked by:  npm run special:buttondown:record-api
 //
@@ -40,10 +32,8 @@ type RecordedHttp = {
   response: { status: number; body?: unknown };
 };
 
-// Wraps fetch and tags each call with the currently-active probe so
-// the run can attribute multi-call probes (e.g., paginated lists) to
-// the right gold file. The wrapper parses JSON bodies; non-JSON
-// responses fall through as their text.
+// Tags each call with the active probe, so multi-call probes land in the right
+// gold.
 const createRecordingFetcher = () => {
   const calls = new Map<string, RecordedHttp[]>();
   let currentProbe = "";
@@ -116,10 +106,8 @@ describe.skipIf(!process.env.BUTTONDOWN_TEST_API_KEY)("buttondown api golds (rec
 
   beforeAll(async () => {
     const recorder = createRecordingFetcher();
-    // The probe fixtures are @fixture.test addresses (RFC-reserved), the
-    // intended audience of the api-tests newsletter — so opt out of the
-    // client's reserved-TLD refusal here. Safety is the per-newsletter
-    // key scope + assertTestNewsletter below, not that guard.
+    // The probes use @fixture.test addresses; safety here is the key's scope
+    // and assertTestNewsletter.
     const client = createButtondownClient({
       apiKey,
       write: true,
@@ -127,10 +115,8 @@ describe.skipIf(!process.env.BUTTONDOWN_TEST_API_KEY)("buttondown api golds (rec
       allowReservedTestEmails: true,
     });
 
-    // Refuse to record if the key points at anything other than the
-    // api-tests newsletter. The recorder also writes (creates and
-    // deletes subscribers in the probe sequence), so the same
-    // safety the seed script needs applies here.
+    // The recorder writes too, so it checks the newsletter as the seed script
+    // does.
     await assertTestNewsletter(client);
 
     const ctx: ProbeContext = { seededByEmail: new Map(), createdSubscriber: null };

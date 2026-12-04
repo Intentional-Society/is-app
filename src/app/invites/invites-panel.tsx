@@ -2,31 +2,17 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
+import { RelationValueButton } from "@/components/relation-value-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
-import type { Me, MemberSummary } from "@/lib/api-types";
+import type { MyInvite as InviteRow, Me, MemberSummary } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
 import { HINTS_PER_INVITE_LIMIT, MIN_NOTE_LENGTH } from "@/lib/invite-limits";
-import {
-  RELATION_VALUE_LABELS,
-  RELATION_VALUE_VISIBILITY_NOTE,
-  RELATION_VALUES,
-  type RelationValue,
-} from "@/lib/relation-value";
-import { cn } from "@/lib/utils";
-
-type InviteRow = {
-  code: string;
-  note: string;
-  createdAt: string;
-  expiresAt: string;
-  redeemedAt: string | null;
-  revokedAt: string | null;
-  status: "active" | "redeemed" | "revoked" | "expired";
-};
+import { RELATION_VALUE_VISIBILITY_NOTE, RELATION_VALUES, type RelationValue } from "@/lib/relation-value";
 
 type PanelState = { kind: "idle" } | { kind: "creating" } | { kind: "error"; message: string };
 
@@ -50,8 +36,7 @@ export function InvitesPanel({ me }: { me: Me }) {
         });
         return;
       }
-      const body = await res.json();
-      setRows(body.invites as InviteRow[]);
+      setRows((await res.json()).invites);
     } catch {
       setState({ kind: "error", message: "Network error loading invites." });
     }
@@ -203,11 +188,7 @@ export function InvitesPanel({ me }: { me: Me }) {
         <Button type="submit" disabled={submitting} className="self-start">
           {submitting ? "Creating…" : "Create invite"}
         </Button>
-        {state.kind === "error" && (
-          <p role="alert" className="text-base text-destructive">
-            {state.message}
-          </p>
-        )}
+        <ErrorText className="text-base">{state.kind === "error" && state.message}</ErrorText>
       </form>
 
       <div>
@@ -275,32 +256,14 @@ function RelationValuePicker({
         aria-labelledby="relation-value-heading"
       >
         <div className="flex flex-col gap-2">
-          {RELATION_VALUES.map((v) => {
-            const { headline, detail } = RELATION_VALUE_LABELS[v];
-            const selected = value === v;
-            return (
-              <Button
-                key={v}
-                type="button"
-                variant={selected ? "secondary" : "primary"}
-                className="h-auto justify-start gap-3 whitespace-normal px-3 py-2 text-left"
-                onClick={() => onChange(selected ? null : v)}
-                aria-pressed={selected}
-              >
-                <span className="text-lg font-bold tabular-nums">{v}</span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="font-semibold">{headline}</span>
-                  {/* The selected value renders as `secondary` (teal fill),
-                      where muted-foreground is unreadable; switch the detail
-                      line to the on-fill color in that state — same fix as
-                      relating-dialog.tsx. */}
-                  <span className={cn("text-sm", selected ? "text-primary-foreground/80" : "text-muted-foreground")}>
-                    {detail}
-                  </span>
-                </span>
-              </Button>
-            );
-          })}
+          {RELATION_VALUES.map((v) => (
+            <RelationValueButton
+              key={v}
+              value={v}
+              selected={value === v}
+              onClick={() => onChange(value === v ? null : v)}
+            />
+          ))}
         </div>
         {value === 1 && (
           <p className="text-sm text-muted-foreground">

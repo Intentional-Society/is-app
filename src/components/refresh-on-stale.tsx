@@ -12,11 +12,8 @@ import { computeUpdateTier, type LiveVersion } from "@/lib/update-tier";
 const RELOAD_COOLDOWN_MS = 60_000;
 const RELOAD_AT_KEY = "is-app:home-refreshed-at";
 
-// Mounted on a safe-refresh point (the home page), where the member has no
-// in-process work at the moment of mount. Checks the live version once and,
-// if the tab is stale, hard-reloads immediately — bypassing the tier holds,
-// because on home there is no work to protect and no nag cost. Renders
-// nothing. See docs/strategy-deployment.md.
+// On the home page, with no work to lose, a stale tab reloads at once, skipping
+// the tier holds (docs/strategy-deployment.md).
 export function RefreshOnStale() {
   useEffect(() => {
     // The reload is safe only before the member interacts. The check is an

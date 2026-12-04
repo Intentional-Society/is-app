@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -109,25 +110,13 @@ export function SigninForm() {
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        // The full callback URL travels as `emailRedirectTo` so the
-        // email's action link points back at the origin the form was
-        // submitted on. Templates use `.RedirectTo` directly as the
-        // action URL host — see docs/design-emails.md. Without this,
-        // preview-deploy emails would always land users on prod (the
-        // Supabase project's `.SiteURL`).
+        // Templates link to `.RedirectTo` (docs/design-emails.md), so a
+        // preview deploy's email returns to the preview, not prod.
         emailRedirectTo: `${window.location.origin}/auth/callback?type=email`,
-        // Block auto-creation of users via this form. Keeps auth.users
-        // from accumulating rows when a bot (or a typo) submits unknown
-        // emails, and closes the loophole where a pre-existing row with
-        // empty user_metadata silently swallows the displayName that
-        // /signup tries to set via options.data on first sign-in.
-        //
-        // Supabase's /otp endpoint returns 422 (otp_disabled) for
-        // unknown emails — we surface that error directly. It makes
-        // the endpoint an account-enumeration oracle at the HTTP
-        // layer, but hiding the error in the UI wouldn't change that
-        // (anyone can read the Network tab), so there's no point
-        // pretending otherwise.
+        // No sign-up here: bots and typos don't pile up auth users, and a
+        // pre-created row can't swallow the displayName /signup sets. The 422
+        // for an unknown email is shown as is; hiding it wouldn't stop
+        // enumeration, which the Network tab reveals anyway.
         shouldCreateUser: false,
       },
     });
@@ -146,9 +135,7 @@ export function SigninForm() {
     setState({ status: "sent", email });
   };
 
-  // Dev-only one-click sign-in as the seeded demo account (Aria Chen,
-  // password "password" — see scripts/seed-dev.ts). The whole panel is
-  // gated on NODE_ENV below, so this never ships to production.
+  // Dev only (gated on NODE_ENV below): sign in as seed-dev.ts's demo account.
   const signInAsDemo = async () => {
     setState({ status: "submitting" });
     const supabase = createClient();
@@ -221,11 +208,7 @@ export function SigninForm() {
         </Button>
       )}
 
-      {state.status === "error" && (
-        <p role="alert" className="text-base text-destructive">
-          {state.message}
-        </p>
-      )}
+      <ErrorText className="text-base">{state.status === "error" && state.message}</ErrorText>
 
       {process.env.NODE_ENV === "development" && (
         <div className="mt-2 flex flex-col gap-2 rounded border border-amber-500/40 bg-amber-500/10 p-3">

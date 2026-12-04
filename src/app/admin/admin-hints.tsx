@@ -4,27 +4,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
-
-type PendingHint = {
-  relator: { id: string; displayName: string | null; slug: string | null; avatarUrl: string | null };
-  relatee: { id: string; displayName: string | null; slug: string | null; avatarUrl: string | null };
-  hintedBy: { id: string; displayName: string | null; slug: string | null; avatarUrl: string | null } | null;
-  // Date over the wire arrives as ISO string.
-  createdAt: string;
-};
+import { readJson } from "@/lib/read-json";
 
 const HINTS_QUERY_KEY = ["admin", "hints"] as const;
 
-const fetchHints = async (): Promise<PendingHint[]> => {
-  const res = await apiClient.api.admin.hints.$get();
-  if (!res.ok) throw new Error(`admin/hints: ${res.status}`);
-  const body = (await res.json()) as { hints: PendingHint[] };
-  return body.hints;
-};
+const fetchHints = async () => (await readJson(await apiClient.api.admin.hints.$get(), "admin/hints")).hints;
+
+type HintProfile = Awaited<ReturnType<typeof fetchHints>>[number]["relator"];
 
 export function AdminHints() {
   const queryClient = useQueryClient();
@@ -36,14 +27,8 @@ export function AdminHints() {
   const hintsQuery = useQuery({ queryKey: HINTS_QUERY_KEY, queryFn: fetchHints });
 
   const createMutation = useMutation({
-    mutationFn: async (vars: { relatorId: string; relateeId: string }) => {
-      const res = await apiClient.api.relations.hint.$post({ json: vars });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? `relations/hint: ${res.status}`);
-      }
-      return res.json() as Promise<{ ok: true; created: boolean }>;
-    },
+    mutationFn: async (json: { relatorId: string; relateeId: string }) =>
+      readJson(await apiClient.api.relations.hint.$post({ json }), "Failed to create hint."),
     onSuccess: (data) => {
       setErrorMessage(null);
       if (data.created) {
@@ -57,25 +42,18 @@ export function AdminHints() {
     },
     onError: (err) => {
       setNoOpMessage(null);
-      setErrorMessage(err instanceof Error ? err.message : "Failed to create hint.");
+      setErrorMessage(err.message);
     },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async (vars: { relatorId: string; relateeId: string }) => {
-      const res = await apiClient.api.relations.hint[":relatorId"][":relateeId"].$delete({ param: vars });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? `relations/hint DELETE: ${res.status}`);
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: HINTS_QUERY_KEY });
-    },
-    onError: (err) => {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to withdraw hint.");
-    },
+    mutationFn: async (param: { relatorId: string; relateeId: string }) =>
+      readJson(
+        await apiClient.api.relations.hint[":relatorId"][":relateeId"].$delete({ param }),
+        "Failed to withdraw hint.",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: HINTS_QUERY_KEY }),
+    onError: (err) => setErrorMessage(err.message),
   });
 
   const submit = () => {
@@ -118,11 +96,7 @@ export function AdminHints() {
           {createMutation.isPending ? "Creating…" : "Create hint"}
         </Button>
         {noOpMessage && <p className="text-sm text-muted-foreground">{noOpMessage}</p>}
-        {errorMessage && (
-          <p role="alert" className="text-sm text-destructive">
-            {errorMessage}
-          </p>
-        )}
+        <ErrorText>{errorMessage}</ErrorText>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -130,9 +104,7 @@ export function AdminHints() {
         {hintsQuery.isPending ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : hintsQuery.isError ? (
-          <p role="alert" className="text-sm text-destructive">
-            Couldn't load pending hints.
-          </p>
+          <ErrorText>Couldn't load pending hints.</ErrorText>
         ) : hintsQuery.data.length === 0 ? (
           <p className="text-sm text-muted-foreground">No pending hints.</p>
         ) : (
@@ -168,7 +140,7 @@ export function AdminHints() {
   );
 }
 
-function HintParty({ profile }: { profile: PendingHint["relator"] }) {
+function HintParty({ profile }: { profile: HintProfile }) {
   return (
     <span className="flex items-center gap-1.5">
       <Avatar

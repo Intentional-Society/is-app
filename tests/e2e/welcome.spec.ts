@@ -61,10 +61,8 @@ test("fresh user completes the welcome flow end to end", async ({ page }) => {
   await page.getByLabel("Location").fill("Lisbon");
   await page.getByRole("button", { name: "Save" }).click();
 
-  // Saving auto-opens the Settings tab (#399) and fires the one-step
-  // settings tour over the panel (its title doubles as the save
-  // confirmation); the panel holds the welcome variant of the /me
-  // settings (no deactivate).
+  // Saving opens the Settings tab and its tour (#399); the welcome variant has
+  // no deactivate.
   await expect(page.getByText("Profile saved!")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Theme" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Deactivate account" })).toBeHidden();

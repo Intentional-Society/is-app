@@ -5,16 +5,16 @@ import Cropper, { type Area } from "react-easy-crop";
 import "react-easy-crop/react-easy-crop.css";
 
 import { Avatar } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { readJson } from "@/lib/read-json";
 
 const AVATAR_CLASS =
   "flex h-32 w-32 items-center justify-center overflow-hidden rounded-full bg-muted text-3xl font-semibold text-muted-foreground";
 
-// Largest dimension we keep a picked source at. Bounding the source
-// once, here, means the crop UI and the extraction canvas never hold
-// the full-resolution image — the mobile-OOM guard from
-// docs/design-profile-pictures.md.
+// Bounding the source once keeps the full-resolution image out of the crop UI
+// and canvas, guarding mobile memory (docs/design-profile-pictures.md).
 const MAX_SOURCE_DIMENSION = 1600;
 // Master size stored; the server re-encodes to the same dimension.
 const OUTPUT_DIMENSION = 1024;
@@ -25,9 +25,8 @@ const getContext = (canvas: HTMLCanvasElement): CanvasRenderingContext2D => {
   return ctx;
 };
 
-// Decodes a picked file, applying EXIF orientation, and re-draws it
-// down to MAX_SOURCE_DIMENSION. Returns an object URL for the bounded
-// image — the caller owns revoking it.
+// Decodes with EXIF orientation and redraws at MAX_SOURCE_DIMENSION. The
+// caller revokes the returned object URL.
 const boundSource = async (file: File): Promise<string> => {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   const scale = Math.min(1, MAX_SOURCE_DIMENSION / Math.max(bitmap.width, bitmap.height));
@@ -40,11 +39,8 @@ const boundSource = async (file: File): Promise<string> => {
   getContext(canvas).drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
 
-  // The bounded image is both what the cropper displays and what
-  // cropToUpload extracts the final crop from, so its quality is a real
-  // link in the chain — but it only needs to sit above the final
-  // encode (0.88) to not be the limiting generation; higher just grows
-  // the blob. The object URL is revoked when the modal closes.
+  // The final crop is cut from this image, so its quality only needs to sit
+  // above the final encode's 0.88.
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.92));
   if (!blob) throw new Error("could not process image");
   return URL.createObjectURL(blob);
@@ -58,25 +54,15 @@ const loadImage = (src: string): Promise<HTMLImageElement> =>
     img.src = src;
   });
 
-// Exports a canvas, but resolves null unless the browser actually
-// produced the requested type. canvas.toBlob silently substitutes PNG
-// when it can't encode the type asked for, so comparing blob.type is
-// the only way to notice — and the null signal lets the caller fall
-// back rather than ship a surprise PNG.
+// Null unless the browser produced the requested type: canvas.toBlob silently
+// substitutes PNG for a type it can't encode.
 const encodeCanvas = (canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> =>
   new Promise((resolve) => canvas.toBlob((blob) => resolve(blob?.type === type ? blob : null), type, quality));
 
-// Draws the chosen crop into a square OUTPUT_DIMENSION canvas and
-// returns a compact upload blob. `area` is in the bounded source's
-// pixel space, so it lines up with the image loaded here.
-//
-// We want WebP, but some browsers (Safari/iOS historically) can't
-// encode it via canvas.toBlob and fall back to PNG — and a 1024² photo
-// as PNG is several MB, which the upload cap then rejects as "too
-// large", however small the source was. So when WebP doesn't come
-// back, encode JPEG instead: small, lossy, universally supported. The
-// server re-encodes to WebP regardless (docs/design-profile-pictures.md),
-// so the wire format only has to be compact and decodable.
+// Draws the crop (`area`, in the bounded source's pixels) into a square
+// OUTPUT_DIMENSION canvas. WebP, or JPEG where the browser can't encode WebP: a
+// 1024² PNG is several MB and would fail the upload cap. The server re-encodes
+// to WebP either way.
 const cropToUpload = async (src: string, area: Area): Promise<Blob> => {
   const img = await loadImage(src);
   const canvas = document.createElement("canvas");
@@ -91,9 +77,10 @@ const cropToUpload = async (src: string, area: Area): Promise<Blob> => {
 
 type Status = { kind: "idle" } | { kind: "busy" } | { kind: "error"; message: string };
 
-// Profile-picture upload. Lives above the profile form and acts on its
-// own — picking and confirming a crop uploads immediately, independent
-// of the form's Save button.
+const tryAgain = (doing: string) =>
+  `Something went wrong ${doing} your photo. Try once more — if it keeps failing, please let us know with the Give Feedback link in the menu.`;
+
+// Confirming a crop uploads immediately, independent of the profile form's Save.
 export function AvatarUploader({ name, initialUrl }: { name: string | null; initialUrl: string | null }) {
   const [url, setUrl] = useState(initialUrl);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
@@ -140,26 +127,13 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
       form.append("file", blob, `avatar.${ext}`);
 
       const res = await fetch("/api/me/avatar", { method: "POST", body: form, credentials: "include" });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(
-          body.error ??
-            "Something went wrong saving your photo. Try once more — if it keeps failing, please let us know with the Give Feedback link in the menu.",
-        );
-      }
-      const { avatarUrl } = (await res.json()) as { avatarUrl: string };
+      const { avatarUrl } = (await readJson(res, tryAgain("saving"))) as { avatarUrl: string };
 
       setUrl(avatarUrl);
       setStatus({ kind: "idle" });
       closeCropper();
     } catch (err) {
-      setStatus({
-        kind: "error",
-        message:
-          err instanceof Error
-            ? err.message
-            : "Something went wrong saving your photo. Try once more — if it keeps failing, please let us know with the Give Feedback link in the menu.",
-      });
+      setStatus({ kind: "error", message: err instanceof Error ? err.message : tryAgain("saving") });
     }
   };
 
@@ -167,20 +141,11 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
     setStatus({ kind: "busy" });
     try {
       const res = await fetch("/api/me/avatar", { method: "DELETE", credentials: "include" });
-      if (!res.ok)
-        throw new Error(
-          "Something went wrong removing your photo. Try once more — if it keeps failing, please let us know with the Give Feedback link in the menu.",
-        );
+      if (!res.ok) throw new Error(tryAgain("removing"));
       setUrl(null);
       setStatus({ kind: "idle" });
     } catch (err) {
-      setStatus({
-        kind: "error",
-        message:
-          err instanceof Error
-            ? err.message
-            : "Something went wrong removing your photo. Try once more — if it keeps failing, please let us know with the Give Feedback link in the menu.",
-      });
+      setStatus({ kind: "error", message: err instanceof Error ? err.message : tryAgain("removing") });
     }
   };
 
@@ -207,11 +172,7 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
         onChange={handleFile}
       />
 
-      {status.kind === "error" && !cropSrc && (
-        <p role="alert" className="text-sm text-destructive">
-          {status.message}
-        </p>
-      )}
+      <ErrorText>{status.kind === "error" && !cropSrc && status.message}</ErrorText>
 
       <Dialog
         open={cropSrc !== null}
@@ -252,11 +213,7 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
                   aria-label="Zoom"
                 />
               </label>
-              {status.kind === "error" && (
-                <p role="alert" className="text-sm text-destructive">
-                  {status.message}
-                </p>
-              )}
+              <ErrorText>{status.kind === "error" && status.message}</ErrorText>
             </>
           )}
 

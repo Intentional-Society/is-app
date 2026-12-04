@@ -7,19 +7,19 @@ import { type ApiVariables, isUuid } from "./auth-middleware";
 import { db } from "./db";
 import { profilePrograms, programFeatures, programs } from "./schema";
 
-// Program features (docs/design-programs.md). The registry of what exists is
-// code (src/lib/program-features.ts); this module owns the data half, which
-// programs have which features, and the one access check every feature page
-// and API route goes through, so the UI and the API can't disagree.
+// Which programs have which features (docs/design-programs.md), and the one
+// access check every feature page and route uses, so UI and API agree. The
+// registry is src/lib/program-features.ts.
 
 export type FeatureAccess = { error: "not_found" } | { participant: boolean };
 
-// Resolves the caller's standing for one feature of one program. "not_found"
-// covers every reason the feature isn't there: an unknown key, a missing or
-// archived program, or a feature that isn't attached. Otherwise the feature
-// exists, and `participant` says whether the caller is an active participant.
-// What a non-participant may do is the feature's call: most features are
-// participant-only, the message box lets anyone read.
+// True when the id names a program, archived or not.
+export const programExists = async (programId: string): Promise<boolean> =>
+  isUuid(programId) &&
+  (await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId))).length > 0;
+
+// "not_found" for an unknown key, a missing or archived program, or a detached
+// feature. What a non-participant may do is each feature's call.
 export const getFeatureAccess = async (
   userId: string,
   programId: string,
@@ -51,10 +51,8 @@ export const getFeatureAccess = async (
 
 export type FeatureVariables = ApiVariables & { featureParticipant: boolean };
 
-// Shared middleware for feature routes mounted at /programs/:id/<feature-key>.
-// A feature that isn't attached, or an archived program, answers 404
-// not_found (matching the existing archived handling). On success the
-// caller's participant flag is on the context.
+// For routes at /programs/:id/<feature-key>: 404 unless attached, else sets
+// the caller's participant flag on the context.
 export const requireProgramFeature =
   (featureKey: string): MiddlewareHandler<{ Variables: FeatureVariables }> =>
   async (c, next) => {
@@ -81,10 +79,7 @@ export type AdminProgramFeature = ProgramFeatureDefinition & { attached: boolean
 export const listFeaturesForAdmin = async (
   programId: string,
 ): Promise<{ features: AdminProgramFeature[] } | { error: "not_found" }> => {
-  if (!isUuid(programId)) return { error: "not_found" };
-  const [program] = await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId));
-  if (!program) return { error: "not_found" };
-
+  if (!(await programExists(programId))) return { error: "not_found" };
   const attached = new Set(await listAttachedFeatureKeys(programId));
   return { features: PROGRAM_FEATURES.map((f) => ({ ...f, attached: attached.has(f.key) })) };
 };
@@ -96,10 +91,7 @@ export const setFeatureAttached = async (
   attached: boolean,
 ): Promise<{ ok: true } | { error: "not_found" | "unknown_feature" }> => {
   if (!isProgramFeatureKey(featureKey)) return { error: "unknown_feature" };
-  if (!isUuid(programId)) return { error: "not_found" };
-
-  const [program] = await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId));
-  if (!program) return { error: "not_found" };
+  if (!(await programExists(programId))) return { error: "not_found" };
 
   if (attached) {
     await db.insert(programFeatures).values({ programId, featureKey }).onConflictDoNothing();

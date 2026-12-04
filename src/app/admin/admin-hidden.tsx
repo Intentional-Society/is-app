@@ -4,20 +4,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
+import { readJson } from "@/lib/read-json";
 
 const HIDDEN_QUERY_KEY = ["admin", "hidden"] as const;
 const MEMBERS_QUERY_KEY = ["members"] as const;
 
-const fetchHidden = async (): Promise<MemberSummary[]> => {
-  const res = await apiClient.api.admin.profiles.hidden.$get();
-  if (!res.ok) throw new Error(`admin/profiles/hidden: ${res.status}`);
-  const body = await res.json();
-  return body.members;
-};
+const fetchHidden = async (): Promise<MemberSummary[]> =>
+  (await readJson(await apiClient.api.admin.profiles.hidden.$get(), "admin/profiles/hidden")).members;
 
 export function AdminHidden() {
   const queryClient = useQueryClient();
@@ -29,17 +27,11 @@ export function AdminHidden() {
   const hiddenIds = useMemo(() => (hiddenQuery.data ?? []).map((m) => m.id), [hiddenQuery.data]);
 
   const toggleMutation = useMutation({
-    mutationFn: async (vars: { id: string; hidden: boolean }) => {
-      const res = await apiClient.api.admin.profiles[":id"].$patch({
-        param: { id: vars.id },
-        json: { hidden: vars.hidden },
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? `admin/profiles PATCH: ${res.status}`);
-      }
-      return res.json();
-    },
+    mutationFn: async ({ id, hidden }: { id: string; hidden: boolean }) =>
+      readJson(
+        await apiClient.api.admin.profiles[":id"].$patch({ param: { id }, json: { hidden } }),
+        "Failed to update hidden state.",
+      ),
     onSuccess: () => {
       setPicked(null);
       setErrorMessage(null);
@@ -48,9 +40,7 @@ export function AdminHidden() {
       queryClient.invalidateQueries({ queryKey: HIDDEN_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: MEMBERS_QUERY_KEY });
     },
-    onError: (err) => {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to update hidden state.");
-    },
+    onError: (err) => setErrorMessage(err.message),
   });
 
   const hide = () => {
@@ -78,11 +68,7 @@ export function AdminHidden() {
         <Button type="button" variant="secondary" disabled={submitDisabled} onClick={hide} className="self-start">
           {toggleMutation.isPending ? "Hiding…" : "Hide"}
         </Button>
-        {errorMessage && (
-          <p role="alert" className="text-sm text-destructive">
-            {errorMessage}
-          </p>
-        )}
+        <ErrorText>{errorMessage}</ErrorText>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -90,9 +76,7 @@ export function AdminHidden() {
         {hiddenQuery.isPending ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : hiddenQuery.isError ? (
-          <p role="alert" className="text-sm text-destructive">
-            Couldn't load hidden accounts.
-          </p>
+          <ErrorText>Couldn't load hidden accounts.</ErrorText>
         ) : hiddenQuery.data.length === 0 ? (
           <p className="text-sm text-muted-foreground">No hidden accounts.</p>
         ) : (

@@ -16,11 +16,7 @@ export default async function MyWebPage() {
   const raw = me.profile?.lastUpdatedWeb ?? null;
   const initialLastUpdatedWeb = typeof raw === "string" ? new Date(raw) : raw;
 
-  // Prefetch the default-view subgraph and dehydrate it into the client
-  // QueryClient via HydrationBoundary, so WebGraph's useQuery hits a
-  // warm cache on mount instead of doing a post-hydration roundtrip.
-  // Toggling 2-hops still falls through to a client fetch (that view
-  // variant isn't prefetched).
+  // The default view, prefetched so WebGraph mounts on a warm cache.
   const queryClient = new QueryClient();
   await queryClient.prefetchQuery({
     queryKey: [...RELATION_SUBGRAPH_QUERY_KEY, DEFAULT_SUBGRAPH_VIEW],

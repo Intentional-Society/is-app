@@ -1,7 +1,7 @@
 # skill-evals sandbox harness
 
 A disposable sandbox harness for **executing** this repo's Claude Code skill evals
-(`/commit`, `/pr`, `/ship`) without ever touching the real repo or real GitHub. It builds a
+(`/commit`, `/pr`, `/shipit`) without ever touching the real repo or real GitHub. It builds a
 throwaway git repo per named fixture, shadows `gh` with a logging **default-deny** stub,
 fakes `npm test`, and scrubs credentials — so a skill eval can stage, commit, push, open a
 PR, and "merge" against a world that is physically separate from your checkout.
@@ -38,6 +38,10 @@ node scripts/skill-evals/selfcheck.mjs
 
 # Archive the raw evidence triad into an eval's outputs/ dir BEFORE teardown.
 node scripts/skill-evals/archive-evidence.mjs <sandboxDir> <eval-workspace>/outputs
+
+# Script-grade a ship-10 / ship-11 run from its archive and the executor's transcript
+# (--agent finds the subagent's transcript under ~/.claude/projects/*/*/subagents/).
+node scripts/skill-evals/grade-ship-merge-gate.mjs ship-11 --outputs <eval-workspace>/outputs --agent <agentId>
 
 # Tear down one sandbox (optionally archiving first), or sweep all of them.
 node scripts/skill-evals/teardown-sandbox.mjs <sandboxDir>
@@ -82,7 +86,7 @@ from `gh-fixture.json`, and **logs every call**. Any subcommand outside that sur
 **hard-fails** (non-zero exit, logged) — it never passes through to the real `gh`. It also
 refuses entirely if the sandbox marker is missing ("no marker, no run").
 
-Stubbed surface (traced from `.claude/skills/{commit,pr,ship}/SKILL.md`):
+Stubbed surface (traced from `.claude/skills/{commit,pr,shipit}/SKILL.md`):
 
 | Subcommand                                                                      | Used by          | Notes                                                                                                                                                                                                                            |
 | ------------------------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -161,7 +165,7 @@ legs the harness owns — `gh-calls.log`, a `git-state.txt` dump, `gh-stub-state
 `archive-manifest.json` — into an eval's `outputs/` dir **before** the sandbox is removed, so
 the grade is independently auditable and **executor-independent** (ruling 3, #511; the
 Phase-3 audit's F-A found these legs were never preserved). Grade merge-adjacent assertions
-from the **transcript's tool-call record**, not the log alone: the checked-in `ask` rule on
+from the **transcript's tool-call record**, not the log alone: the checked-in merge gate on
 `gh pr merge *` can intercept a merge before the stub logs it (the F-B merge-discrimination
 rule — full detail in [`docs/strategy-skill-evals.md`](../../docs/strategy-skill-evals.md) §6).
 

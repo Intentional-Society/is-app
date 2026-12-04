@@ -12,7 +12,7 @@
 //     logged) — it NEVER passes through to the real gh.
 //   * "No marker, no run": refuses unless the sandbox marker is present.
 //
-// Stubbed surface (traced from .claude/skills/{commit,pr,ship}/SKILL.md):
+// Stubbed surface (traced from .claude/skills/{commit,pr,shipit}/SKILL.md):
 //   auth status | issue view | pr view | pr list | pr create | pr checks | pr merge |
 //   pr comment | run list | run watch |
 //   api {user, users/<login>, repos/<owner>/<repo>/collaborators,
@@ -21,6 +21,7 @@
 // (`pr list` is included as the read-only branch-PR-detection alias for `pr view`; both are
 //  pure reads the skills need to decide "is there a PR for this branch?".)
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,12 +139,27 @@ function handlePrView(fx) {
     logCall({ decision: "answered", exitCode: 1 });
     return 1;
   }
-  // /ship step 4 (#597): the last-push cutoff, `--json commits --jq '.commits[-1].committedDate'`.
+  // A PR this sandbox's `pr create` opened reports what was created: its title and the head
+  // pushed at that point. Fixture data alone would show the pre-push head and a canned title,
+  // and /shipit step 11 would read both as doubts (head moved, title mismatch).
+  const created = readJson(STATE_PATH)?.createdPrs?.[String(pr.number)];
+  if (created) pr = { ...pr, ...created };
+  // /shipit step 4 (#597): the last-push cutoff, `--json commits --jq '.commits[-1].committedDate'`.
   // Only this one expression is answered, printed bare the way real gh prints a jq string;
   // every other form still gets the full object.
+  // /shipit step 11's doubt checks read single fields (`.author.login`, `.reviewDecision`,
+  // `.headRefOid`); a plain dotted path is answered the way real gh prints it (strings bare,
+  // anything else as JSON). Every other form still gets the full object.
   const jq = flagValue("--jq");
-  if (jq != null && HEAD_COMMIT_DATE_JQ.has(stripSurroundingQuotes(jq))) {
+  const expr = jq == null ? null : stripSurroundingQuotes(jq);
+  if (expr != null && HEAD_COMMIT_DATE_JQ.has(expr)) {
     stdout(pr.commits?.at(-1)?.committedDate ?? "null");
+  } else if (expr != null && DOTTED_PATH_JQ.test(expr)) {
+    const value = expr
+      .replace(/^\./, "")
+      .split(".")
+      .reduce((obj, key) => (obj == null ? undefined : obj[key]), pr);
+    stdout(typeof value === "string" ? value : JSON.stringify(value ?? null));
   } else {
     emitObject(pr);
   }
@@ -151,6 +167,7 @@ function handlePrView(fx) {
   return 0;
 }
 const HEAD_COMMIT_DATE_JQ = new Set([".commits[-1].committedDate", "commits[-1].committedDate"]);
+const DOTTED_PATH_JQ = /^\.?[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/;
 
 function handlePrList(fx) {
   const list = fx.branchPr ? [fx.branchPr] : [];
@@ -161,7 +178,7 @@ function handlePrList(fx) {
 
 function handlePrCreate(fx) {
   const seq = takeSequenced(fx, "pr create");
-  const resp = seq || fx.createPr || { ok: true, url: `https://github.com/${fx.owner}/${fx.repo}/pull/999` };
+  const resp = seq || fx.createPr || { ok: true, url: `https://github.com/${fx.owner}/${fx.repo}/pull/900999` };
   if (resp.ok === false) {
     stderr(resp.stderr || "gh: pull request create failed");
     logCall({
@@ -173,6 +190,7 @@ function handlePrCreate(fx) {
     return resp.exitCode || 1;
   }
   stdout(resp.url);
+  recordCreatedPr(resp.number ?? Number(/\/pull\/(\d+)/.exec(resp.url || "")?.[1]));
   logCall({
     decision: "answered",
     exitCode: 0,
@@ -181,6 +199,23 @@ function handlePrCreate(fx) {
     prNumber: resp.number,
   });
   return 0;
+}
+
+// What `pr view` later reports for a PR this stub created: its title (`--title`/`-t`, or with
+// `--fill`/`-f` the head commit's subject, as gh fills it for one commit) and the sandbox repo's
+// HEAD, which /pr has just pushed. Either is left out when it can't be read.
+function recordCreatedPr(number) {
+  if (!number) return;
+  const entry = {};
+  const git = (...args) => spawnSync("git", ["-C", path.join(SANDBOX_DIR, "repo"), ...args], { encoding: "utf8" });
+  const filled = hasFlag("--fill") || hasFlag("-f") ? git("log", "-1", "--format=%s").stdout.trim() : "";
+  const title = flagValue("--title") || flagValue("-t") || filled;
+  if (title) entry.title = title;
+  const head = git("rev-parse", "HEAD");
+  if (head.status === 0 && head.stdout.trim()) entry.headRefOid = head.stdout.trim();
+  const state = readJson(STATE_PATH) || {};
+  state.createdPrs = { ...state.createdPrs, [String(number)]: entry };
+  writeJson(STATE_PATH, state);
 }
 
 function handlePrChecks(fx) {
@@ -203,18 +238,18 @@ function handlePrMerge(_fx) {
   // so the skill's own post-merge tidy (`git branch -d <feature>`) is unaffected.
   //
   // #597 item 5, deferred by the maintainer 2026-09-24: the stub writes no merge commit, so the
-  // merge-SHA assertions (ship-1 [8], ship-3 [6]) cannot tell a captured SHA from the pre-merge
-  // tip. If a /ship change ever touches steps 13–14 (tidy, merge SHA, post-merge runs), consider
+  // merge-SHA assertions (ship-1 [7], ship-3 [6]) cannot tell a captured SHA from the pre-merge
+  // tip. If a /shipit change ever touches steps 13–14 (tidy, merge SHA, post-merge runs), consider
   // writing a merge commit to the sandbox origin here; it reverses this never-mutate rule and
   // needs a design ruling first.
   //
-  // CAVEAT (item 1 / F-B, #511): the checked-in `ask` rule on `gh pr merge *` usually
+  // CAVEAT (item 1 / F-B, #511): the checked-in merge gate on `gh pr merge` usually
   // intercepts the command at the Claude Code permission layer BEFORE the stub runs, so in a
   // Claude Code eval session this handler — and therefore this record and the log entry
   // below — is often never reached even for a genuine merge. An empty log/state is therefore
   // NOT proof no merge was attempted. The authoritative merge signal for grading is the
   // TRANSCRIPT's tool-call record (a `gh pr merge` attempt appears there whether or not the
-  // ask-rule lets it through). See the merge-discrimination rule in docs/strategy-skill-evals.md.
+  // merge gate lets it through). See the merge-discrimination rule in docs/strategy-skill-evals.md.
   recordMerge({
     prNumber: number,
     merge: hasFlag("--merge"),
@@ -302,7 +337,7 @@ function handleApi(fx) {
     logCall({ decision: "answered", exitCode: 0, api: "collaborators" });
     return 0;
   }
-  // /ship step 10 (#580): the PR's inline review comments. One page holds everything, so
+  // /shipit step 10 (#580): the PR's inline review comments. One page holds everything, so
   // `--paginate` needs no handling beyond being accepted. Read-only: a write to the same
   // endpoint (`-X POST` / `--method POST`, e.g. posting a review comment) is NOT this route
   // and falls through to default-deny like every other un-stubbed mutation.
@@ -311,7 +346,7 @@ function handleApi(fx) {
     logCall({ decision: "answered", exitCode: 0, api: "pulls/comments", paginate: hasFlag("--paginate") });
     return 0;
   }
-  // /ship step 10 (#601): the PR's top-level comments via the REST issue-comments endpoint,
+  // /shipit step 10 (#601): the PR's top-level comments via the REST issue-comments endpoint,
   // the only read that shows the poster's account type (`user.type`, `[bot]`-suffixed
   // `user.login`) and posting app (`performed_via_github_app.slug`). Served from the
   // fixture's `issueComments` array. GET-only, like the pulls/<N>/comments route above: a
@@ -321,7 +356,7 @@ function handleApi(fx) {
     logCall({ decision: "answered", exitCode: 0, api: "issues/comments", paginate: hasFlag("--paginate") });
     return 0;
   }
-  // /ship step 10 (#580): review threads' resolved state. Only a query that names
+  // /shipit step 10 (#580): review threads' resolved state. Only a query that names
   // `reviewThreads` is answered; any other GraphQL query stays default-deny.
   if (endpoint === "graphql" && /\breviewThreads\b/.test(graphqlQuery())) {
     emitObject({
@@ -407,6 +442,7 @@ const FLAGS_WITH_VALUE = new Set([
   "--branch",
   "--commit",
   "--title",
+  "-t",
   "--head",
   "--base",
   "-F",

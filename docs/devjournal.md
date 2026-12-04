@@ -6,6 +6,14 @@ Each entry: **Date** | **Author** | **Title**, followed by at most 360 character
 
 ---
 
+## 2026-11-29 | James (with Opus 5.5) | /shipit can run without prompts
+
+The `gh pr merge` ask rule is now a PreToolUse hook that prompts by default. Create the gitignored `.claude/skip-merge-confirm.local` and typing `/shipit` becomes the approval, unless a doubt check hits. A typed `no-confirm` on `/shipit`, `/pr` or `/commit` skips the commit and PR description approvals, so `/shipit no-confirm` merges unattended.
+
+## 2026-11-27 | James (with Opus 5.5) | /ship is now /shipit
+
+Claude Code's bundled `/ship` (commit, PR, watch; never merges) owns that name, and Claude Code doesn't load a project skill called `ship`, so typing `/ship` ran the bundled one. Type `/shipit` to merge.
+
 ## 2026-11-15 | James (with Opus 5.5) | Node 26 LTS upgrade
 
 `.nvmrc`, `engines.node`, the CI workflows and `@types/node` move to Node 26, the Active LTS since October; Node 24 is in maintenance. On 26, server-side `fetch` uses HTTP/2, where `statusText` is empty, so check `res.status`.

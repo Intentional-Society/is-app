@@ -1,28 +1,26 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/confirm-button";
+import { ErrorText } from "@/components/error-text";
 import { apiClient } from "@/lib/api";
 import type { AdminInvite } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
+import { readJson } from "@/lib/read-json";
+import { useIdSet } from "@/lib/use-id-set";
 
 const QUERY_KEY = ["admin", "invites"] as const;
 
-const fetchInvites = async (): Promise<AdminInvite[]> => {
-  const res = await apiClient.api.admin.invites.$get();
-  if (!res.ok) throw new Error(`admin/invites: ${res.status}`);
-  const body = await res.json();
-  return body.invites;
-};
+const fetchInvites = async (): Promise<AdminInvite[]> =>
+  (await readJson(await apiClient.api.admin.invites.$get(), "admin/invites")).invites;
 
 export function InvitesAdmin() {
   const queryClient = useQueryClient();
-  // Two-step delete: the first click arms a row, the second confirms.
-  // Guards an irreversible hard delete against a stray click.
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
+  // Invites whose last delete failed. Each row's own request records its
+  // failure, and the row shows the message until that invite is retried.
+  const [failedIds, setFailed] = useIdSet();
   const invitesQuery = useQuery({ queryKey: QUERY_KEY, queryFn: fetchInvites });
 
   const deleteMutation = useMutation<string, Error, string>({
@@ -31,27 +29,28 @@ export function InvitesAdmin() {
       if (!res.ok) throw new Error(`delete failed (${res.status})`);
       return id;
     },
-    onSuccess: () => {
-      setConfirmingId(null);
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+    // After a failure too, which usually means the row is stale. Not awaited on
+    // failure, so the error shows at once.
+    onSettled: (_id, error) => {
+      const refetch = queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      return error ? undefined : refetch;
     },
   });
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-2">
+      <ErrorText>
+        {invitesQuery.isError && invitesQuery.data && "Couldn't refresh invites; the list may be out of date."}
+      </ErrorText>
       {invitesQuery.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : invitesQuery.isError ? (
-        <p role="alert" className="text-sm text-destructive">
-          Couldn't load invites.
-        </p>
+      ) : invitesQuery.data === undefined ? (
+        <ErrorText>Couldn't load invites.</ErrorText>
       ) : invitesQuery.data.length === 0 ? (
         <p className="text-sm text-muted-foreground">No invites yet.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {invitesQuery.data.map((inv) => {
-            const isConfirming = confirmingId === inv.id;
-            const isDeleting = deleteMutation.isPending && deleteMutation.variables === inv.id;
             const meta = [
               inv.creatorName ? `from ${inv.creatorName}` : "from (unknown)",
               // A redeemed invite always has a redeemer (DB-enforced), so
@@ -73,27 +72,30 @@ export function InvitesAdmin() {
                   <span className="text-xs text-muted-foreground">
                     {meta.join(" · ")} · <span className="font-mono">{inv.code}</span>
                   </span>
+                  <ErrorText className="text-xs">
+                    {failedIds.has(inv.id) && "Couldn't delete this invite. Try again."}
+                  </ErrorText>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {isConfirming ? (
-                    <>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        disabled={isDeleting}
-                        onClick={() => deleteMutation.mutate(inv.id)}
-                      >
-                        {isDeleting ? "Deleting…" : "Confirm"}
-                      </Button>
-                      <Button variant="ghost" size="sm" disabled={isDeleting} onClick={() => setConfirmingId(null)}>
-                        Cancel
-                      </Button>
-                    </>
-                  ) : (
-                    <Button variant="destructive" size="sm" onClick={() => setConfirmingId(inv.id)}>
-                      Delete
-                    </Button>
-                  )}
+                  {/* Two-step delete guards an irreversible hard delete against a stray click. */}
+                  <ConfirmButton
+                    label="Delete"
+                    confirmLabel="Confirm"
+                    pendingLabel="Deleting…"
+                    // Held while the list refetches, so a row whose delete failed
+                    // because it was already gone is not offered again over stale data.
+                    pending={invitesQuery.isFetching}
+                    onConfirm={() => {
+                      setFailed(inv.id, false);
+                      return deleteMutation.mutateAsync(inv.id).then(
+                        () => undefined,
+                        () => setFailed(inv.id, true),
+                      );
+                    }}
+                    size="sm"
+                    triggerVariant="destructive"
+                    cancelVariant="ghost"
+                  />
                 </div>
               </li>
             );

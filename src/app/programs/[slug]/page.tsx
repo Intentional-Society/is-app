@@ -33,10 +33,8 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   await requireUser();
   const { slug } = await params;
   const result = await loadProgram(slug);
-  // A missing program (404) falls through to the client's own "not found". Any
-  // other failure fails the render, as requireUser does, rather than showing
-  // the page without its feature sections: the client fetching the program
-  // later couldn't add them back.
+  // A 404 falls through to the client's "not found". Any other failure fails
+  // the render: the client couldn't add the feature sections back later.
   if ("status" in result && result.status !== 404) {
     throw new Error(`Failed to load program ${slug}: ${result.status}`);
   }

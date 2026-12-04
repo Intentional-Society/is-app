@@ -3,12 +3,8 @@ import type { Locator, Page } from "@playwright/test";
 import type { E2EResetState, ResetResult } from "../../../src/server/test-reset";
 import { ACCOUNTS, type Account, type AccountKey } from "./accounts";
 
-// Shared wait budget for page.waitForURL across the suite. The setup
-// project warms the page-serving path (suite.setup.ts), so no test pays
-// cold-start compile / function spin-up inside this budget. With the
-// server warm, every navigation is a warm-route hit, so 12s is a
-// comfortable margin that also fails fast on a genuinely stuck
-// navigation.
+// For page.waitForURL. suite.setup.ts warms every route first; don't raise
+// this to cover a cold one.
 export const TIMEOUT_MS = 12_000;
 
 const passwordFor = (account: Account): string => {
@@ -22,15 +18,10 @@ const passwordFor = (account: Account): string => {
   return value;
 };
 
-// Types a secret into a field without the value reaching the report.
-// Playwright titles a fill step `Fill "<value>"`, and CI uploads the HTML
-// report as an artifact of a public repo, so a password must never go
-// through locator.fill. This sets the value the way fill does — the
-// native setter, then the input and change events React listens for —
-// from inside the page, where the step is titled just "Evaluate".
-//
-// A trace would still record the argument, so every file that calls
-// this also sets `trace: "off"`.
+// Types a secret without it reaching the report: Playwright titles a fill step
+// `Fill "<value>"`, and CI uploads the report publicly. Sets the value as fill
+// does (native setter, then input and change events) from inside the page.
+// A trace would still record it, so every caller's file sets `trace: "off"`.
 const fillSecret = async (field: Locator, secret: string): Promise<void> => {
   await field.evaluate((element, value) => {
     const input = element as HTMLInputElement;
@@ -41,12 +32,8 @@ const fillSecret = async (field: Locator, secret: string): Promise<void> => {
   }, secret);
 };
 
-// Drives the real /signin form with the seeded password. The setup
-// project calls this once per account and saves the resulting browser
-// state; tests start from that state instead of signing in again (see
-// fixtures.ts). Using the production sign-in path avoids a parallel
-// "set the cookies directly" implementation that would drift from how
-// sessions actually get established.
+// The real /signin form, once per account from the setup project, rather than
+// setting cookies directly in a way that could drift from real sign-in.
 export const signInThroughForm = async (page: Page, key: AccountKey): Promise<void> => {
   const account = ACCOUNTS[key];
   await page.goto("/signin");
@@ -61,12 +48,8 @@ export const signInThroughForm = async (page: Page, key: AccountKey): Promise<vo
   });
 };
 
-// Hits the CI-only /api/_test/reset endpoint, which deletes the
-// account's invites and rewrites its profile to `state` (fresh or
-// onboarded; see E2EResetState). With no `account` it resets every
-// seeded account. The setup project calls it once for all accounts; the
-// `user` fixture calls it for the worker's own account before each
-// signed-in test.
+// Deletes the account's invites and rewrites its profile to `state`. With no
+// `account`, resets every seeded account.
 export const resetAccounts = async (
   baseURL: string,
   options: { account?: AccountKey; state?: E2EResetState } = {},
@@ -87,18 +70,9 @@ export const resetAccounts = async (
     throw new Error(`reset endpoint returned ${res.status}: ${await res.text().catch(() => "")}`);
   }
 
-  // Reset tripwire (kept from the #149 investigation): the endpoint
-  // reads each profile back after its reset writes commit, with
-  // physical-tuple (ctid/xmin) and connection (replica/search_path)
-  // diagnostics. A reset is clean when the row read back is the row the
-  // reset wrote: the bio it set (null for fresh) and the welcome step
-  // that state implies. Anything else fails loud here, before the test
-  // starts, instead of seconds later at a confusing redirect: a row the
-  // write didn't reach (the #149 write-loss/clobber symptom) or
-  // duplicate tuples for one id. A fresh account with no profile row at
-  // all (it has never signed in on this database) is fine, not flagged.
-  // The dump shows the surviving row, its tuple identity, and whether
-  // the read ran on a replica.
+  // #149 tripwire: the row read back must be the row the reset wrote (its bio
+  // and implied welcome step). A lost write or duplicate tuple fails here, not
+  // later at a confusing redirect. A fresh account with no row yet is fine.
   const body = (await res.json()) as ResetResult;
   const anomalies = body.accounts.filter((a) => {
     if (a.rows.length > 1) return true;

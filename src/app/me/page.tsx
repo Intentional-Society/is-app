@@ -9,10 +9,8 @@ import { MeTabs } from "./me-tabs";
 
 export const metadata: Metadata = { title: titleFor("/me") };
 
-// /me replaces /profile and /profile/edit (#376): one page, two
-// anchor-linked tabs — Profile (editing-first, with a link out to the
-// directory view) and Settings (theme, profile URL, emergency contact,
-// password, deactivation).
+// Two tabs (#376): Profile, and Settings (theme, profile URL, emergency
+// contact, password, deactivation).
 export default async function MePage() {
   const me: Me = await requireUser();
   // /api/me self-heals a missing profile row, so this is effectively

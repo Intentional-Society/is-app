@@ -1,11 +1,8 @@
 import { expect, test } from "./helpers/fixtures";
 import { TIMEOUT_MS } from "./helpers/session";
 
-// Exercises the history-aware breadcrumb back link from #274. /me
-// is one of the multi-entry pages: reachable from /, /myweb, the nav
-// menu, etc. The back link should follow the user's actual route when
-// an in-app referrer exists, and fall back to the per-page default
-// when it doesn't.
+// The breadcrumb (#274) follows the in-app referrer, else the page's default.
+// /me is reachable from many pages.
 test.use({ user: "member" });
 
 test.describe("/me — breadcrumb back link", () => {

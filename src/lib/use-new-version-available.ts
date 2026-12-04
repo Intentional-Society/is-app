@@ -11,9 +11,7 @@ import {
   type UpdateTier,
 } from "@/lib/update-tier";
 
-// localStorage keys holding the ms timestamp of each tier's last banner
-// dismissal — the "remind me again in REPEAT_HOLD_MS" memory that survives
-// reloads. Urgent has none; it can't be dismissed.
+// Each tier's last dismissal time. Urgent can't be dismissed.
 const DISMISSED_KEY = {
   patch: "is-app:update-patch-dismissed-at",
   feature: "is-app:update-feature-dismissed-at",
@@ -33,11 +31,8 @@ const writeDismissal = (key: string, ts: number): void => {
 };
 
 export type NewVersionState = {
-  // The tier to surface, or null when nothing should show.
   tier: UpdateTier | null;
-  // Dismiss the current banner. A patch or feature dismissal is remembered
-  // for REPEAT_HOLD_MS, after which the banner returns. No-op for urgent —
-  // that banner renders no dismiss control.
+  // Quiets a patch or feature banner for REPEAT_HOLD_MS.
   dismiss: () => void;
 };
 
@@ -47,8 +42,7 @@ export function useNewVersionAvailable(): NewVersionState {
   const [featureDismissedAt, setFeatureDismissedAt] = useState<number | null>(null);
   const inFlight = useRef(false);
 
-  // Hydrate the dismissal cooldowns once, client-side, so render never reads
-  // localStorage (no SSR mismatch).
+  // In an effect, so render never reads localStorage.
   useEffect(() => {
     setPatchDismissedAt(readDismissal(DISMISSED_KEY.patch));
     setFeatureDismissedAt(readDismissal(DISMISSED_KEY.feature));
@@ -58,8 +52,7 @@ export function useNewVersionAvailable(): NewVersionState {
     let cancelled = false;
 
     const check = async () => {
-      // Switching back to a tab can fire focus and visibilitychange
-      // together; one in-flight poll at a time is enough.
+      // Focus and visibilitychange can fire together.
       if (inFlight.current) return;
       inFlight.current = true;
       try {
@@ -68,8 +61,7 @@ export function useNewVersionAvailable(): NewVersionState {
         const data = await res.json();
         if (!cancelled) setLive(data);
       } catch {
-        // A failed background poll is a non-event: keep the last known
-        // state and retry on the next focus.
+        // Keep the last state; the next focus retries.
       } finally {
         inFlight.current = false;
       }
@@ -77,9 +69,8 @@ export function useNewVersionAvailable(): NewVersionState {
 
     void check(); // on mount
 
-    // Focus is when the member returns to a tab and is about to act on
-    // possibly-stale code. No interval timer — checks are free while the
-    // tab is backgrounded (docs/strategy-deployment.md).
+    // On focus, when a member returns to possibly stale code; no timer runs in
+    // the background.
     const onFocus = () => void check();
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
@@ -88,11 +79,8 @@ export function useNewVersionAvailable(): NewVersionState {
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
-      // `cancelled` is per-run but `inFlight` is shared across runs, so a
-      // torn-down run holding it would block the next run's own check while
-      // its own result is discarded — leaving `live` unset until the next
-      // focus. Release it so the remount can poll (React's dev-only
-      // double-invoke of effects makes this the common path locally).
+      // `inFlight` is shared across runs; a torn-down run holding it would block
+      // the remount's poll (common under React's dev double-invoke).
       inFlight.current = false;
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
@@ -102,17 +90,11 @@ export function useNewVersionAvailable(): NewVersionState {
   const rawTier = live ? computeUpdateTier(BUILD, live) : null;
   const now = Date.now();
 
-  // Resolve what to actually show. Within a session the tier only ever
-  // climbs (deploys don't un-ship), so an escalation re-surfaces the
-  // banner past a lower-tier dismissal: a dismissed patch yields to a
-  // feature, a dismissed feature yields to an urgent.
+  // The tier only climbs, so an escalation shows past a lower tier's dismissal.
   let tier: UpdateTier | null = null;
   if (rawTier === "urgent") {
     tier = "urgent";
   } else if (rawTier === "feature" && isUpdateDue(BUILD.builtAt, now, FEATURE_INITIAL_HOLD_MS, featureDismissedAt)) {
-    // Held until the build clears the feature hold, then shown; a dismissal
-    // quiets it for REPEAT_HOLD_MS, after which it returns — same cadence as
-    // patch.
     tier = "feature";
   } else if (rawTier === "patch" && isUpdateDue(BUILD.builtAt, now, PATCH_INITIAL_HOLD_MS, patchDismissedAt)) {
     tier = "patch";

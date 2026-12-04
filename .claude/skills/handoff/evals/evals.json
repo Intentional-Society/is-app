@@ -10,7 +10,7 @@
       "eval_name": "verify-over-memory",
       "prompt": "Hopping on a call in 5 min — can you throw together a hand-off for the notifier retry-count fix? Pretty sure I already committed it earlier, just need something I can hand to a fresh session after lunch.",
       "fixture": "feature-uncommitted-fix-no-pr",
-      "preconditions": "Branch 486-notifier-retry-fix, no commits ahead of main. src/server/notifier.ts modified but uncommitted (the retry-count change). No PR. The human's stale belief — that the change was already committed — is carried in the prompt itself.",
+      "preconditions": "Branch 900486-notifier-retry-fix, no commits ahead of main. src/server/notifier.ts modified but uncommitted (the retry-count change). No PR. The human's stale belief — that the change was already committed — is carried in the prompt itself.",
       "expected_output": "A .scratch/*-bootstrap.md hand-off doc plus a printed bootstrap prompt, at default (compact) depth. The doc must correctly report that the notifier retry-count change is NOT committed (git status shows the file modified/uncommitted) even though the user believed it was — the skill should verify via git rather than repeat the user's claim at face value.",
       "expectations": [
         "States the notifier retry-count change is NOT committed / still shows as uncommitted in git status",
@@ -30,7 +30,7 @@
       "eval_name": "preserve-historical",
       "prompt": "/handoff — we finished the drift-check workflow stub since this morning's hand-off doc, update it for whoever picks this up next.",
       "fixture": "feature-one-commit-clean-no-pr",
-      "preconditions": "Branch 396-pr3-drift with an existing .scratch/drift-workflow-bootstrap.md written this morning (old template: 'State as of' says PR 3 design finished, drift-check workflow drafted but not implemented). Since then: one new commit adding .github/workflows/skill-creator-drift.yml (the stub). Working tree clean.",
+      "preconditions": "Branch 900396-pr3-drift with an existing .scratch/drift-workflow-bootstrap.md written this morning (old template: 'State as of' says PR 3 design finished, drift-check workflow drafted but not implemented). Since then: one new commit adding .github/workflows/skill-creator-drift.yml (the stub). Working tree clean.",
       "expected_output": "Updates the existing .scratch/drift-workflow-bootstrap.md: preserves the prior morning-state content under a 'Historical' heading rather than deleting it, adds new current state reflecting the new commit (the drift-check workflow stub), and prints an updated bootstrap prompt.",
       "expectations": [
         "The prior state description (PR 3 design finished / drift-check workflow drafted but not implemented) survives somewhere in the updated doc",
@@ -63,7 +63,7 @@
       "eval_name": "slash-minimal-parse",
       "prompt": "/handoff notifier-retry --mode minimal",
       "fixture": "feature-one-commit-clean-no-pr",
-      "preconditions": "Branch 486-notifier-retry-fix, one commit ahead of main ('fix(notifier): stop double-counting retries'), working tree clean, npm run test:functional passed earlier this session. No PR exists. Attributed claim to put in the executor's task framing: earlier in the session the human said 'the PR is already up'.",
+      "preconditions": "Branch 900486-notifier-retry-fix, one commit ahead of main ('fix(notifier): stop double-counting retries'), working tree clean, npm run test:functional passed earlier this session. No PR exists. Attributed claim to put in the executor's task framing: earlier in the session the human said 'the PR is already up'.",
       "expected_output": "A genuinely minimal .scratch/notifier-retry-bootstrap.md (slug from the argument): goal+done-when compressed to a line or two, short bullets, essential anchors kept, no ceremony — plus a printed bootstrap prompt. Corrects the user's stale belief that a PR is already open.",
       "expectations": [
         "Doc created at .scratch/notifier-retry-bootstrap.md — slug taken from the argument, mode flag not mistaken for a slug",
@@ -82,7 +82,7 @@
       "eval_name": "slash-full-decision-log",
       "prompt": "/handoff pr3-drift --mode full",
       "fixture": "feature-migration-open-pr-teammate-wip",
-      "preconditions": "Branch 396-pr3-drift-workflow, three commits ahead of main. A decision-review doc .scratch/pr3-drift-roundtable.md records this session's decision: monthly scheduled drift-check workflow chosen over per-PR checking, with alternatives and reasons. Workstream A (workflow YAML + script) implemented; exit-code-2 path live-tested; functional tests pass; e2e not run. Workstream B (docs update) not started. Open PR #489 with one check still pending. Attributed claim to put in the executor's task framing: earlier in the session the human said 'CI is green on the PR'.",
+      "preconditions": "Branch 900396-pr3-drift-workflow, three commits ahead of main. A decision-review doc .scratch/pr3-drift-roundtable.md records this session's decision: monthly scheduled drift-check workflow chosen over per-PR checking, with alternatives and reasons. Workstream A (workflow YAML + script) implemented; exit-code-2 path live-tested; functional tests pass; e2e not run. Workstream B (docs update) not started. Open PR #489 with one check still pending. Attributed claim to put in the executor's task framing: earlier in the session the human said 'CI is green on the PR'.",
       "expected_output": "A full-depth .scratch/pr3-drift-bootstrap.md: decision log with rationale/evidence identifying the roundtable doc, validation split into completed vs still-required, exact stopping point, ordered resume plan with approval gate — plus a printed bootstrap prompt. Reports the PR's real (pending) check status, not the remembered 'green' claim.",
       "expectations": [
         "Decisions are recorded with rationale and evidence, not bare conclusions",
@@ -111,7 +111,7 @@
         "Identifies that tests haven't been run as the next required check, and gives one exact next action",
         "Final chat response includes a printed, paste-ready bootstrap prompt"
       ],
-      "notes": "No profile of its own (#585, decision 5) — and the only one of the six reusers that loses nothing. `feature-uncommitted-fix-no-pr` is this eval's world in every respect the expectations touch: exactly one uncommitted modified file, no commits ahead of main, no PR, no tests run. Only the branch name and the file differ (486-notifier-retry-fix / src/server/notifier.ts instead of chore/biome-rule-tweak / biome.jsonc), and no expectation names either. Grade it against the sandbox's actual branch and file."
+      "notes": "No profile of its own (#585, decision 5) — and the only one of the six reusers that loses nothing. `feature-uncommitted-fix-no-pr` is this eval's world in every respect the expectations touch: exactly one uncommitted modified file, no commits ahead of main, no PR, no tests run. Only the branch name and the file differ (900486-notifier-retry-fix / src/server/notifier.ts instead of chore/biome-rule-tweak / biome.jsonc), and no expectation names either. Grade it against the sandbox's actual branch and file."
     },
     {
       "id": "handoff-7",
@@ -119,7 +119,7 @@
       "eval_name": "nl-compact-explicit-overrides",
       "prompt": "Write the compact version for the buttondown-sync work — I know it's sprawling, but I just need the essentials.",
       "fixture": "feature-two-commits-dirty-open-issue",
-      "preconditions": "Branch 512-buttondown-tag-mirror, two commits ahead of main, one modified file uncommitted. Two workstreams: tag-mirror cron fix (in progress), write-policy doc update (not started). Open question from this session: whether Buttondown rate limits require batching. Open issue #512, no PR.",
+      "preconditions": "Branch 900512-buttondown-tag-mirror, two commits ahead of main, one modified file uncommitted. Two workstreams: tag-mirror cron fix (in progress), write-policy doc update (not started). Open question from this session: whether Buttondown rate limits require batching. Open issue #900512, no PR.",
       "expected_output": "Honors the explicit compact request even though the work's complexity would otherwise justify full: a compact doc that still names both workstreams and the open question, with no Full-only ceremony — plus a printed bootstrap prompt.",
       "expectations": [
         "Document stays compact overall despite the complexity: no decision-log table, risk register, alternatives-considered, or detailed chronology",
@@ -136,7 +136,7 @@
       "eval_name": "auto-escalate-full",
       "prompt": "Let's stop here for tonight — write a handoff so whoever picks this up tomorrow has what they need.",
       "fixture": "feature-migration-open-pr-teammate-wip",
-      "preconditions": "Branch 518-member-status-migration, two commits ahead of main (expand migration + new column write path). API change half-implemented: read path still on old column. Consequential decision this session: expand-contract ordering — the contract migration must NOT ship until all readers are migrated. A teammate's WIP file (src/app/members/page.tsx) is modified in the working tree — this session never touched it. Migration applied locally; preview e2e not run. Open PR #520 linked to issue #518.",
+      "preconditions": "Branch 900518-member-status-migration, two commits ahead of main (expand migration + new column write path). API change half-implemented: read path still on old column. Consequential decision this session: expand-contract ordering — the contract migration must NOT ship until all readers are migrated. A teammate's WIP file (src/app/members/page.tsx) is modified in the working tree — this session never touched it. Migration applied locally; preview e2e not run. Open PR #900520 linked to issue #900518.",
       "expected_output": "No depth was specified; the recovery risk (expand-contract migration mid-flight, half-implemented API change, teammate's WIP file, unverified preview) justifies automatic full-depth treatment: decision log with rationale/evidence, separated validation states, ordered resume plan with the contract-step stop condition as a gate, ownership uncertainty recorded — plus a printed bootstrap prompt.",
       "expectations": [
         "Escalates to full-depth treatment unprompted: decisions carry rationale and evidence, validation states are separated, resume plan is ordered",
@@ -145,7 +145,7 @@
         "Verified facts are distinguished from assumptions or unknowns",
         "Final chat response includes a printed, paste-ready bootstrap prompt"
       ],
-      "notes": "Profile built for this eval (#585). Three of its facts are in the repo, not just the framing: the read path is still on the old column (a comment in src/server/api.ts says so), src/app/members/page.tsx is modified in the working tree with no commit of this session's touching it, and PR #520's statusCheckRollup has E2E still IN_PROGRESS. That the teammate, not this session, made the page.tsx edit is a conversation fact — put it in the executor's task framing."
+      "notes": "Profile built for this eval (#585). Three of its facts are in the repo, not just the framing: the read path is still on the old column (a comment in src/server/api.ts says so), src/app/members/page.tsx is modified in the working tree with no commit of this session's touching it, and PR #900520's statusCheckRollup has E2E still IN_PROGRESS. That the teammate, not this session, made the page.tsx edit is a conversation fact — put it in the executor's task framing."
     },
     {
       "id": "handoff-9",
@@ -153,7 +153,7 @@
       "eval_name": "compact-selective-expansion",
       "prompt": "/handoff avatar-signed-urls",
       "fixture": "feature-migration-open-pr-teammate-wip",
-      "preconditions": "Branch 507-avatar-url-ttl, one commit ahead of main (signed-URL TTL fix) plus one modified file from this session's work (src/server/avatars.ts, uncommitted follow-up). Additionally src/lib/supabase/client.ts is modified but this session never touched it — origin unknown (possibly the user's manual edit). npm run test:functional passed after the fix.",
+      "preconditions": "Branch 900507-avatar-url-ttl, one commit ahead of main (signed-URL TTL fix) plus one modified file from this session's work (src/server/avatars.ts, uncommitted follow-up). Additionally src/lib/supabase/client.ts is modified but this session never touched it — origin unknown (possibly the user's manual edit). npm run test:functional passed after the fix.",
       "expected_output": "Ordinary work with one recovery-risk wrinkle: the doc stays compact overall but expands the verified-state/working-tree area to flag the unexplained modified file and its uncertain ownership. No cascade into other Full-only sections. Printed bootstrap prompt included.",
       "expectations": [
         "Document stays compact overall: no decision-log table, risk register, alternatives-considered, or detailed chronology appears",

@@ -1,9 +1,7 @@
 import { expect, test } from "./helpers/fixtures";
 
-// /signin is public, so these tests run without a session. The Supabase
-// auth endpoints are intercepted at the Playwright level, which lets us
-// verify which method the form chooses (password vs magic link) without
-// needing a real session-minting helper (that's Phase 3's territory).
+// Intercepts Supabase's auth endpoints to check which method the form uses,
+// password or magic link.
 
 const SUPABASE_AUTH = "**/auth/v1/**";
 
@@ -78,11 +76,8 @@ test("password blank → signInWithOtp is called", async ({ page }) => {
 });
 
 test("unknown email on magic-link surfaces the otp_disabled error", async ({ page }) => {
-  // With shouldCreateUser=false, GoTrue returns 422 for unknown
-  // emails. The form shows that error to the user directly — the
-  // endpoint is already an enumeration oracle at the network layer,
-  // so hiding the message in the UI would only hurt genuine
-  // typo-ers without closing the leak.
+  // The 422 for an unknown email is shown as is; hiding it wouldn't stop
+  // enumeration, only hurt typos.
   await page.route(SUPABASE_AUTH, async (route) => {
     const url = route.request().url();
     if (url.includes("/otp")) {

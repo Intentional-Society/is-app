@@ -9,40 +9,26 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { db } from "./db";
 import { profiles } from "./schema";
 
-// Supabase Storage bucket holding avatar objects. Private — objects
-// are reachable only via a signed URL (see
-// docs/design-profile-pictures.md decision 1).
+// Private: objects are reachable only by signed URL
+// (docs/design-profile-pictures.md, decision 1).
 export const AVATAR_BUCKET = "avatars";
 
-// TTL handed to Supabase when signing, and how long a signed URL is
-// trusted from our cache. Re-signing rotates the URL's `?token=`, which
-// is part of next/image's optimizer cache key — so every rotation forces
-// a full re-fetch of each avatar's source object from Storage (the egress
-// driver behind #382). A 5-day TTL keeps rotation rare; pair it with a
-// high `images.minimumCacheTTL` so a variant is never re-fetched within a
-// URL's life. Short enough that a leaked avatar URL still dies within the
-// week. The cache window sits an hour under the TTL so a URL is re-signed
-// before it can expire mid-use.
+// Re-signing rotates the URL's `?token=`, part of next/image's cache key, so
+// each rotation re-fetches the source from Storage (the egress behind #382).
+// Five days keeps rotation rare while a leaked URL still dies within the week;
+// pair it with a high `images.minimumCacheTTL`. The cache window ends an hour
+// early, so a URL never expires mid-use.
 const SIGN_TTL_SECONDS = 5 * 24 * 60 * 60;
 const CACHE_TTL_SECONDS = SIGN_TTL_SECONDS - 60 * 60;
 
-// Signed-URL cache. Vercel Runtime Cache rather than a module-level Map:
-// a Map is scoped to one Fluid Compute instance and one deployment, so
-// instance recycling, scale-out, and every push-to-main deploy discard
-// it — and each loss re-signs the same object path with a fresh
-// `?token=`, which is part of the browser's and the image optimizer's
-// cache key, forcing both to re-download bytes they already had. (A
-// 2026-07-03 HAR capture showed one navigation re-downloading all 12 of
-// a program's avatars against tokens minted 8 minutes apart; #382.)
-// Runtime Cache is shared across a region's instances and survives
-// deploys. getCache() resolves its backing store lazily per operation,
-// so binding it at module scope is safe; where the runtime store is
-// unavailable (`next dev`, vitest) it falls back to a per-process
-// in-memory cache — the old Map behavior.
+// Vercel Runtime Cache, shared across a region's instances and surviving
+// deploys. A per-instance cache loses its entries on every recycle and deploy,
+// and each re-sign mints a new token, making browsers and the image optimizer
+// re-download avatars they already had (#382). getCache() binds lazily, so
+// module scope is safe; under `next dev` and vitest it is in-memory.
 const cache = getCache({ namespace: "avatar-url" });
 
-// Cache reads and writes are best-effort, like signing itself: a cache
-// outage must cost us a re-sign, never a failed page.
+// Best-effort: a cache outage costs a re-sign, never a failed page.
 const cacheGet = async (path: string): Promise<string | null> => {
   try {
     return ((await cache.get(path)) as string | null) ?? null;
@@ -59,11 +45,8 @@ const cacheSet = async (path: string, url: string): Promise<void> => {
   }
 };
 
-// Signs a batch of avatar object paths, returning a path → signed-URL
-// map. Cache hits skip the network; misses are signed in a single
-// `createSignedUrls` round-trip however many there are. Null/undefined
-// inputs and objects that fail to sign (e.g. already deleted) are
-// simply absent from the result.
+// Path → signed URL. Misses are signed in one round-trip; empty inputs and
+// paths that fail to sign are absent from the result.
 export const resolveAvatarUrls = async (
   paths: readonly (string | null | undefined)[],
 ): Promise<Map<string, string>> => {
@@ -89,10 +72,8 @@ export const resolveAvatarUrls = async (
     const { data, error } = await supabaseAdmin.storage.from(AVATAR_BUCKET).createSignedUrls(misses, SIGN_TTL_SECONDS);
     signMs = Math.round(performance.now() - signStart);
     if (error) {
-      // Signing is best-effort. A transient Storage error — most often a
-      // 429 "too many connections" when a burst of renders all sign at
-      // once — must not 500 a page over a decorative avatar. Report it,
-      // then leave the misses unsigned so they fall back to initials.
+      // A transient Storage error (often a 429 under a burst of renders) must
+      // not 500 a page over an avatar; the misses fall back to initials.
       signFailed = true;
       log.error("avatar sign failed", {
         count: misses.length,
@@ -110,10 +91,7 @@ export const resolveAvatarUrls = async (
     }
   }
 
-  // One event per resolve. The hit rate is the ground truth on whether the
-  // shared cache is working (persistently low in prod means it isn't and
-  // we're back to per-instance signing churn); cacheGetMs/signMs bound what
-  // the lookup and the signing round-trip cost the request.
+  // A persistently low hit rate in prod means the shared cache isn't working.
   log.info("avatar url cache", {
     batch: uniquePaths.length,
     hits: uniquePaths.length - misses.length,
@@ -126,11 +104,8 @@ export const resolveAvatarUrls = async (
   return result;
 };
 
-// Replaces the stored `avatarPath` on each row with a freshly signed
-// `avatarUrl`. This is the single chokepoint where a stored path
-// becomes a URL, so a future change of serving scheme stays a
-// one-function edit — and it guarantees the raw path never reaches a
-// client. Single-row callers pass a one-element array.
+// Swaps each row's stored `avatarPath` for a signed `avatarUrl`. The one place
+// a path becomes a URL, so a raw path never reaches a client.
 export const attachAvatarUrls = async <T extends { avatarPath: string | null }>(
   rows: readonly T[],
 ): Promise<(Omit<T, "avatarPath"> & { avatarUrl: string | null })[]> => {
@@ -141,18 +116,15 @@ export const attachAvatarUrls = async <T extends { avatarPath: string | null }>(
   }));
 };
 
-// Maximum accepted upload size. The browser shrinks the image well
-// below this; the cap is defence-in-depth against a client that does
-// not (see docs/design-profile-pictures.md decision 3).
+// The browser shrinks images well below this; the cap guards against a client
+// that doesn't (design doc, decision 3).
 export const MAX_AVATAR_UPLOAD_BYTES = 1_000_000;
 
 const AVATAR_DIMENSION = 1024;
 
-// Re-encodes arbitrary uploaded image bytes into the canonical avatar
-// artifact: a 1024² WebP, cover-cropped square, EXIF orientation
-// applied, all metadata stripped. Rejects (throws) bytes that do not
-// decode as an image — the caller maps that to a 400. limitInputPixels
-// caps the decoded surface as a decompression-bomb guard.
+// Re-encodes an upload as a 1024² cover-cropped WebP, EXIF orientation applied
+// and metadata stripped. Throws on bytes that aren't an image.
+// limitInputPixels guards against decompression bombs.
 export const encodeAvatar = async (input: Buffer): Promise<Buffer> => {
   const encoded = await sharp(input, { limitInputPixels: 100_000_000 })
     .rotate()
@@ -160,18 +132,11 @@ export const encodeAvatar = async (input: Buffer): Promise<Buffer> => {
     .webp({ quality: 88 })
     .toBuffer();
 
-  // sharp's loader falls back to its WebAssembly build when the native
-  // binary won't load, and does so silently — it tries four paths and
-  // keeps the first that works, without exporting which one won. That
-  // build returns a Buffer viewing a SharedArrayBuffer, which undici
-  // refuses to send as a binary body: it stringifies it instead, so every
-  // byte >= 0x80 becomes U+FFFD and Storage receives a UTF-8-mangled webp
-  // (#469 — the bug that held sharp at 0.34.5).
-  //
-  // Copying into a normally-allocated Buffer makes the upload correct on
-  // either runtime, so a future fallback costs speed rather than data.
-  // The check has to read `encoded` before the copy, and is the only
-  // signal available that we are on the fallback at all.
+  // When the native binary won't load, sharp silently falls back to its
+  // WebAssembly build, whose Buffer views a SharedArrayBuffer. undici
+  // stringifies such a body, so every byte >= 0x80 becomes U+FFFD (#469).
+  // Copying into a normal Buffer makes the upload correct either way. The
+  // check, made before the copy, is the only sign of the fallback.
   if (encoded.buffer instanceof SharedArrayBuffer) {
     log.error("sharp is running on its WebAssembly fallback runtime", { bytes: encoded.byteLength });
   }
@@ -179,12 +144,9 @@ export const encodeAvatar = async (input: Buffer): Promise<Buffer> => {
   return Buffer.from(encoded);
 };
 
-// Stores an encoded avatar for a user: uploads the object, points the
-// profile row at it, then removes the previous object. The ordering is
-// deliberate — the object exists before the row references it, and the
-// old object is dropped last — so a mid-failure only ever orphans a
-// file, never leaves a row pointing at a missing object. Returns the
-// new signed URL. Assumes the profile row already exists.
+// Uploads the object, points the profile row at it, then removes the old one,
+// so a failure midway can orphan a file but never leave the row pointing at a
+// missing object. Returns the new signed URL. The profile row must exist.
 export const replaceAvatar = async (userId: string, webp: Buffer): Promise<string> => {
   const path = `${userId}/${randomUUID()}.webp`;
 

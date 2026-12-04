@@ -8,10 +8,8 @@ import type { Controls, EventData, Step } from "react-joyride";
 // it client-only. Joyride is a named export, so wrap it into a default.
 const Joyride = dynamic(() => import("react-joyride").then((m) => ({ default: m.Joyride })), { ssr: false });
 
-// The capstone after a first-time member clicks Done — the explicit
-// "onboarding is over" moment (#399). It spotlights the whole top bar
-// so the home icon and the menu light up together; the way onward
-// doubles as the lesson.
+// After a first-time member's Done, the end of onboarding (#399). It
+// spotlights the top bar, so the way onward is the lesson.
 const STEPS: Step[] = [
   {
     target: "[data-tour='top-bar']",
@@ -28,13 +26,9 @@ const STEPS: Step[] = [
   },
 ];
 
-// One step, so the only endings are user-driven: "Thanks!" (last) or
-// close. The primary-button completion arrives with action "update"
-// (joyride's internal finish transition), so it's detected via
-// status === "finished" — which only completion produces; run=false
-// teardowns pause without a tour:end. Skip/close keep the action-verb
-// filter from WelcomeTour, since status "skipped" also fires on passive
-// teardowns (HMR, navigation) and must not count as a dismissal.
+// The button's completion arrives as action "update", so it's detected by
+// status "finished", which only completion produces. Skip and close use
+// WelcomeTour's action filter, since "skipped" also fires on passive teardowns.
 export function FarewellTour({ run, onClose }: { run: boolean; onClose: () => void }) {
   const handleEvent = (data: EventData, _controls: Controls) => {
     if (data.type === "tour:end" && (data.status === "finished" || data.action === "skip" || data.action === "close")) {

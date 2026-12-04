@@ -3,9 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
+import { readJson } from "@/lib/read-json";
 
 const CONFIRM_WORD = "DEACTIVATE";
 
@@ -18,38 +20,17 @@ export function DeactivateAccountForm({ isDeactivated }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleDeactivate = async () => {
+  // The refresh re-renders the page in the new state, so busy stays set on
+  // success.
+  const submit = async (action: "deactivate" | "reactivate") => {
     setBusy(true);
     setError(null);
     try {
-      const res = await apiClient.api.me.deactivate.$post({});
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(body.error ?? "Failed to deactivate account.");
-        setBusy(false);
-        return;
-      }
+      await readJson(await apiClient.api.me[action].$post({}), `Failed to ${action} account.`);
       router.refresh();
-    } catch {
-      setError("Unexpected error. Please try again.");
-      setBusy(false);
-    }
-  };
-
-  const handleReactivate = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await apiClient.api.me.reactivate.$post({});
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(body.error ?? "Failed to reactivate account.");
-        setBusy(false);
-        return;
-      }
-      router.refresh();
-    } catch {
-      setError("Unexpected error. Please try again.");
+    } catch (err) {
+      // fetch rejects with a TypeError when the request got no response.
+      setError(err instanceof TypeError ? "Unexpected error. Please try again." : (err as Error).message);
       setBusy(false);
     }
   };
@@ -58,8 +39,8 @@ export function DeactivateAccountForm({ isDeactivated }: Props) {
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">Your account is currently deactivated.</p>
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        <Button variant="secondary" disabled={busy} onClick={handleReactivate}>
+        <ErrorText>{error}</ErrorText>
+        <Button variant="secondary" disabled={busy} onClick={() => submit("reactivate")}>
           {busy ? "Reactivating…" : "Reactivate account"}
         </Button>
       </div>
@@ -90,9 +71,13 @@ export function DeactivateAccountForm({ isDeactivated }: Props) {
           autoComplete="off"
         />
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      <ErrorText>{error}</ErrorText>
       <div className="flex gap-3">
-        <Button variant="destructive" disabled={busy || confirmText !== CONFIRM_WORD} onClick={handleDeactivate}>
+        <Button
+          variant="destructive"
+          disabled={busy || confirmText !== CONFIRM_WORD}
+          onClick={() => submit("deactivate")}
+        >
           {busy ? "Deactivating…" : "Yes, deactivate my account"}
         </Button>
         <Button

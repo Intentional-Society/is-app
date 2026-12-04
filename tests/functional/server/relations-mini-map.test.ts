@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,20 +11,15 @@ import { updateRelationValue } from "@/server/relations";
 import { getProfileMiniMap } from "@/server/relations-mini-map";
 import { profiles, relations } from "@/server/schema";
 
-import { authAs, deleteUserAndProfile, insertUserAndProfile, resetAuth } from "./relation-helpers";
+import { authAs, cleanup, createUser } from "./helpers";
+
+afterEach(cleanup);
 
 describe("getProfileMiniMap", () => {
   let viewer: string;
   let them: string;
-  let created: string[];
 
-  // Creates a member, tracks it for teardown, and returns its id.
-  const mk = async (displayName: string): Promise<string> => {
-    const id = randomUUID();
-    await insertUserAndProfile(id, { displayName });
-    created.push(id);
-    return id;
-  };
+  const mk = (displayName: string) => createUser({ displayName });
 
   const relate = (relatorId: string, relateeId: string, value: 1 | 2 | 3 | 4) =>
     updateRelationValue({ relatorId, relateeId, value });
@@ -37,13 +31,8 @@ describe("getProfileMiniMap", () => {
   const ids = (map: { nodes: { id: string }[] }) => new Set(map.nodes.map((n) => n.id));
 
   beforeEach(async () => {
-    created = [];
     viewer = await mk("Viewer");
     them = await mk("Them");
-  });
-
-  afterEach(async () => {
-    for (const id of created) await deleteUserAndProfile(id);
   });
 
   it("includes a mutual connection and lights the path through it", async () => {
@@ -213,22 +202,10 @@ describe("GET /api/relations/mini-map/:profileId", () => {
   let hidden: string;
 
   beforeEach(async () => {
-    viewer = randomUUID();
-    them = randomUUID();
-    admin = randomUUID();
-    hidden = randomUUID();
-    await insertUserAndProfile(viewer, { displayName: "Viewer" });
-    await insertUserAndProfile(them, { displayName: "Them" });
-    await insertUserAndProfile(admin, { displayName: "Admin", isAdmin: true });
-    await insertUserAndProfile(hidden, { displayName: "Hidden" });
-  });
-
-  afterEach(async () => {
-    resetAuth();
-    await deleteUserAndProfile(viewer);
-    await deleteUserAndProfile(them);
-    await deleteUserAndProfile(admin);
-    await deleteUserAndProfile(hidden);
+    viewer = await createUser({ displayName: "Viewer" });
+    them = await createUser({ displayName: "Them" });
+    admin = await createUser({ displayName: "Admin", isAdmin: true });
+    hidden = await createUser({ displayName: "Hidden" });
   });
 
   it("returns the mini-map for the profile member", async () => {
