@@ -110,6 +110,16 @@ describe("GET /auth/callback (renders the transit page, never verifies)", () => 
     expect(html).toContain('value="ABCDEFGHIJ"');
   });
 
+  it("forwards a safe next query param into the transit form and drops unsafe ones", async () => {
+    const safeHtml = await GET(makeGet("/auth/callback?token_hash=tok123&type=email&next=%2Fiv%2Fventures")).text();
+    expect(safeHtml).toContain('name="next" value="/iv/ventures"');
+
+    const unsafeHtml = await GET(
+      makeGet("/auth/callback?token_hash=tok123&type=email&next=https%3A%2F%2Fevil.example"),
+    ).text();
+    expect(unsafeHtml).not.toContain('name="next"');
+  });
+
   it("escapes untrusted query values reflected into the form", async () => {
     const res = GET(makeGet(`/auth/callback?token_hash=${encodeURIComponent('"><script>x()</script>')}&type=email`));
     const html = await res.text();
@@ -171,6 +181,20 @@ describe("POST /auth/callback (ordinary sign-in, auto-subscribe to weekly-web-up
 
     expectRedirect(await POST(makePost({ token_hash: "hash", type: "email" })), 303, "/");
     expect(await membershipsOf(userId)).toHaveLength(0);
+  });
+
+  it("redirects to a safe next path after sign-in", async () => {
+    mockSupabase(userId);
+    expectRedirect(await POST(makePost({ token_hash: "hash", type: "email", next: "/iv/funds" })), 303, "/iv/funds");
+  });
+
+  it("falls back to / when next is an open-redirect payload", async () => {
+    mockSupabase(userId);
+    expectRedirect(
+      await POST(makePost({ token_hash: "hash", type: "email", next: "https://evil.example/iv" })),
+      303,
+      "/",
+    );
   });
 });
 
