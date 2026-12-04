@@ -49,21 +49,16 @@ You do this once per computer. The full instructions are in [docs/setup-dev-mach
 
 ---
 
-## Step 1: Get on the right branch
+## Step 1: Start a branch
 
-IV work currently happens on the `IV-setup` branch:
-
-```bash
-git fetch origin
-git switch IV-setup
-```
-
-For a new, separate piece of work, start a fresh branch from the latest `main` instead:
+Every change starts on a fresh branch made from the latest `main`. Give it a short name that says what you're doing, such as `iv-funds-card`:
 
 ```bash
 git fetch origin
-git switch -c my-change-name origin/main
+git switch -c iv-funds-card origin/main
 ```
+
+`git fetch` downloads the latest code from GitHub. `git switch -c` creates your branch from it and moves you onto it.
 
 ---
 

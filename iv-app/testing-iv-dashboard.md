@@ -16,7 +16,7 @@ This runs, in order: Biome lint/format checks, the TypeScript type check, the Vi
 
 The IV-specific tests are:
 
-- `tests/functional/server/api-me.test.ts` ("isIvMember"): a current participant counts as an IV member; someone who left the program doesn't; nobody does while the program is archived.
+- `tests/functional/server/api-me.test.ts` ("isIvParticipant"): a current participant counts; someone who left the program doesn't; nobody does while the program is archived.
 - `tests/functional/client/site-header.test.tsx`: the menu shows "IV Dashboard" to a participant and hides it from everyone else, admins included.
 
 The tests don't check how the page looks, so do the manual check below as well.
@@ -28,7 +28,7 @@ The tests don't check how the page looks, so do the manual check below as well.
 
    ```bash
    git fetch origin
-   git switch IV-setup
+   git switch -c test-iv-dashboard origin/main
    npm run dev
    ```
 
@@ -57,7 +57,7 @@ The tests don't check how the page looks, so do the manual check below as well.
 **Check that it's hidden from everyone else:**
 
 - **Not a participant:** sign out, then sign in as `marcus.webb@example.com` the same way. The menu has no "IV Dashboard" link, and http://localhost:3000/iv shows "page not found".
-- **Left the program:** as Aria, go to **Programs → Intentional Ventures** and click **Leave**. Reload: the menu link is gone and `/iv` shows "page not found". Click **Join** to get it back. If the button says "Signups closed", add Aria back under **Admin dashboard → Programs → Intentional Ventures**. (Aria is a local admin.)
+- **Left the program:** as Aria, go to **Programs → Intentional Ventures** and click **Leave program**, then **Yes, leave program**. Reload: the menu link is gone and `/iv` shows "page not found". Click **Join program** to get it back. If the button says "Signups closed", add Aria back under **Admin dashboard → Programs → Intentional Ventures**. (Aria is a local admin.)
 - **Signed out:** sign out, then visit http://localhost:3000/iv. You should land on the sign-in page.
 
 **Also try:**
@@ -71,6 +71,6 @@ Every push to GitHub builds a preview copy of the site on Vercel. Once a pull re
 
 ## Known gaps
 
-- All cards except Member directory are static placeholders, with no real projects, funds or IV member data.
+- All cards except Member directory are static placeholders, with no real projects, funds or IV participant data.
 - If the Intentional Ventures program has signups open, any member can join it from the Programs page and so gain access. Keep signups closed and have an admin add participants if access should be invitation-only.
 - No end-to-end (browser) test covers `/iv` yet.

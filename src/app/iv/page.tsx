@@ -8,7 +8,7 @@ import { loadMe, requireUser } from "@/lib/api-server";
 // A static title would label a non-participant's 404 "IV Dashboard" and give
 // the page away; without one it gets the default title, like any missing page.
 export async function generateMetadata(): Promise<Metadata> {
-  return (await loadMe())?.isIvMember ? { title: "IV Dashboard" } : {};
+  return (await loadMe())?.isIvParticipant ? { title: "IV Dashboard" } : {};
 }
 
 type PlaceholderCardProps = {
@@ -60,7 +60,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 export default async function IVDashboard() {
   const me = await requireUser();
   // Hidden, not just locked: a non-participant gets the same 404 as a missing page.
-  if (!me.isIvMember) notFound();
+  if (!me.isIvParticipant) notFound();
 
   const greeting = me.profile?.displayName ? `Welcome, ${me.profile.displayName}` : "Welcome back";
 
@@ -111,8 +111,8 @@ export default async function IVDashboard() {
           <div className="grid gap-4 sm:grid-cols-2">
             <NavCard href="/members" title="Member directory" description="Browse all IS Web members." />
             <PlaceholderCard
-              title="IV Members"
-              description="Coming soon — IVers will be listed here."
+              title="IV Participants"
+              description="Coming soon — IV participants will be listed here."
               badge="Placeholder"
             />
           </div>
