@@ -1,5 +1,5 @@
 import type { User } from "@supabase/supabase-js";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 import type {
   IVDashboardConfig,
@@ -29,6 +29,8 @@ export type ResolvedIVViewer = IVViewerContext & {
 
 // Resolves the active (unarchived) program that has `intentional-ventures`
 // attached in `program_features`, preferring `DEFAULT_IV_PROGRAM_SLUG`.
+// Falls back to an active program with slug `"intentional-ventures"` or `"iv"`
+// so existing IV program members have access even before feature attachment.
 export async function resolveIVProgram(): Promise<ResolvedIVProgram | null> {
   const rows = await db
     .select({
@@ -41,8 +43,22 @@ export async function resolveIVProgram(): Promise<ResolvedIVProgram | null> {
     .where(and(eq(programFeatures.featureKey, INTENTIONAL_VENTURES_FEATURE), isNull(programs.archivedAt)))
     .orderBy(asc(programs.createdAt));
 
-  if (rows.length === 0) return null;
-  return rows.find((r) => r.slug === DEFAULT_IV_PROGRAM_SLUG) ?? rows[0];
+  if (rows.length > 0) {
+    return rows.find((r) => r.slug === DEFAULT_IV_PROGRAM_SLUG) ?? rows.find((r) => r.slug === "iv") ?? rows[0];
+  }
+
+  const fallbackRows = await db
+    .select({
+      id: programs.id,
+      slug: programs.slug,
+      name: programs.name,
+    })
+    .from(programs)
+    .where(and(inArray(programs.slug, [DEFAULT_IV_PROGRAM_SLUG, "iv"]), isNull(programs.archivedAt)))
+    .orderBy(asc(programs.createdAt));
+
+  if (fallbackRows.length === 0) return null;
+  return fallbackRows.find((r) => r.slug === DEFAULT_IV_PROGRAM_SLUG) ?? fallbackRows[0];
 }
 
 export async function resolveIVViewer(program: ResolvedIVProgram | null, user: User | null): Promise<ResolvedIVViewer> {
