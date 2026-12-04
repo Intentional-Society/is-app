@@ -32,9 +32,10 @@ test("unauthenticated /api/version returns the deploy identity", async ({ reques
 });
 
 // The pages a signed-out visitor may load. Every other page under
-// src/app is members-only. /colors is the dev-only palette page, a 404
-// in a production build.
-const PUBLIC_PAGES = ["/", "/signin", "/signup", "/forgot-password", "/auth/reset-password", "/colors"];
+// src/app (including every /iv/* sub-route) is members-only. /iv is the
+// public IV overview; /colors is the dev-only palette page, a 404 in a
+// production build.
+const PUBLIC_PAGES = ["/", "/iv", "/signin", "/signup", "/forgot-password", "/auth/reset-password", "/colors"];
 
 // Every page route in the app, read from src/app: one per page.tsx, with
 // a stand-in for each dynamic segment. Route handlers (api/, the auth

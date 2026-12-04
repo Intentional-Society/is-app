@@ -126,6 +126,10 @@ public = false
 file_size_limit = "1MB"
 allowed_mime_types = ["image/webp"]
 
+[storage.buckets.iv-commons]
+public = false
+file_size_limit = "20MB"
+
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]
 enabled = true

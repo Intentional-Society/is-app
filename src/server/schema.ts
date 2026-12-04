@@ -384,3 +384,16 @@ export const eventInvitees = pgTable(
     check("event_invitees_one_target", sql`num_nonnulls(${table.profileId}, ${table.programId}) = 1`),
   ],
 ).enableRLS();
+
+export {
+  ivComments,
+  ivDecisions,
+  ivDocuments,
+  ivEntities,
+  ivEntityMembers,
+  ivEntityRelations,
+  ivEntityVersions,
+  ivProfileExtensions,
+  ivSessions,
+  ivTransactions,
+} from "./iv/schema";
