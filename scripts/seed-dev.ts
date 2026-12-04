@@ -8,6 +8,7 @@ import postgres from "postgres";
 
 import { toSlug } from "../src/lib/slug.js";
 import { invites, profilePrograms, profiles, programFeatures, programs, relations } from "../src/server/schema.js";
+import { seedIVDevData } from "./seed-iv-dev.js";
 
 // Load .env.local so this script works standalone via `npx tsx`.
 config({ path: resolve(process.cwd(), ".env.local") });
@@ -306,6 +307,7 @@ async function main() {
     ["profile_programs:", seedProfilePrograms],
     ["invites:", seedInvites],
     ["relations:", seedRelations],
+    ["iv_platform:", () => seedIVDevData(db)],
   ];
   for (const [label, seed] of steps) {
     const { inserted, skipped } = await seed();
