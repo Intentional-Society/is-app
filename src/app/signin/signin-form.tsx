@@ -1,5 +1,6 @@
 "use client";
 
+import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -8,9 +9,19 @@ import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/client";
 
 const RESEND_COOLDOWN_SECONDS = 60;
+
+function buildEmailRedirectTo(origin: string, nextPath: string): string {
+  const url = new URL("/auth/callback", origin);
+  url.searchParams.set("type", "email");
+  if (nextPath !== "/") {
+    url.searchParams.set("next", nextPath);
+  }
+  return url.toString();
+}
 
 type Mode = "email" | "password";
 
@@ -20,7 +31,7 @@ type FormState =
   | { status: "sent"; email: string }
   | { status: "error"; message: string };
 
-function SentView({ email, origin }: { email: string; origin: string }) {
+function SentView({ email, origin, nextPath }: { email: string; origin: string; nextPath: string }) {
   const [secondsLeft, setSecondsLeft] = useState(RESEND_COOLDOWN_SECONDS);
   const [sending, setSending] = useState(false);
   const [resent, setResent] = useState(false);
@@ -37,7 +48,7 @@ function SentView({ email, origin }: { email: string; origin: string }) {
     await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: `${origin}/auth/callback?type=email`,
+        emailRedirectTo: buildEmailRedirectTo(origin, nextPath),
         shouldCreateUser: false,
       },
     });
@@ -69,7 +80,8 @@ function SentView({ email, origin }: { email: string; origin: string }) {
   );
 }
 
-export function SigninForm() {
+export function SigninForm({ next = "/" }: { next?: string }) {
+  const nextPath = safeRedirectPath(next);
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -102,7 +114,7 @@ export function SigninForm() {
         setState({ status: "error", message: error.message });
         return;
       }
-      router.push("/");
+      router.push(nextPath as Route);
       router.refresh();
       return;
     }
@@ -112,7 +124,7 @@ export function SigninForm() {
       options: {
         // Templates link to `.RedirectTo` (docs/design-emails.md), so a
         // preview deploy's email returns to the preview, not prod.
-        emailRedirectTo: `${window.location.origin}/auth/callback?type=email`,
+        emailRedirectTo: buildEmailRedirectTo(window.location.origin, nextPath),
         // No sign-up here: bots and typos don't pile up auth users, and a
         // pre-created row can't swallow the displayName /signup sets. The 422
         // for an unknown email is shown as is; hiding it wouldn't stop
@@ -147,12 +159,12 @@ export function SigninForm() {
       setState({ status: "error", message: error.message });
       return;
     }
-    router.push("/");
+    router.push(nextPath as Route);
     router.refresh();
   };
 
   if (state.status === "sent") {
-    return <SentView email={state.email} origin={window.location.origin} />;
+    return <SentView email={state.email} origin={window.location.origin} nextPath={nextPath} />;
   }
 
   return (

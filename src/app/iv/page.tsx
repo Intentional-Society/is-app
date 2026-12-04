@@ -59,7 +59,7 @@ function PublicIVView({
               </Link>
             ) : !isSignedIn ? (
               <Link
-                href="/signin"
+                href="/signin?next=%2Fiv"
                 className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
               >
                 Sign in with IS Web →
