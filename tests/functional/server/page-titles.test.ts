@@ -17,6 +17,7 @@ describe("page-titles dictionary", () => {
   it("titleFor returns the dictionary title", () => {
     expect(titleFor("/members")).toBe("Member directory");
     expect(titleFor("/admin/programs")).toBe("Admin · Programs");
+    expect(titleFor("/iv")).toBe("Intentional Ventures");
   });
 });
 
@@ -40,6 +41,8 @@ describe("labelForPath (breadcrumb back-link)", () => {
     expect(labelForPath("/members/some-slug")).toBe("Member");
     expect(labelForPath("/programs/a-program")).toBe("Programs");
     expect(labelForPath("/admin/programs/123")).toBe("Admin programs");
+    expect(labelForPath("/iv/funds/story-fund")).toBe("Funds");
+    expect(labelForPath("/iv/ventures/commons-atlas")).toBe("Ventures");
   });
 
   it("returns a generic Back for unknown paths", () => {

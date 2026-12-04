@@ -75,9 +75,27 @@ describe("API auth middleware", () => {
     expect(PUBLIC_PATHS).toEqual([
       "/api/version",
       /^\/api\/invites\/[^/]+\/check$/,
+      "/api/iv/public",
       "/api/_test/reset",
       "/api/cron/buttondown-sync",
     ]);
+  });
+
+  it("allows /api/iv/public without a session", async () => {
+    mockGetUser(null);
+
+    const res = await app.request("/api/iv/public");
+
+    expect(res.status).not.toBe(401);
+    expect(mockCreateServerClient).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 on /api/iv/portal without a session", async () => {
+    mockGetUser(null);
+
+    const res = await app.request("/api/iv/portal");
+
+    expect(res.status).toBe(401);
   });
 
   it("allows /api/invites/:code/check without a session", async () => {

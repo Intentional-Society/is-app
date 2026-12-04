@@ -1,0 +1,318 @@
+// Shared client/server types and enum constants for the Intentional Ventures
+// (IV) platform (docs/architecture-iv.md). Keep free of server-only imports so
+// Client Components and Hono handlers share one contract.
+
+import type { IVWidgetInstance } from "./widgets";
+
+export const IV_ENTITY_TYPES = ["fund", "venture", "org"] as const;
+export type IVEntityType = (typeof IV_ENTITY_TYPES)[number];
+
+export const IV_ENTITY_STAGES = ["idea", "proposal", "active", "closed"] as const;
+export type IVEntityStage = (typeof IV_ENTITY_STAGES)[number];
+
+export const IV_AFFILIATIONS = ["internal_iv", "external_peripheral"] as const;
+export type IVAffiliation = (typeof IV_AFFILIATIONS)[number];
+
+export const IV_VISIBILITIES = ["private", "members_only", "iv_internal", "is_web_public", "public"] as const;
+export type IVVisibility = (typeof IV_VISIBILITIES)[number];
+
+export const IV_DOCUMENT_VISIBILITIES = [
+  "private",
+  "entity_restricted",
+  "iv_internal",
+  "is_web_public",
+  "public",
+] as const;
+export type IVDocumentVisibility = (typeof IV_DOCUMENT_VISIBILITIES)[number];
+
+export const IV_MEMBER_ROLES = ["owner", "co_host", "member", "contributor"] as const;
+export type IVMemberRole = (typeof IV_MEMBER_ROLES)[number];
+
+export const IV_RELATION_TYPES = ["funded_by", "proposed_to", "sub_project_of", "partners_with"] as const;
+export type IVRelationType = (typeof IV_RELATION_TYPES)[number];
+
+export const IV_RELATION_STATUSES = ["pending", "approved", "active", "completed", "rejected"] as const;
+export type IVRelationStatus = (typeof IV_RELATION_STATUSES)[number];
+
+export const IV_DOCUMENT_TYPES = [
+  "meeting_transcript",
+  "meeting_summary",
+  "pitch_deck",
+  "article_link",
+  "uploaded_file",
+  "note",
+  "story",
+] as const;
+export type IVDocumentType = (typeof IV_DOCUMENT_TYPES)[number];
+
+export const IV_TRANSACTION_TYPES = [
+  "inflow_donation",
+  "conceptual_allocation",
+  "disbursement",
+  "return_unspent",
+  "physical_transfer",
+] as const;
+export type IVTransactionType = (typeof IV_TRANSACTION_TYPES)[number];
+
+export const IV_ROLES = ["member", "admin"] as const;
+export type IVRole = (typeof IV_ROLES)[number];
+
+export const IV_COMMENT_TARGETS = ["entity", "session", "document", "decision"] as const;
+export type IVCommentTargetType = (typeof IV_COMMENT_TARGETS)[number];
+
+export type IVViewerTier = "visitor" | "is_member" | "iv_participant" | "iv_admin";
+
+export type IVFundMetadata = {
+  currency?: string;
+  totalCommitted?: number;
+  totalAllocated?: number;
+  totalDisbursed?: number;
+  applicationLink?: string | null;
+  applicationInstructions?: string | null;
+};
+
+export type IVVentureMetadata = {
+  fundingGoal?: number | null;
+  currentFundingReceived?: number;
+  revenueGenerating?: boolean;
+  externalLinks?: Array<{ label: string; url: string }>;
+};
+
+export type IVEntityMetadata = IVFundMetadata & IVVentureMetadata;
+
+export type IVDashboardConfig = {
+  widgets: IVWidgetInstance[];
+};
+
+export type IVViewerContext = {
+  programId: string | null;
+  programSlug: string | null;
+  tier: IVViewerTier;
+  isParticipant: boolean;
+  isIVAdmin: boolean;
+};
+
+export type IVAtAGlanceStats = {
+  activeMembers: number;
+  fundsCount: number;
+  activeFundsCount: number;
+  venturesCount: number;
+  internalVenturesCount: number;
+  externalProjectsCount: number;
+  seekingFundingCount: number;
+  totalCommitted: number;
+  totalAllocated: number;
+  totalDisbursed: number;
+};
+
+export type IVPersonRef = {
+  id: string;
+  displayName: string | null;
+  slug: string | null;
+};
+
+export type IVComputedFundFinancials = {
+  committed: number;
+  allocated: number;
+  disbursed: number;
+  remaining: number;
+  targetAmount: number | null;
+  currency: string;
+};
+
+export type IVEntitySummary = {
+  id: string;
+  entityType: IVEntityType;
+  slug: string;
+  title: string;
+  subtitleOrThesis: string | null;
+  coverImageUrl: string | null;
+  themeColor: string | null;
+  stage: IVEntityStage;
+  affiliation: IVAffiliation;
+  visibility: IVVisibility;
+  metadata: IVEntityMetadata;
+  financials?: IVComputedFundFinancials;
+  approvedFunding?: number;
+  disbursedFunding?: number;
+  memberCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type IVEntityMemberDetail = IVPersonRef & {
+  role: IVMemberRole;
+  joinedAt: string;
+};
+
+export type IVEntityRelationDetail = {
+  id: string;
+  direction: "outgoing" | "incoming";
+  relationType: IVRelationType;
+  status: IVRelationStatus;
+  amount: string | null;
+  notes: string | null;
+  otherEntity: {
+    id: string;
+    entityType: IVEntityType;
+    slug: string;
+    title: string;
+    stage: IVEntityStage;
+  };
+};
+
+export type IVDecisionSummary = {
+  id: string;
+  summary: string;
+  rationale: string | null;
+  decidedAt: string;
+  sessionId: string | null;
+  taggedEntityIds: string[];
+  visibility: IVVisibility;
+  createdBy: IVPersonRef | null;
+};
+
+export type IVSessionSummary = {
+  id: string;
+  externalEventId: string | null;
+  title: string;
+  description: string | null;
+  startsAt: string;
+  endsAt: string | null;
+  locationOrUrl: string | null;
+  visibility: IVVisibility;
+  miroBoardUrl: string | null;
+  sharedNotesUrl: string | null;
+  minutesMarkdown: string | null;
+  recordingUrl: string | null;
+  host: IVPersonRef | null;
+  taggedEntityIds: string[];
+};
+
+export type IVEntityDetail = IVEntitySummary & {
+  bodyMarkdown: string;
+  widgets: IVWidgetInstance[];
+  members: IVEntityMemberDetail[];
+  relations: IVEntityRelationDetail[];
+  decisions: IVDecisionSummary[];
+  sessions: IVSessionSummary[];
+  canEdit: boolean;
+};
+
+export type IVDocumentSummary = {
+  id: string;
+  slug: string;
+  title: string;
+  docType: IVDocumentType;
+  markdownContent: string;
+  externalUrl: string | null;
+  storagePath: string | null;
+  visibility: IVDocumentVisibility;
+  allowedEntityIds: string[];
+  taggedEntityIds: string[];
+  sessionId: string | null;
+  uploadedBy: IVPersonRef | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type IVTransactionSummary = {
+  id: string;
+  transactionType: IVTransactionType;
+  isPhysicalMovement: boolean;
+  amount: string;
+  currency: string;
+  custodialAccountLabel: string | null;
+  steward: IVPersonRef | null;
+  sourceEntity: { id: string; slug: string; title: string } | null;
+  targetEntity: { id: string; slug: string; title: string } | null;
+  notes: string | null;
+  occurredAt: string;
+};
+
+export type IVTreasurySummary = {
+  totalInflows: number;
+  totalConceptualAllocated: number;
+  totalDisbursed: number;
+  totalReturned: number;
+  physicalBalance: number;
+  transactions: IVTransactionSummary[];
+};
+
+export type IVPublicOverview = {
+  configured: boolean;
+  programSlug: string | null;
+  stats: Pick<IVAtAGlanceStats, "activeMembers" | "fundsCount" | "venturesCount" | "totalCommitted" | "totalDisbursed">;
+  featuredEntities: IVEntitySummary[];
+  featuredStories: IVDocumentSummary[];
+  upcomingPublicSessions: IVSessionSummary[];
+};
+
+export type IVPortalOverview = {
+  viewer: IVViewerContext;
+  stats: IVAtAGlanceStats;
+  dashboardWidgets: IVWidgetInstance[];
+  myEntities: IVEntitySummary[];
+  recentDecisions: IVDecisionSummary[];
+  upcomingSessions: IVSessionSummary[];
+};
+
+export type IVEntityVersionSummary = {
+  id: string;
+  bodyMarkdown: string;
+  widgets: IVWidgetInstance[];
+  createdAt: string;
+  editedBy: IVPersonRef | null;
+};
+
+export type IVCommentItem = {
+  id: string;
+  targetType: IVCommentTargetType;
+  targetId: string;
+  parentCommentId: string | null;
+  body: string;
+  createdAt: string;
+  author: IVPersonRef & { avatarUrl: string | null };
+  canDelete: boolean;
+};
+
+export type IVDocumentDetail = IVDocumentSummary & {
+  downloadUrl: string | null;
+  fileName: string | null;
+  canEdit: boolean;
+};
+
+export type IVNetworkGraph = {
+  viewerId: string;
+  rootId: string;
+  nodes: Array<{
+    id: string;
+    slug: string | null;
+    displayName: string | null;
+    avatarUrl: string | null;
+  }>;
+  edges: Array<{
+    relatorId: string;
+    relateeId: string;
+    value: number;
+  }>;
+  entities: Array<{
+    id: string;
+    entityType: IVEntityType;
+    slug: string;
+    title: string;
+    stage: IVEntityStage;
+    memberCount: number;
+    memberIds: string[];
+  }>;
+};
+
+export type IVAdminMemberRow = {
+  id: string;
+  displayName: string | null;
+  slug: string | null;
+  avatarUrl: string | null;
+  ivRole: IVRole;
+  headline: string | null;
+  assignedAt: string;
+};

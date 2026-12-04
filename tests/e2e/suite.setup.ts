@@ -13,7 +13,7 @@ setup.use({ trace: "off" });
 
 // Public routes whose first hit pays compile (local `next dev`) or
 // function spin-up (CI Vercel) cost.
-const WARMUP_PUBLIC_ROUTES = ["/signin", "/", "/signup", "/forgot-password", "/auth/reset-password"];
+const WARMUP_PUBLIC_ROUTES = ["/signin", "/", "/iv", "/signup", "/forgot-password", "/auth/reset-password"];
 
 // An unwarmed route pays its cold start inside a spec's 12s waitForURL, as the
 // welcome flow's agreements → profile hop did (#437).
