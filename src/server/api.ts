@@ -38,6 +38,7 @@ import {
   parseInviteBody,
   revokeInvite,
 } from "./invites";
+import { isIvParticipant } from "./iv";
 import { ivRoutes } from "./iv/router";
 import { deleteMemberAccount, listActiveMemberEmails, listMembersAdmin, setAdminStatus } from "./members-admin";
 import {
@@ -403,7 +404,8 @@ const api = new Hono<{ Variables: ApiVariables }>()
   .get("/metrics", async (c) => c.json({ metrics: await getSystemMetrics() }))
   .get("/me", async (c) => {
     const user = c.get("user");
-    return c.json({ id: user.id, email: user.email, profile: await getOrCreateOwnProfile(user) });
+    const [profile, ivParticipant] = await Promise.all([getOrCreateOwnProfile(user), isIvParticipant(user.id)]);
+    return c.json({ id: user.id, email: user.email, profile, isIvParticipant: ivParticipant });
   })
   .put("/me", jsonBody(parseEditableProfile), async (c) => {
     const user = c.get("user");
