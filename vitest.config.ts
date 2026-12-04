@@ -3,18 +3,25 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 const alias = { "@": path.resolve(__dirname, "./src") };
+// On Windows, spawning git.exe in docs-only.test.ts and parallel jsdom/OneDrive
+// I/O contend for CPU/AV when uncapped; cap workers and allow 30s on win32
+// while Linux CI and macOS keep Vitest's defaults.
+const isWin = process.platform === "win32";
+const testTimeout = isWin ? 30_000 : 5_000;
 
 export default defineConfig({
   test: {
     // .claude/** is excluded because agent worktrees land there; without
     // this, Vitest double-collects the same tests from the worktree copy.
     exclude: ["tests/e2e/**", "node_modules/**", ".claude/**"],
+    maxWorkers: isWin ? 4 : undefined,
     projects: [
       {
         resolve: { alias },
         test: {
           name: "functional-server",
           environment: "node",
+          testTimeout,
           include: ["tests/functional/server/**/*.test.{ts,tsx}"],
           setupFiles: ["tests/functional/server/setup.ts"],
         },
@@ -25,6 +32,7 @@ export default defineConfig({
         test: {
           name: "functional-client",
           environment: "jsdom",
+          testTimeout,
           include: ["tests/functional/client/**/*.test.{ts,tsx}"],
           setupFiles: ["tests/functional/client/setup.ts"],
         },
@@ -38,6 +46,7 @@ export default defineConfig({
         test: {
           name: "functional-skills",
           environment: "node",
+          testTimeout,
           include: ["tests/functional/skills/**/*.test.{ts,tsx}"],
         },
       },

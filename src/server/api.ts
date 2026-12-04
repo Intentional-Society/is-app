@@ -38,6 +38,7 @@ import {
   parseInviteBody,
   revokeInvite,
 } from "./invites";
+import { ivRoutes } from "./iv/router";
 import { deleteMemberAccount, listActiveMemberEmails, listMembersAdmin, setAdminStatus } from "./members-admin";
 import {
   createMessage,
@@ -636,6 +637,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
   // current production's id.
   .get("/version", (c) => c.json({ id: process.env.VERCEL_DEPLOYMENT_ID ?? "dev", appVersion, urgentReleasedAt }))
   .route("/programs/:id/message-box", messageBoxRoutes)
+  .route("/iv", ivRoutes)
   .route("/admin", adminRoutes);
 
 // CI-only reset for the seeded e2e users, gated by the token alone: preview and

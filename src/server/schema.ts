@@ -228,3 +228,16 @@ export const messageBoxMessages = pgTable(
   },
   (table) => [index("message_box_messages_program_created_idx").on(table.programId, table.createdAt)],
 ).enableRLS();
+
+export {
+  ivComments,
+  ivDecisions,
+  ivDocuments,
+  ivEntities,
+  ivEntityMembers,
+  ivEntityRelations,
+  ivEntityVersions,
+  ivProfileExtensions,
+  ivSessions,
+  ivTransactions,
+} from "./iv/schema";

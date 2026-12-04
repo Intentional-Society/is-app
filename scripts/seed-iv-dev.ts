@@ -1,0 +1,410 @@
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+
+import { defaultDashboardWidgets, defaultFundWidgets, defaultVentureWidgets } from "../src/lib/iv/widgets.js";
+import {
+  ivDecisions,
+  ivDocuments,
+  ivEntities,
+  ivEntityMembers,
+  ivEntityRelations,
+  ivProfileExtensions,
+  ivSessions,
+  ivTransactions,
+} from "../src/server/iv/schema.js";
+
+const IV_PROGRAM_ID = "00000000-0000-0000-0000-0000000000a7";
+
+const ARIA_ID = "00000000-0000-0000-0000-000000000001";
+const MARCUS_ID = "00000000-0000-0000-0000-000000000002";
+const LEILA_ID = "00000000-0000-0000-0000-000000000003";
+const PRIYA_ID = "00000000-0000-0000-0000-000000000005";
+const SOREN_ID = "00000000-0000-0000-0000-000000000006";
+
+const FUND_STORY_ID = "00000000-0000-0000-0000-000000001001";
+const FUND_SEED_ID = "00000000-0000-0000-0000-000000001002";
+const VENTURE_ATLAS_ID = "00000000-0000-0000-0000-000000001003";
+const VENTURE_LAB_ID = "00000000-0000-0000-0000-000000001004";
+const VENTURE_COHOUSING_ID = "00000000-0000-0000-0000-000000001005";
+
+const SESSION_1_ID = "00000000-0000-0000-0000-000000002001";
+const SESSION_2_ID = "00000000-0000-0000-0000-000000002002";
+
+const DECISION_1_ID = "00000000-0000-0000-0000-000000003001";
+const DECISION_2_ID = "00000000-0000-0000-0000-000000003002";
+const DECISION_3_ID = "00000000-0000-0000-0000-000000003003";
+
+const DOC_STORY_ID = "00000000-0000-0000-0000-000000004001";
+const DOC_MINUTES_ID = "00000000-0000-0000-0000-000000004002";
+const DOC_RESTRICTED_ID = "00000000-0000-0000-0000-000000004003";
+
+const TX_1_ID = "00000000-0000-0000-0000-000000005001";
+const TX_2_ID = "00000000-0000-0000-0000-000000005002";
+const TX_3_ID = "00000000-0000-0000-0000-000000005003";
+const TX_4_ID = "00000000-0000-0000-0000-000000005004";
+
+const REL_1_ID = "00000000-0000-0000-0000-000000006001";
+const REL_2_ID = "00000000-0000-0000-0000-000000006002";
+
+export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted: number; skipped: number }> {
+  let inserted = 0;
+  let total = 0;
+
+  const profileRows = [
+    {
+      profileId: ARIA_ID,
+      programId: IV_PROGRAM_ID,
+      ivRole: "admin",
+      headline: "IV System Steward & Fund Co-Host",
+      dashboardConfig: { widgets: defaultDashboardWidgets() },
+    },
+    {
+      profileId: MARCUS_ID,
+      programId: IV_PROGRAM_ID,
+      ivRole: "member",
+      headline: "Relational Practice Lab Co-Host",
+      dashboardConfig: { widgets: defaultDashboardWidgets() },
+    },
+    {
+      profileId: LEILA_ID,
+      programId: IV_PROGRAM_ID,
+      ivRole: "member",
+      headline: "Story & Culture Fund Steward",
+      dashboardConfig: { widgets: defaultDashboardWidgets() },
+    },
+  ];
+  total += profileRows.length;
+  inserted += (
+    await db
+      .insert(ivProfileExtensions)
+      .values(profileRows)
+      .onConflictDoNothing()
+      .returning({ id: ivProfileExtensions.profileId })
+  ).length;
+
+  const entityRows = [
+    {
+      id: FUND_STORY_ID,
+      programId: IV_PROGRAM_ID,
+      entityType: "fund",
+      slug: "story-culture-fund",
+      title: "Story & Culture Fund",
+      subtitleOrThesis: "Supporting narrative, sensemaking, and community media across Intentional Ventures.",
+      bodyMarkdown:
+        "## Investment Thesis\n\nThis pool funds small, high-leverage storytelling and documentation experiments that help the wider network learn from real practice.",
+      stage: "active",
+      affiliation: "internal_iv",
+      visibility: "public",
+      widgets: defaultFundWidgets(),
+      metadata: {
+        currency: "USD",
+        totalCommitted: 25000,
+        totalAllocated: 12000,
+        totalDisbursed: 6000,
+        applicationInstructions: "Tag a Venture in `proposal` stage and share your thesis in comments.",
+      },
+      createdBy: ARIA_ID,
+    },
+    {
+      id: FUND_SEED_ID,
+      programId: IV_PROGRAM_ID,
+      entityType: "fund",
+      slug: "regenerative-seed-pool",
+      title: "Regenerative Seed Pool",
+      subtitleOrThesis: "Early-stage micro-grants for collaborative prototypes emerging from IV cohorts.",
+      bodyMarkdown: "## Pool Scope\n\nCurrently forming its steward circle and decision criteria for Q1 micro-grants.",
+      stage: "proposal",
+      affiliation: "internal_iv",
+      visibility: "iv_internal",
+      widgets: defaultFundWidgets(),
+      metadata: {
+        currency: "USD",
+        totalCommitted: 15000,
+        totalAllocated: 0,
+        totalDisbursed: 0,
+      },
+      createdBy: MARCUS_ID,
+    },
+    {
+      id: VENTURE_ATLAS_ID,
+      programId: IV_PROGRAM_ID,
+      entityType: "venture",
+      slug: "commons-atlas",
+      title: "Commons Atlas",
+      subtitleOrThesis: "An open map of relational practices, case studies, and shared learning artifacts.",
+      bodyMarkdown:
+        "## What We Are Building\n\nCommons Atlas synthesizes interviews, transcripts, and field notes into an open, queryable archive.",
+      stage: "active",
+      affiliation: "internal_iv",
+      visibility: "public",
+      widgets: defaultVentureWidgets(),
+      metadata: {
+        fundingGoal: 12000,
+        currentFundingReceived: 6000,
+        revenueGenerating: false,
+      },
+      createdBy: LEILA_ID,
+    },
+    {
+      id: VENTURE_LAB_ID,
+      programId: IV_PROGRAM_ID,
+      entityType: "venture",
+      slug: "relational-practice-lab",
+      title: "Relational Practice Lab",
+      subtitleOrThesis: "Experimental facilitator training pods testing peer-feedback rituals.",
+      bodyMarkdown:
+        "## Proposal Summary\n\nSeeking seed funding for a 12-week facilitator cohort with open-source curriculum notes.",
+      stage: "proposal",
+      affiliation: "internal_iv",
+      visibility: "iv_internal",
+      widgets: defaultVentureWidgets(),
+      metadata: {
+        fundingGoal: 8000,
+        currentFundingReceived: 0,
+        revenueGenerating: false,
+      },
+      createdBy: MARCUS_ID,
+    },
+    {
+      id: VENTURE_COHOUSING_ID,
+      programId: IV_PROGRAM_ID,
+      entityType: "venture",
+      slug: "copenhagen-cohousing-guild",
+      title: "Copenhagen Co-Housing Guild",
+      subtitleOrThesis: "Member-led neighbourhood commons initiative connected to IV through Søren Madsen.",
+      bodyMarkdown:
+        "## External Peripheral Project\n\nConnected to Intentional Ventures via Søren for mutual learning on container design and shared governance.",
+      stage: "active",
+      affiliation: "external_peripheral",
+      visibility: "is_web_public",
+      widgets: defaultVentureWidgets(),
+      metadata: {
+        revenueGenerating: true,
+      },
+      createdBy: SOREN_ID,
+    },
+  ];
+  total += entityRows.length;
+  inserted += (await db.insert(ivEntities).values(entityRows).onConflictDoNothing().returning({ id: ivEntities.id }))
+    .length;
+
+  const memberRows = [
+    { entityId: FUND_STORY_ID, profileId: ARIA_ID, role: "owner" },
+    { entityId: FUND_STORY_ID, profileId: LEILA_ID, role: "co_host" },
+    { entityId: FUND_SEED_ID, profileId: MARCUS_ID, role: "owner" },
+    { entityId: VENTURE_ATLAS_ID, profileId: LEILA_ID, role: "owner" },
+    { entityId: VENTURE_ATLAS_ID, profileId: PRIYA_ID, role: "contributor" },
+    { entityId: VENTURE_LAB_ID, profileId: MARCUS_ID, role: "owner" },
+    { entityId: VENTURE_COHOUSING_ID, profileId: SOREN_ID, role: "owner" },
+  ];
+  total += memberRows.length;
+  inserted += (
+    await db
+      .insert(ivEntityMembers)
+      .values(memberRows)
+      .onConflictDoNothing()
+      .returning({ id: ivEntityMembers.entityId })
+  ).length;
+
+  const relationRows = [
+    {
+      id: REL_1_ID,
+      sourceEntityId: VENTURE_ATLAS_ID,
+      targetEntityId: FUND_STORY_ID,
+      relationType: "funded_by",
+      amount: "12000.00",
+      status: "active",
+      notes: "Approved $12k allocation; $6k first tranche disbursed.",
+    },
+    {
+      id: REL_2_ID,
+      sourceEntityId: VENTURE_LAB_ID,
+      targetEntityId: FUND_SEED_ID,
+      relationType: "proposed_to",
+      amount: "8000.00",
+      status: "pending",
+      notes: "Under review for Q1 micro-grant cycle.",
+    },
+  ];
+  total += relationRows.length;
+  inserted += (
+    await db
+      .insert(ivEntityRelations)
+      .values(relationRows)
+      .onConflictDoNothing()
+      .returning({ id: ivEntityRelations.id })
+  ).length;
+
+  const now = Date.now();
+  const sessionRows = [
+    {
+      id: SESSION_1_ID,
+      programId: IV_PROGRAM_ID,
+      title: "IV Monthly Assembly & Treasury Check-In",
+      description: "Open assembly reviewing fund balances, venture updates, and upcoming proposals.",
+      startsAt: new Date(now + 7 * 24 * 60 * 60 * 1000),
+      endsAt: new Date(now + 7 * 24 * 60 * 60 * 1000 + 90 * 60 * 1000),
+      locationOrUrl: "https://meet.example.org/iv-monthly",
+      visibility: "public",
+      hostId: ARIA_ID,
+      taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
+    },
+    {
+      id: SESSION_2_ID,
+      programId: IV_PROGRAM_ID,
+      title: "Story & Culture Fund Allocation Review",
+      description: "Working session reviewing Commons Atlas milestone deliverables.",
+      startsAt: new Date(now - 10 * 24 * 60 * 60 * 1000),
+      endsAt: new Date(now - 10 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000),
+      visibility: "iv_internal",
+      minutesMarkdown: "## Key Notes\n\nReviewed Commons Atlas progress and confirmed tranche 1 disbursement.",
+      hostId: LEILA_ID,
+      taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
+    },
+  ];
+  total += sessionRows.length;
+  inserted += (await db.insert(ivSessions).values(sessionRows).onConflictDoNothing().returning({ id: ivSessions.id }))
+    .length;
+
+  const decisionRows = [
+    {
+      id: DECISION_1_ID,
+      programId: IV_PROGRAM_ID,
+      summary: "Approve $12,000 allocation from Story & Culture Fund to Commons Atlas",
+      rationale: "Unanimous consent from fund stewards following milestone review.",
+      sessionId: SESSION_2_ID,
+      taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
+      participantIds: [ARIA_ID, LEILA_ID, PRIYA_ID],
+      visibility: "iv_internal",
+      createdBy: ARIA_ID,
+    },
+    {
+      id: DECISION_2_ID,
+      programId: IV_PROGRAM_ID,
+      summary: "Adopt dual-layer physical vs. conceptual ledger convention for IV treasury",
+      rationale: "Keeps fiscal sponsor bank custody clearly separated from programmatic fund earmarks.",
+      taggedEntityIds: [FUND_STORY_ID, FUND_SEED_ID],
+      participantIds: [ARIA_ID, MARCUS_ID],
+      visibility: "iv_internal",
+      createdBy: ARIA_ID,
+    },
+    {
+      id: DECISION_3_ID,
+      programId: IV_PROGRAM_ID,
+      summary: "Open monthly IV Assembly to IS Web members and public observers",
+      rationale: "Supports transparent learning while keeping working fund reviews IV-internal.",
+      sessionId: SESSION_1_ID,
+      taggedEntityIds: [],
+      participantIds: [ARIA_ID, LEILA_ID],
+      visibility: "public",
+      createdBy: ARIA_ID,
+    },
+  ];
+  total += decisionRows.length;
+  inserted += (
+    await db.insert(ivDecisions).values(decisionRows).onConflictDoNothing().returning({ id: ivDecisions.id })
+  ).length;
+
+  const docRows = [
+    {
+      id: DOC_STORY_ID,
+      programId: IV_PROGRAM_ID,
+      slug: "why-we-built-a-shared-learning-commons",
+      title: "Why We Built a Shared Learning Commons",
+      docType: "story",
+      markdownContent:
+        "# Why We Built a Shared Learning Commons\n\nEvery fund and venture generates insights that usually disappear into scattered docs. Storing canonical Markdown alongside clear access boundaries keeps collective intelligence searchable and portable.",
+      visibility: "public",
+      allowedEntityIds: [],
+      taggedEntityIds: [VENTURE_ATLAS_ID],
+      uploadedBy: LEILA_ID,
+    },
+    {
+      id: DOC_MINUTES_ID,
+      programId: IV_PROGRAM_ID,
+      slug: "story-fund-allocation-review-notes",
+      title: "Story Fund Allocation Review — Session Summary",
+      docType: "meeting_summary",
+      markdownContent:
+        "# Session Summary\n\n- Confirmed $6,000 initial disbursement to Commons Atlas.\n- Next check-in scheduled in 30 days.",
+      visibility: "iv_internal",
+      allowedEntityIds: [],
+      taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
+      sessionId: SESSION_2_ID,
+      uploadedBy: ARIA_ID,
+    },
+    {
+      id: DOC_RESTRICTED_ID,
+      programId: IV_PROGRAM_ID,
+      slug: "story-fund-steward-banking-notes",
+      title: "Story Fund Steward Banking & Custody Notes",
+      docType: "note",
+      markdownContent:
+        "# Restricted Steward Notes\n\nInternal fiscal sponsor reconciliation instructions for Story & Culture Fund stewards only.",
+      visibility: "entity_restricted",
+      allowedEntityIds: [FUND_STORY_ID],
+      taggedEntityIds: [FUND_STORY_ID],
+      uploadedBy: ARIA_ID,
+    },
+  ];
+  total += docRows.length;
+  inserted += (await db.insert(ivDocuments).values(docRows).onConflictDoNothing().returning({ id: ivDocuments.id }))
+    .length;
+
+  const txRows = [
+    {
+      id: TX_1_ID,
+      programId: IV_PROGRAM_ID,
+      transactionType: "inflow_donation",
+      isPhysicalMovement: true,
+      amount: "40000.00",
+      currency: "USD",
+      custodialAccountLabel: "Relational Dojo Fiscal Sponsor",
+      stewardId: ARIA_ID,
+      sourceProfileId: ARIA_ID,
+      notes: "Initial anchor contribution to IV Treasury.",
+    },
+    {
+      id: TX_2_ID,
+      programId: IV_PROGRAM_ID,
+      transactionType: "conceptual_allocation",
+      isPhysicalMovement: false,
+      amount: "25000.00",
+      currency: "USD",
+      custodialAccountLabel: "Relational Dojo Fiscal Sponsor",
+      stewardId: ARIA_ID,
+      targetEntityId: FUND_STORY_ID,
+      notes: "Conceptual earmark to Story & Culture Fund.",
+    },
+    {
+      id: TX_3_ID,
+      programId: IV_PROGRAM_ID,
+      transactionType: "conceptual_allocation",
+      isPhysicalMovement: false,
+      amount: "15000.00",
+      currency: "USD",
+      custodialAccountLabel: "Relational Dojo Fiscal Sponsor",
+      stewardId: MARCUS_ID,
+      targetEntityId: FUND_SEED_ID,
+      notes: "Conceptual earmark to Regenerative Seed Pool.",
+    },
+    {
+      id: TX_4_ID,
+      programId: IV_PROGRAM_ID,
+      transactionType: "disbursement",
+      isPhysicalMovement: true,
+      amount: "6000.00",
+      currency: "USD",
+      custodialAccountLabel: "Relational Dojo Fiscal Sponsor",
+      stewardId: ARIA_ID,
+      sourceEntityId: FUND_STORY_ID,
+      targetEntityId: VENTURE_ATLAS_ID,
+      notes: "Tranche 1 physical disbursement to Commons Atlas.",
+    },
+  ];
+  total += txRows.length;
+  inserted += (
+    await db.insert(ivTransactions).values(txRows).onConflictDoNothing().returning({ id: ivTransactions.id })
+  ).length;
+
+  return { inserted, skipped: total - inserted };
+}
