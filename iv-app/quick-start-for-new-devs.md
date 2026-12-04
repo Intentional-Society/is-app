@@ -101,8 +101,9 @@ Styling uses **Tailwind**: the look comes from the words in `className="..."`. F
 2. Opened the IS home page (`src/app/page.tsx`) to copy its look: heading, greeting, labeled sections, card grid.
 3. Created `src/app/iv/page.tsx`. That one new file made the page exist at `/iv`.
 4. Added the Projects, Funds and Members sections with placeholder cards.
-5. Required sign-in: visitors who aren't signed in get sent to `/signin`.
-6. Added one line to `src/components/site-header.tsx` so "IV Dashboard" appears in the menu.
+5. Required sign-in with `requireUser()`, the shared check other signed-in pages use. Visitors who aren't signed in get sent to `/signin`.
+6. Added an "IV Dashboard" link to the menu in `src/components/site-header.tsx`.
+7. Limited both the page and the link to participants of the Intentional Ventures program (`src/server/iv.ts`). Anything merged goes live straight away, so an unfinished page for one group must stay hidden from everyone else.
 
 **Working with Claude Code:** describe the outcome you want in plain words. For example: "Add a placeholder dashboard at /iv with cards for projects, funds and members, styled like the home page." Then read what it changed before moving on.
 
@@ -135,7 +136,7 @@ In Claude Code, say **"commit this"**. It will:
 
 Messages follow the pattern `type(area): what changed`, for example `feat(iv): add placeholder IV dashboard at /iv`. Use `feat` for a new feature, `fix` for a bug fix, and `docs` for documentation.
 
-Before each commit, a check runs on its own and may reject badly formatted code. If it does, fix the problem and commit again.
+Before each commit, a check runs on its own. It fixes formatting for you and adds the fixes to the commit, so you never need to fix layout by hand. It only stops a commit for a problem it can't fix itself (a lint error). If that happens, fix the line it names and commit again.
 
 ---
 
@@ -149,7 +150,7 @@ After the PR opens:
 - Vercel builds a preview site. Its link appears on the PR page. Test your change there too.
 - Your reviewer leaves comments. Make the fixes, commit and push again, and the PR updates itself.
 
-Merging into `main`, which makes the change live, is a separate step. Type `/ship` in Claude Code only when the reviewer approves and every check is green.
+Merging into `main`, which makes the change live, is a separate step. Type `/shipit` in Claude Code only when the reviewer approves and every check is green. Type exactly `/shipit`: `/ship` is a different, built-in Claude Code command that never merges.
 
 ---
 

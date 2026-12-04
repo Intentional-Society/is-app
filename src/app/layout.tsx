@@ -66,7 +66,11 @@ export default async function RootLayout({
         <AuthProvider initialUser={user}>
           <QueryProvider>
             <NavigationHistory />
-            <SiteHeader displayName={me?.profile?.displayName ?? null} isAdmin={me?.profile?.isAdmin ?? false} />
+            <SiteHeader
+              displayName={me?.profile?.displayName ?? null}
+              isAdmin={me?.profile?.isAdmin ?? false}
+              isIvMember={me?.isIvMember ?? false}
+            />
             {children}
             <UpdateBanner />
           </QueryProvider>
