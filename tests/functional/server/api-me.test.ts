@@ -109,50 +109,54 @@ describe("GET /api/me", () => {
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
-      isIvMember: false,
+      isIvParticipant: false,
     });
     // Confirm the self-heal actually wrote a row.
     expect(await profileRow()).toBeDefined();
   });
 });
 
-describe("GET /api/me isIvMember", () => {
+describe("GET /api/me isIvParticipant", () => {
   // The slug is fixed, so the row is shared like weekly-web-updates: ensured,
-  // never deleted (the dev seed may own it), and restored after archiving.
+  // never deleted (the dev seed may own it). Each test starts it unarchived
+  // and afterEach puts back whatever archivedAt the developer's DB had.
   // Signups open as the seed sets them, so a local dev DB stays joinable.
   let ivProgramId: string;
-  const isIvMember = async () => ((await (await app.request("/api/me")).json()) as { isIvMember: boolean }).isIvMember;
+  let originalArchivedAt: Date | null;
+  const isIvParticipant = async () =>
+    ((await (await app.request("/api/me")).json()) as { isIvParticipant: boolean }).isIvParticipant;
+  const setArchivedAt = (archivedAt: Date | null) =>
+    db.update(programs).set({ archivedAt }).where(eq(programs.id, ivProgramId));
 
   beforeEach(async () => {
     await db
       .insert(programs)
       .values({ slug: IV_PROGRAM_SLUG, name: "Intentional Ventures", signupsOpen: true })
       .onConflictDoNothing({ target: programs.slug });
-    [{ id: ivProgramId }] = await db
-      .select({ id: programs.id })
+    [{ id: ivProgramId, archivedAt: originalArchivedAt }] = await db
+      .select({ id: programs.id, archivedAt: programs.archivedAt })
       .from(programs)
       .where(eq(programs.slug, IV_PROGRAM_SLUG));
+    await setArchivedAt(null);
     await insertProfile();
   });
 
+  afterEach(() => setArchivedAt(originalArchivedAt));
+
   it("is true for a current participant", async () => {
     await db.insert(profilePrograms).values({ profileId: testUserId, programId: ivProgramId });
-    expect(await isIvMember()).toBe(true);
+    expect(await isIvParticipant()).toBe(true);
   });
 
-  it("is false for a member who left", async () => {
+  it("is false for a participant who left", async () => {
     await db.insert(profilePrograms).values({ profileId: testUserId, programId: ivProgramId, leftAt: new Date() });
-    expect(await isIvMember()).toBe(false);
+    expect(await isIvParticipant()).toBe(false);
   });
 
   it("is false while the program is archived", async () => {
     await db.insert(profilePrograms).values({ profileId: testUserId, programId: ivProgramId });
-    await db.update(programs).set({ archivedAt: new Date() }).where(eq(programs.id, ivProgramId));
-    try {
-      expect(await isIvMember()).toBe(false);
-    } finally {
-      await db.update(programs).set({ archivedAt: null }).where(eq(programs.id, ivProgramId));
-    }
+    await setArchivedAt(new Date());
+    expect(await isIvParticipant()).toBe(false);
   });
 });
 

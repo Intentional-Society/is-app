@@ -69,7 +69,7 @@ export default async function RootLayout({
             <SiteHeader
               displayName={me?.profile?.displayName ?? null}
               isAdmin={me?.profile?.isAdmin ?? false}
-              isIvMember={me?.isIvMember ?? false}
+              isIvParticipant={me?.isIvParticipant ?? false}
             />
             {children}
             <UpdateBanner />

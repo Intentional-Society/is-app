@@ -403,8 +403,8 @@ const api = new Hono<{ Variables: ApiVariables }>()
   .get("/metrics", async (c) => c.json({ metrics: await getSystemMetrics() }))
   .get("/me", async (c) => {
     const user = c.get("user");
-    const [profile, isIvMember] = await Promise.all([getOrCreateOwnProfile(user), isIvParticipant(user.id)]);
-    return c.json({ id: user.id, email: user.email, profile, isIvMember });
+    const [profile, ivParticipant] = await Promise.all([getOrCreateOwnProfile(user), isIvParticipant(user.id)]);
+    return c.json({ id: user.id, email: user.email, profile, isIvParticipant: ivParticipant });
   })
   .put("/me", jsonBody(parseEditableProfile), async (c) => {
     const user = c.get("user");
