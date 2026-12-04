@@ -163,6 +163,7 @@ function MenuSheet({ displayName, isAdmin }: { displayName: string | null; isAdm
             <MenuLink href="/myweb">My web</MenuLink>
             <MenuLink href="/invites">Invite a friend</MenuLink>
             <MenuLink href="/about">About</MenuLink>
+            <MenuLink href="/iv">IV Dashboard</MenuLink>
             <a
               href="https://docs.google.com/forms/d/e/1FAIpQLScXhdSxbQ3LxjiYhqN2fmuyy66SK292rTYEZV3QaHgzn1eVjA/viewform?usp=dialog"
               target="_blank"
