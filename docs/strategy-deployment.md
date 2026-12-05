@@ -271,11 +271,18 @@ the in-app navigation through Link's `onNavigate` and loads the destination as a
 document instead, which pulls the latest bundle. Like the home safe-refresh, it skips
 the tier holds.
 
-This is safe by the home page's argument. An in-app navigation already unmounts the
-page being left, discarding its unsaved state, and the destination has not been touched
-yet, so the full load costs only the speed of a client-side transition, once per stale
-tab. Link keeps deciding which clicks are in-app navigations at all: a modified click
-(new tab) or a `download` link never reaches `onNavigate`.
+This is safe by the home page's argument, with one exception. An in-app navigation
+already unmounts the page being left, discarding its unsaved state, and the destination
+has not been touched yet. But an in-app navigation keeps the document, so a write still
+in flight finishes, where a full load makes the browser drop it. A write still sending
+(an avatar upload) then never reaches the server; one the server already has most
+likely completes, since our handlers ignore client disconnects, but its response is
+lost and no client code waiting on it runs. Every
+browser write goes through `trackedFetch` (`src/lib/pending-writes.ts`): `apiClient`,
+the Supabase browser client and the avatar uploader. While any write is pending,
+`FreshLink` navigates in-app, and the next click after it settles takes the full load.
+Link keeps deciding which clicks are in-app navigations at all: a modified click (new
+tab) or a `download` link never reaches `onNavigate`.
 
 The banner, the home safe-refresh and `FreshLink` read one shared result
 (`src/lib/live-version.ts`): the latest `/api/version` response, held in module state so

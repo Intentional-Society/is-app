@@ -129,3 +129,41 @@ test("a current tab's breadcrumb navigates in-app", async ({ page }) => {
   await page.waitForURL("**/me");
   expect(await sameDocument(page)).toBe(true);
 });
+
+test("a stale tab's nav click stays in-app while a write is in flight", async ({ page }) => {
+  await stubVersion(page, { id: STALE_ID, appVersion: OLD_APP_VERSION, urgentReleasedAt: EPOCH });
+
+  // Hold the slug form's save open until the test releases it, and answer it
+  // without touching the database.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/me", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await held;
+    await route.fulfill({ json: {} });
+  });
+
+  await gotoAndPoll(page, "/me#settings");
+  await page.getByLabel("Profile URL").fill("e2e-pending-write");
+  const saveSent = page.waitForRequest((req) => req.method() === "PUT" && req.url().endsWith("/api/me"));
+  await page.getByRole("button", { name: "Update URL" }).click();
+  await saveSent;
+
+  // A full load would cancel the save, so the click navigates in-app.
+  await markDocument(page);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "About" }).click();
+  await page.waitForURL("**/about");
+  expect(await sameDocument(page)).toBe(true);
+
+  // Once the save answers, the next click takes the full load.
+  const saveAnswered = page.waitForResponse((res) => res.request().method() === "PUT" && res.url().endsWith("/api/me"));
+  release();
+  await saveAnswered;
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Current intentions" }).click();
+  await page.waitForURL("**/intentions");
+  expect(await sameDocument(page)).toBe(false);
+});

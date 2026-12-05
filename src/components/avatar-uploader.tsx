@@ -8,6 +8,7 @@ import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { trackedFetch } from "@/lib/pending-writes";
 import { readJson } from "@/lib/read-json";
 
 const AVATAR_CLASS =
@@ -126,7 +127,7 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
       const ext = blob.type === "image/webp" ? "webp" : "jpg";
       form.append("file", blob, `avatar.${ext}`);
 
-      const res = await fetch("/api/me/avatar", { method: "POST", body: form, credentials: "include" });
+      const res = await trackedFetch("/api/me/avatar", { method: "POST", body: form, credentials: "include" });
       const { avatarUrl } = (await readJson(res, tryAgain("saving"))) as { avatarUrl: string };
 
       setUrl(avatarUrl);
@@ -140,7 +141,7 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
   const handleRemove = async () => {
     setStatus({ kind: "busy" });
     try {
-      const res = await fetch("/api/me/avatar", { method: "DELETE", credentials: "include" });
+      const res = await trackedFetch("/api/me/avatar", { method: "DELETE", credentials: "include" });
       if (!res.ok) throw new Error(tryAgain("removing"));
       setUrl(null);
       setStatus({ kind: "idle" });
