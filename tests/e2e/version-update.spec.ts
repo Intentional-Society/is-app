@@ -1,8 +1,9 @@
 import { expect, type Page, test } from "./helpers/fixtures";
 import { TIMEOUT_MS } from "./helpers/session";
 
-// The update banner and the home page's auto-refresh
-// (docs/strategy-deployment.md). Each test stubs /api/version as newer.
+// The update banner, the home page's auto-refresh, and nav links that load the
+// latest build (docs/strategy-deployment.md). Tests that need a stale tab stub
+// /api/version as newer.
 
 test.use({ user: "member" });
 
@@ -79,4 +80,90 @@ test("the home page auto-reloads a stale tab on arrival", async ({ page }) => {
       { timeout: TIMEOUT_MS },
     )
     .not.toBeNull();
+});
+
+// Set before a click and read after it: an in-app navigation keeps the
+// window, a full document load replaces it.
+const MARKER = "__e2eSameDocument";
+const markDocument = (page: Page) => page.evaluate((key) => Object.assign(window, { [key]: true }), MARKER);
+const sameDocument = (page: Page) => page.evaluate((key) => key in window, MARKER);
+
+// Each load's mount check must land before a click can see the result.
+const gotoAndPoll = async (page: Page, path: string) => {
+  const polled = page.waitForResponse("**/api/version");
+  await page.goto(path);
+  await polled;
+};
+
+test("a stale tab's breadcrumb and menu links load the latest build", async ({ page }) => {
+  // A patch-level newer deploy: below every banner hold, but a nav click
+  // still takes a full load.
+  await stubVersion(page, { id: STALE_ID, appVersion: OLD_APP_VERSION, urgentReleasedAt: EPOCH });
+
+  // Visiting /me first puts "← My page" on /about's breadcrumb.
+  await gotoAndPoll(page, "/me");
+  await gotoAndPoll(page, "/about");
+
+  await markDocument(page);
+  const mePolled = page.waitForResponse("**/api/version");
+  await page.getByRole("link", { name: "← My page" }).click();
+  await page.waitForURL("**/me");
+  expect(await sameDocument(page)).toBe(false);
+  await mePolled;
+
+  await markDocument(page);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  // SheetClose gives its menu links role="button".
+  await page.getByRole("dialog").getByRole("button", { name: "About" }).click();
+  await page.waitForURL("**/about");
+  expect(await sameDocument(page)).toBe(false);
+});
+
+test("a current tab's breadcrumb navigates in-app", async ({ page }) => {
+  // No stub: /api/version reports this build, so links stay client-side.
+  await gotoAndPoll(page, "/me");
+  await gotoAndPoll(page, "/about");
+
+  await markDocument(page);
+  await page.getByRole("link", { name: "← My page" }).click();
+  await page.waitForURL("**/me");
+  expect(await sameDocument(page)).toBe(true);
+});
+
+test("a stale tab's nav click stays in-app while a write is in flight", async ({ page }) => {
+  await stubVersion(page, { id: STALE_ID, appVersion: OLD_APP_VERSION, urgentReleasedAt: EPOCH });
+
+  // Hold the slug form's save open until the test releases it, and answer it
+  // without touching the database.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/me", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await held;
+    await route.fulfill({ json: {} });
+  });
+
+  await gotoAndPoll(page, "/me#settings");
+  await page.getByLabel("Profile URL").fill("e2e-pending-write");
+  const saveSent = page.waitForRequest((req) => req.method() === "PUT" && req.url().endsWith("/api/me"));
+  await page.getByRole("button", { name: "Update URL" }).click();
+  await saveSent;
+
+  // A full load would cancel the save, so the click navigates in-app.
+  await markDocument(page);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "About" }).click();
+  await page.waitForURL("**/about");
+  expect(await sameDocument(page)).toBe(true);
+
+  // Once the save answers, the next click takes the full load.
+  const saveAnswered = page.waitForResponse((res) => res.request().method() === "PUT" && res.url().endsWith("/api/me"));
+  release();
+  await saveAnswered;
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Current intentions" }).click();
+  await page.waitForURL("**/intentions");
+  expect(await sameDocument(page)).toBe(false);
 });
