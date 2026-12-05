@@ -1,10 +1,10 @@
 // Requests that change server state and haven't answered yet. Unloading the
-// document makes the browser drop them: one still sending (an avatar upload)
-// never reaches the server, and one the server already has loses its
-// response, so code waiting on it never runs. FreshLink holds back its full
-// load while any is pending (docs/strategy-deployment.md). Every browser write
-// goes through trackedFetch: apiClient, the Supabase browser client, and the
-// avatar uploader's form posts.
+// document makes the browser drop them, and one still sending (an avatar
+// upload) never reaches the server, so FreshLink holds back its full load
+// until every write has been answered (docs/strategy-deployment.md). After the
+// answer, a full load skips only client follow-up code, which the fresh page
+// rebuilds from server state. Every browser write goes through trackedFetch:
+// apiClient, the Supabase browser client, and the avatar uploader's form posts.
 let pending = 0;
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

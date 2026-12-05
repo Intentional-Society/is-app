@@ -276,8 +276,9 @@ already unmounts the page being left, discarding its unsaved state, and the dest
 has not been touched yet. But an in-app navigation keeps the document, so a write still
 in flight finishes, where a full load makes the browser drop it. A write still sending
 (an avatar upload) then never reaches the server; one the server already has most
-likely completes, since our handlers ignore client disconnects, but its response is
-lost and no client code waiting on it runs. Every
+likely completes, since our handlers ignore client disconnects. The guard lasts until
+the server answers; a full load after that skips only client follow-up code, which the
+fresh page rebuilds from server state. Every
 browser write goes through `trackedFetch` (`src/lib/pending-writes.ts`): `apiClient`,
 the Supabase browser client and the avatar uploader. While any write is pending,
 `FreshLink` navigates in-app, and the next click after it settles takes the full load.
