@@ -31,6 +31,13 @@ Everything else still stops the run or asks as usual: the suspicious-file blocke
 
 **Branch-switching policy.** If `[PR#|URL]` resolves to a PR on a branch different from the current checkout, `/shipit` **may** switch branches — but only after verifying the current branch's working tree is clean. If the tree is dirty, refuse with a suggestion to commit or stash; never auto-stash (see Stash safety below). `/pr` refuses to switch under all conditions; `/shipit` is the only Skill that switches.
 
+**Bot PRs.** A PR whose author (`gh pr view <N> --json author`) has `is_bot: true` and `login` of `app/dependabot` or `app/github-actions` is a bot PR: a Dependabot version bump, or a PR opened by one of this repo's own workflows (`npm-audit-fix.yml`), which CODEOWNERS guards. Key on those author fields, never on a title or branch name. `/shipit` leaves a bot PR's branch on GitHub, because a local rebase and force-push replace the bot's commits and Dependabot then stops rebasing the PR:
+
+- Step 2 does not switch branches, and step 3's pre-flight does not apply: the local checkout has nothing to do with the PR.
+- Step 5's freshness check is `gh pr view <N> --json mergeStateStatus`; when it reports `BEHIND`, run `gh pr update-branch <N>`, which merges `main` into the branch on GitHub. Step 6 has nothing to do: that push starts the fresh CI round step 8 waits for.
+- Step 11's someone-else's-PR check does not fire. Its head-moved check compares only against step 8's green commit, and its production-database check reads the changed files from `gh pr diff <N> --name-only`.
+- Step 13 has no local branch to delete.
+
 **No `--squash` flag.** Repo PR settings disable squash and rebase merging — only merge-commit is allowed. The merge command is always `gh pr merge --merge --delete-branch`. Re-enabling squash is a repo-policy decision, not a Skill flag.
 
 Natural-language phrasings ("ship it", "merge this PR") are guidance, not triggers. With `disable-model-invocation: true`, this Skill fires only on explicit `/shipit`.
@@ -108,7 +115,7 @@ Natural-language phrasings ("ship it", "merge this PR") are guidance, not trigge
     So on an opted-out machine, typing `/shipit` is the merge approval whenever you can honestly say the merge looks safe. Otherwise the gate's prompt is the question, and the description you write is what the human reads in it.
 
     **Doubt checks.** Run every check, opted out or not. Each hit is a doubt:
-    - **Someone else's PR.** The PR author (`gh pr view <N> --json author`) is not the account running `/shipit` (`gh api user --jq .login`).
+    - **Someone else's PR.** The PR author (`gh pr view <N> --json author`) is not the account running `/shipit` (`gh api user --jq .login`). A bot PR (see **Bot PRs** above) is exempt: its change comes from `.github/dependabot.yml` or a checked-in workflow, not from another person. The other checks still apply to it, and one that touches `.github/workflows/` still needs a code owner's approval before branch protection lets it merge.
     - **Changes requested.** The PR's `reviewDecision` is `CHANGES_REQUESTED`.
     - **Production database.** The PR adds or changes files under `drizzle/` or changes `src/server/schema.ts` (the production deploy runs `drizzle-kit migrate`), or this run dispatched a schema expand at step 7. Read the changed files from `git diff --name-only origin/main...HEAD` (local, and the same in a sandbox).
     - **Head moved.** The PR's head commit (`gh pr view <N> --json headRefOid`) differs from the commit whose checks went green at step 8, or from the local `git rev-parse HEAD`. The second case means the local branch isn't what will merge (someone pushed to the PR on GitHub), so the local diff the production-database check reads can't be trusted.
