@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 
 import { db } from "./db";
 import { comments, profiles, reactions, wishes } from "./schema";
@@ -75,8 +75,31 @@ export function parseWishUpdate(
   return result;
 }
 
+async function attachWishCounts<T extends { id: string }>(
+  wishList: T[],
+): Promise<(T & { reactionCount: number; commentCount: number })[]> {
+  if (wishList.length === 0) return wishList.map((w) => ({ ...w, reactionCount: 0, commentCount: 0 }));
+  const ids = wishList.map((w) => w.id);
+  const [reactionCounts, commentCounts] = await Promise.all([
+    db
+      .select({ id: reactions.reactableId, cnt: count() })
+      .from(reactions)
+      .where(and(eq(reactions.reactableType, "wishes"), inArray(reactions.reactableId, ids)))
+      .groupBy(reactions.reactableId),
+    db
+      .select({ id: comments.commentableId, cnt: count() })
+      .from(comments)
+      .where(and(eq(comments.commentableType, "wishes"), inArray(comments.commentableId, ids)))
+      .groupBy(comments.commentableId),
+  ]);
+  const rcMap = new Map(reactionCounts.map((r) => [r.id, r.cnt]));
+  const ccMap = new Map(commentCounts.map((c) => [c.id, c.cnt]));
+  return wishList.map((w) => ({ ...w, reactionCount: rcMap.get(w.id) ?? 0, commentCount: ccMap.get(w.id) ?? 0 }));
+}
+
 export async function listMyWishes(authorId: string) {
-  return db.select().from(wishes).where(eq(wishes.authorId, authorId)).orderBy(asc(wishes.createdAt));
+  const wishList = await db.select().from(wishes).where(eq(wishes.authorId, authorId)).orderBy(asc(wishes.createdAt));
+  return attachWishCounts(wishList);
 }
 
 export async function countActiveWishes(authorId: string): Promise<number> {
@@ -137,17 +160,18 @@ export async function deleteWish({ id, authorId }: { id: string; authorId: strin
 }
 
 export async function listActiveWishesForMember(profileId: string) {
-  return db
+  const wishList = await db
     .select()
     .from(wishes)
     .where(and(eq(wishes.authorId, profileId), eq(wishes.status, "active")))
     .orderBy(asc(wishes.createdAt));
+  return attachWishCounts(wishList);
 }
 
 // Returns up to 50 most recent active wishes from non-hidden, active members
 // other than the current user, with author info.
 export async function listAllActiveWishesForDiscover(excludeId: string) {
-  return db
+  const wishList = await db
     .select({
       id: wishes.id,
       title: wishes.title,
@@ -169,6 +193,7 @@ export async function listAllActiveWishesForDiscover(excludeId: string) {
     )
     .orderBy(desc(wishes.createdAt))
     .limit(50);
+  return attachWishCounts(wishList);
 }
 
 // Returns reaction counts per emoji and which ones the viewer has set.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronUp, CircleHelp, MessageCircle } from "lucide-react";
+import { LayoutList, MessageCircle, Shuffle, TreePine } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -39,6 +39,7 @@ import {
   wishesQueryKey,
   wishReactionsQueryKey,
 } from "./query-keys";
+import { WISH_POSITIONS, WishingTree } from "./wishing-tree";
 
 // Fixed reaction set.
 const REACTIONS = [
@@ -52,8 +53,8 @@ type ReactionKey = (typeof REACTIONS)[number]["key"];
 
 // Emerge animation helper — staggered per element index.
 const emerge = (i: number): CSSProperties => ({
-  animation: `wish-emerge 0.75s ease-out both`,
-  animationDelay: `${i * 150}ms`,
+  animation: `wish-emerge 0.9s ease-out both`,
+  animationDelay: `${150 + i * 120}ms`,
 });
 
 // ─── Shared interactions ──────────────────────────────────────────────────────
@@ -237,89 +238,90 @@ const TANZAKU_PALETTES = [
 type TanzakuPalette = (typeof TANZAKU_PALETTES)[number] | { bg: string; text: string };
 
 function wishPalette(id: string): (typeof TANZAKU_PALETTES)[number] {
-  const hash = [...id].reduce((acc, c) => acc + c.charCodeAt(0), 0);
-  return TANZAKU_PALETTES[hash % TANZAKU_PALETTES.length];
+  let h = 0;
+  for (const c of id) {
+    h = (h * 31 + c.charCodeAt(0)) | 0;
+  }
+  return TANZAKU_PALETTES[Math.abs(h) % TANZAKU_PALETTES.length];
 }
 
-// ─── Interaction strip ────────────────────────────────────────────────────────
+// ─── Wish detail dialog ───────────────────────────────────────────────────────
 
-function InteractionStrip({
+function WishDetailDialog({
   wishId,
+  title,
+  description,
+  status,
+  palette,
   currentUserId,
   isOwnWish,
+  open,
+  onClose,
   manageSlot,
 }: {
   wishId: string;
+  title: string;
+  description?: string | null;
+  status?: string;
+  palette: TanzakuPalette;
   currentUserId: string;
   isOwnWish: boolean;
+  open: boolean;
+  onClose: () => void;
   manageSlot?: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [showComments, setShowComments] = useState(false);
-  const [commentCount, setCommentCount] = useState<number | undefined>(undefined);
-
-  if (!expanded) {
-    return (
-      <button
-        type="button"
-        onClick={() => setExpanded(true)}
-        aria-label="React or comment"
-        className="flex w-full items-center justify-center gap-1 border-t border-black/10 pt-2 opacity-30 transition-opacity hover:opacity-60 dark:border-white/10"
-      >
-        {REACTIONS.map((r) => (
-          <span key={r.key} role="img" aria-label={r.label} className="text-sm leading-none">
-            {r.emoji}
-          </span>
-        ))}
-        <MessageCircle className="ml-1 size-3.5" />
-      </button>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-2 border-t border-black/10 pt-2 dark:border-white/10">
-        <WishReactions wishId={wishId} isOwnWish={isOwnWish} />
-        <div className="flex items-center">
-          <button
-            type="button"
-            onClick={() => setShowComments((v) => !v)}
-            aria-label={showComments ? "Hide comments" : "Show comments"}
-            className={[
-              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs transition-colors",
-              showComments
-                ? "bg-black/15 dark:bg-white/20"
-                : "text-foreground/50 hover:bg-black/[0.08] dark:hover:bg-white/[0.08]",
-            ].join(" ")}
-          >
-            <MessageCircle className="size-3.5" />
-            <span>Comment</span>
-            {commentCount !== undefined && commentCount > 0 && (
-              <span className="font-medium tabular-nums">{commentCount}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setExpanded(false);
-              setShowComments(false);
-            }}
-            aria-label="Collapse interactions"
-            className="ml-auto inline-flex items-center justify-center rounded-full p-1.5 text-foreground/30 transition-colors hover:bg-black/[0.08] hover:text-foreground/60 dark:hover:bg-white/[0.08]"
-          >
-            <ChevronUp className="size-4" />
-          </button>
-        </div>
-      </div>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!v) onClose();
+      }}
+    >
+      <DialogContent className="max-w-sm gap-0 overflow-hidden p-0 sm:max-w-md">
+        {/* Ribbon */}
+        <div
+          className="absolute left-1/2 top-0 h-5 w-[2px] -translate-x-1/2 bg-amber-400/80 dark:bg-amber-500/60"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute left-1/2 top-4 size-2.5 -translate-x-1/2 rounded-full border border-black/20 bg-background/90 shadow-sm dark:border-white/20"
+          aria-hidden="true"
+        />
 
-      {manageSlot && <div className="border-t border-black/10 pt-2 dark:border-white/10">{manageSlot}</div>}
-
-      {showComments && (
-        <div className="border-t border-black/10 pt-2 dark:border-white/10">
-          <WishCommentsList wishId={wishId} currentUserId={currentUserId} onCountChange={setCommentCount} />
+        {/* Colored header */}
+        <div className={`flex flex-col items-center gap-2 px-6 pb-5 pt-10 text-center ${palette.bg} ${palette.text}`}>
+          <DialogTitle className={`font-serif text-xl font-medium leading-snug ${palette.text}`}>{title}</DialogTitle>
+          {description && (
+            <DialogDescription className={`text-sm leading-relaxed opacity-70 ${palette.text}`}>
+              {description}
+            </DialogDescription>
+          )}
+          {status === "fulfilled" && (
+            <span className="mt-1 inline-flex items-center rounded-full bg-emerald-200/70 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
+              Fulfilled ✓
+            </span>
+          )}
+          {status === "archived" && (
+            <span className="mt-1 inline-flex items-center rounded-full bg-black/10 px-2 py-0.5 text-xs font-medium text-muted-foreground dark:bg-white/10">
+              Archived
+            </span>
+          )}
         </div>
-      )}
-    </div>
+
+        {/* Body: reactions + comments + manage */}
+        <div className="flex max-h-[55vh] flex-col gap-4 overflow-y-auto px-5 py-4">
+          <WishReactions wishId={wishId} isOwnWish={isOwnWish} />
+          <div className="flex flex-col gap-2 border-t border-border pt-3">
+            <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+              <MessageCircle className="size-3.5" />
+              <span>Comments</span>
+            </div>
+            <WishCommentsList wishId={wishId} currentUserId={currentUserId} />
+          </div>
+          {manageSlot && <div className="border-t border-border pt-3">{manageSlot}</div>}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -340,6 +342,7 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
 
   const [showCreate, setShowCreate] = useState(false);
   const [recentWishId, setRecentWishId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"tree" | "list">("tree");
 
   const wishes = query.data?.wishes ?? [];
   const currentWishes = wishes.filter((w) => w.status === "active");
@@ -354,28 +357,34 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
     setTimeout(() => setRecentWishId(null), 900);
   };
 
+  const handleStatusChange = (id: string) => {
+    setRecentWishId(id);
+    setTimeout(() => setRecentWishId(null), 900);
+  };
+
   return (
-    <div className="flex w-full flex-col">
-      {/* Instruction area — renders immediately, before wishes load --------- */}
-      <div className="flex min-h-[38vh] flex-col items-center justify-center gap-10 pb-8 text-center">
-        <div className="flex flex-col items-center gap-3">
-          <p style={emerge(0)} className="font-serif text-3xl leading-relaxed text-foreground/75 italic">
-            Take a breath.
-            <br />
-            What wish would you like to make?
-          </p>
-          <div style={emerge(2)}>
+    <div className="flex w-full flex-col gap-8">
+      {/* ── Wishing tree section — continuous background ───────────────────── */}
+      <section
+        className="w-full px-4 pb-6 pt-8 text-center [transition:background_500ms,color_500ms] bg-[#f8f8ef] dark:bg-[#172820]"
+        aria-label="The Wishing Tree"
+      >
+        {/* Heading row: title + ? popover + view toggle */}
+        <div className="relative mb-3 mt-2 flex items-start justify-center">
+          <div className="flex items-center gap-2">
+            <h1 className="font-serif text-2xl font-normal text-[#415b49] dark:text-[#dbe8d6]" style={emerge(0)}>
+              The Wishing Tree
+            </h1>
             <Popover>
               <PopoverTrigger
                 render={
                   <button
                     type="button"
-                    aria-label="What is a wish?"
-                    className="text-muted-foreground/60 transition-colors hover:text-muted-foreground"
+                    className="mt-2.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-[#89958a]/35 text-[8px] font-medium text-[#89958a]/65 transition-colors hover:border-[#89958a]/65 hover:text-[#89958a] dark:border-[#9fb3a0]/35 dark:text-[#9fb3a0]/55 dark:hover:border-[#9fb3a0]/65 dark:hover:text-[#9fb3a0]"
                   />
                 }
               >
-                <CircleHelp className="size-5" />
+                ?
               </PopoverTrigger>
               <PopoverContent side="bottom" className="w-80">
                 <PopoverHeader>
@@ -388,60 +397,62 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
               </PopoverContent>
             </Popover>
           </div>
+
+          {/* View toggle — absolute right so it doesn't shift the heading */}
+          <div className="absolute right-0 top-1 flex overflow-hidden rounded border border-[#3d4f39]/20 dark:border-[#b8cdb0]/20">
+            <button
+              type="button"
+              onClick={() => setViewMode("tree")}
+              title="Tree view"
+              className={[
+                "px-2 py-1.5 transition-colors",
+                viewMode === "tree"
+                  ? "bg-[#3d4f39]/10 text-[#3d4f39] dark:bg-[#b8cdb0]/10 dark:text-[#b8cdb0]"
+                  : "text-[#3d4f39]/45 hover:text-[#3d4f39]/70 dark:text-[#b8cdb0]/45 dark:hover:text-[#b8cdb0]/70",
+              ].join(" ")}
+            >
+              <TreePine className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              title="List view"
+              className={[
+                "border-l border-[#3d4f39]/20 px-2 py-1.5 transition-colors dark:border-[#b8cdb0]/20",
+                viewMode === "list"
+                  ? "bg-[#3d4f39]/10 text-[#3d4f39] dark:bg-[#b8cdb0]/10 dark:text-[#b8cdb0]"
+                  : "text-[#3d4f39]/45 hover:text-[#3d4f39]/70 dark:text-[#b8cdb0]/45 dark:hover:text-[#b8cdb0]/70",
+              ].join(" ")}
+            >
+              <LayoutList className="size-3.5" />
+            </button>
+          </div>
         </div>
 
-        <div style={emerge(5)}>
-          {atLimit ? (
-            <div className="max-w-sm rounded-xl border border-amber-300 bg-amber-50/60 px-6 py-5 text-sm dark:border-amber-700 dark:bg-amber-950/20">
-              <p className="font-medium text-amber-900 dark:text-amber-200">You&apos;ve reached your 30-wish limit.</p>
-              <p className="mt-1 text-amber-800 dark:text-amber-300">
-                Take some time to look back at what you&apos;ve wished for. Fulfil, archive, or simply sit with them
-                before making new ones.
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-3">
-              {nearLimit && (
-                <p className="text-sm text-muted-foreground">
-                  {30 - activeCount} wish{30 - activeCount !== 1 ? "es" : ""} remaining before the limit — consider
-                  looking back at your existing ones.
-                </p>
-              )}
-              <Button
-                type="button"
-                variant="primary"
-                className="px-10"
-                onClick={() => setShowCreate(true)}
-                disabled={showCreate || query.isPending}
-              >
-                Make a Wish
-              </Button>
-            </div>
-          )}
-        </div>
-      </div>
+        {/* Subtitle */}
+        <p className="mb-1 font-serif text-xs leading-relaxed text-[#89958a] dark:text-[#9fb3a0]" style={emerge(1)}>
+          A little space for what could be.
+          <br />
+          May our wishes grow together.
+        </p>
 
-      {showCreate && (
-        <div className="mx-auto w-full max-w-lg">
-          <CreateWishForm onDone={handleNewWish} />
-        </div>
-      )}
-
-      {/* Current wishes ---------------------------------------------------- */}
-      <section className="flex flex-col gap-4 pt-2" aria-labelledby="current-wishes-heading">
-        <h2 id="current-wishes-heading" className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Current Wishes
-        </h2>
+        {/* Tree or list */}
         {query.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <div className="flex h-[300px] items-center justify-center">
+            <p className="text-sm text-[#89958a] dark:text-[#9fb3a0]">Loading…</p>
+          </div>
         ) : query.isError ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="py-8 text-sm text-destructive">
             Couldn&apos;t load your wishes.
           </p>
+        ) : viewMode === "tree" ? (
+          <div style={emerge(3)}>
+            <WishTree wishes={currentWishes} currentUserId={currentUserId} onStatusChange={handleStatusChange} bare />
+          </div>
         ) : currentWishes.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No wishes yet. Make one!</p>
+          <p className="py-8 text-sm text-[#89958a] dark:text-[#9fb3a0]">No wishes yet. Make one!</p>
         ) : (
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <ul className="mx-auto mt-4 grid w-full max-w-2xl grid-cols-2 gap-x-3 gap-y-10 pt-4 text-left lg:grid-cols-4">
             {currentWishes.map((wish, i) => (
               <WishItem
                 key={wish.id}
@@ -449,22 +460,63 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
                 currentUserId={currentUserId}
                 isRecent={wish.id === recentWishId}
                 index={i}
-                onStatusChange={(id) => {
-                  setRecentWishId(id);
-                  setTimeout(() => setRecentWishId(null), 900);
-                }}
+                onStatusChange={handleStatusChange}
               />
             ))}
           </ul>
         )}
+
+        {/* Create form — appears inline below the tree/list */}
+        {showCreate && (
+          <div className="mx-auto mt-4 w-full max-w-lg text-left">
+            <CreateWishForm onDone={handleNewWish} />
+          </div>
+        )}
+
+        {/* Make a wish button / limit message */}
+        <div className="flex flex-wrap items-center justify-center gap-2.5 px-3 py-2 pb-3" style={emerge(2)}>
+          {atLimit ? (
+            <div className="max-w-sm rounded-lg border border-amber-300 bg-amber-50/60 px-6 py-5 text-left text-sm dark:border-amber-700 dark:bg-amber-950/20">
+              <p className="font-medium text-amber-900 dark:text-amber-200">You&apos;ve reached your 30-wish limit.</p>
+              <p className="mt-1 text-amber-800 dark:text-amber-300">
+                Take some time to look back at what you&apos;ve wished for. Fulfil, archive, or simply sit with them
+                before making new ones.
+              </p>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              className="rounded-full px-5 text-xs"
+              onClick={() => setShowCreate((v) => !v)}
+              disabled={query.isPending}
+            >
+              ＋ Make a wish
+            </Button>
+          )}
+        </div>
+
+        {nearLimit && (
+          <p className="mb-1 text-xs text-[#89958a] dark:text-[#9fb3a0]">
+            {30 - activeCount} wish{30 - activeCount !== 1 ? "es" : ""} remaining before the limit.
+          </p>
+        )}
+
+        {/* Wish count */}
+        {!query.isPending && !query.isError && (
+          <p className="text-xs text-[#89958a] dark:text-[#9fb3a0]">
+            {activeCount} wish{activeCount !== 1 ? "es" : ""} · growing together
+          </p>
+        )}
       </section>
 
+      {/* ── Past / fulfilled wishes — below the section ──────────────────── */}
       {!query.isPending && !query.isError && pastWishes.length > 0 && (
-        <section className="flex flex-col gap-4 pt-8" aria-labelledby="past-wishes-heading">
+        <section className="flex flex-col gap-4" aria-labelledby="past-wishes-heading">
           <h2 id="past-wishes-heading" className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
             Past / Fulfilled Wishes
           </h2>
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">
             {pastWishes.map((wish, i) => (
               <WishItem
                 key={wish.id}
@@ -472,10 +524,7 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
                 currentUserId={currentUserId}
                 isRecent={wish.id === recentWishId}
                 index={i}
-                onStatusChange={(id) => {
-                  setRecentWishId(id);
-                  setTimeout(() => setRecentWishId(null), 900);
-                }}
+                onStatusChange={handleStatusChange}
               />
             ))}
           </ul>
@@ -600,14 +649,21 @@ function WishItem({
   index?: number;
 }) {
   const queryClient = useQueryClient();
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [leavingReason, setLeavingReason] = useState<"default" | "fulfilled">("default");
 
   const triggerStatus = (status: "active" | "archived" | "fulfilled") => {
+    setLeavingReason(status === "fulfilled" ? "fulfilled" : "default");
     setLeaving(true);
-    setTimeout(() => {
-      statusMutation.mutate(status);
-    }, 280);
+    setDialogOpen(false);
+    setTimeout(
+      () => {
+        statusMutation.mutate(status);
+      },
+      status === "fulfilled" ? 450 : 280,
+    );
   };
 
   const statusMutation = useMutation({
@@ -630,7 +686,10 @@ function WishItem({
       const res = await apiClient.api.wishes[":id"].$delete({ param: { id: wish.id } });
       if (!res.ok) throw new Error("Couldn't delete wish");
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: wishesQueryKey() }),
+    onSuccess: () => {
+      setDialogOpen(false);
+      return queryClient.invalidateQueries({ queryKey: wishesQueryKey() });
+    },
   });
 
   const busy = statusMutation.isPending || deleteMutation.isPending;
@@ -642,12 +701,16 @@ function WishItem({
       : wishPalette(wish.id);
 
   const animStyle: CSSProperties = leaving
-    ? { animation: "wish-out 0.28s ease-out both" }
+    ? {
+        animation: leavingReason === "fulfilled" ? "wish-fulfill 0.5s ease-out both" : "wish-out 0.28s ease-out both",
+      }
     : isRecent
       ? { animation: "wish-in 0.5s ease-out both" }
       : emerge(index);
 
-  const manageActions = (
+  const manageSlot = editing ? (
+    <EditWishForm wish={wish} onDone={() => setEditing(false)} />
+  ) : (
     <div className="flex flex-wrap gap-1.5">
       {wish.status === "active" ? (
         <>
@@ -691,52 +754,93 @@ function WishItem({
     </div>
   );
 
+  const handleOpen = () => {
+    if (!leaving && !busy) setDialogOpen(true);
+  };
+
   return (
-    <li
-      className={`relative flex min-h-[300px] flex-col rounded-xl border border-[#D8D4DE] px-5 pb-5 pt-12 shadow-sm transition-[opacity,transform] duration-300 dark:border-[#494858] ${palette.bg}`}
-      style={animStyle}
-    >
-      {/* Ribbon string */}
-      <div className="absolute left-1/2 top-0 h-6 w-px -translate-x-1/2 bg-border/70" aria-hidden="true" />
-      {/* Hole */}
-      <div
-        className="absolute left-1/2 top-5 size-4 -translate-x-1/2 rounded-full border-2 border-border/50 bg-background/80"
-        aria-hidden="true"
-      />
+    <>
+      <li
+        className={`relative flex cursor-pointer flex-col rounded-[6px] border border-[#D8D4DE] px-4 pb-4 pt-8 transition-[opacity,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:border-[#494858] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
+        style={animStyle}
+        onClick={handleOpen}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleOpen();
+          }
+        }}
+        aria-label={`${wish.title} — open details`}
+      >
+        {/* Ribbon string — extends above the card */}
+        <div
+          className="absolute left-1/2 top-[-28px] h-10 w-[2px] -translate-x-1/2 bg-amber-400/80 dark:bg-amber-500/60"
+          aria-hidden="true"
+        />
+        {/* Hole */}
+        <div
+          className="absolute left-1/2 top-[6px] size-3 -translate-x-1/2 rounded-full border border-black/20 bg-background/90 shadow-sm dark:border-white/20"
+          aria-hidden="true"
+        />
 
-      {editing ? (
-        <EditWishForm wish={wish} onDone={() => setEditing(false)} />
-      ) : (
-        <>
-          <div className={`flex flex-1 flex-col items-center gap-3 pb-3 text-center ${palette.text}`}>
-            <span className="font-serif text-xl font-medium leading-snug">{wish.title}</span>
-            {wish.description && <span className="text-sm leading-relaxed opacity-70">{wish.description}</span>}
-            <div className="mt-auto flex flex-col items-center gap-1 pt-2">
-              {wish.status === "fulfilled" && (
-                <span className="inline-flex items-center rounded-full bg-emerald-200/70 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
-                  Fulfilled ✓
-                </span>
-              )}
-              {wish.status === "archived" && (
-                <span className="inline-flex items-center rounded-full bg-black/10 px-2 py-0.5 text-xs font-medium text-muted-foreground dark:bg-white/10">
-                  Archived
-                </span>
-              )}
-              <span className="text-xs opacity-50">
-                <LocalTime iso={wish.createdAt as unknown as string} />
+        <div className={`flex flex-1 flex-col items-center gap-3 pb-3 text-center ${palette.text}`}>
+          <span className="font-serif text-lg font-medium leading-snug">{wish.title}</span>
+          {wish.description && <span className="text-sm leading-relaxed opacity-70">{wish.description}</span>}
+          <div className="mt-auto flex flex-col items-center gap-1 pt-2">
+            {wish.status === "fulfilled" && (
+              <span className="inline-flex items-center rounded-full bg-emerald-200/70 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
+                Fulfilled ✓
               </span>
-            </div>
+            )}
+            {wish.status === "archived" && (
+              <span className="inline-flex items-center rounded-full bg-black/10 px-2 py-0.5 text-xs font-medium text-muted-foreground dark:bg-white/10">
+                Archived
+              </span>
+            )}
+            <span className="text-xs opacity-50">
+              <LocalTime iso={wish.createdAt as unknown as string} />
+            </span>
           </div>
+        </div>
 
-          <InteractionStrip
-            wishId={wish.id}
-            currentUserId={currentUserId}
-            isOwnWish={true}
-            manageSlot={manageActions}
-          />
-        </>
-      )}
-    </li>
+        {/* Count strip */}
+        <div className="flex items-center gap-1.5 border-t border-black/10 pt-2 text-xs text-foreground/50 dark:border-white/10">
+          {wish.reactionCount > 0 || wish.commentCount > 0 ? (
+            <>
+              {wish.reactionCount > 0 && (
+                <span>
+                  {wish.reactionCount} reaction{wish.reactionCount !== 1 ? "s" : ""}
+                </span>
+              )}
+              {wish.reactionCount > 0 && wish.commentCount > 0 && <span aria-hidden>·</span>}
+              {wish.commentCount > 0 && (
+                <span>
+                  {wish.commentCount} comment{wish.commentCount !== 1 ? "s" : ""}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="opacity-60">React or comment</span>
+          )}
+        </div>
+      </li>
+
+      <WishDetailDialog
+        wishId={wish.id}
+        title={wish.title}
+        description={wish.description}
+        status={wish.status}
+        palette={palette}
+        currentUserId={currentUserId}
+        isOwnWish={true}
+        open={dialogOpen}
+        onClose={() => {
+          setDialogOpen(false);
+          setEditing(false);
+        }}
+        manageSlot={manageSlot}
+      />
+    </>
   );
 }
 
@@ -799,6 +903,180 @@ function EditWishForm({ wish, onDone }: { wish: Wish; onDone: () => void }) {
   );
 }
 
+// ─── Tree view ───────────────────────────────────────────────────────────────
+
+function WishTree({
+  wishes,
+  currentUserId,
+  onStatusChange,
+  bare,
+}: {
+  wishes: Wish[];
+  currentUserId: string;
+  onStatusChange: (id: string) => void;
+  bare?: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+
+  const selectedWish = wishes.find((w) => w.id === selectedId) ?? null;
+
+  const statusMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: "active" | "archived" | "fulfilled" }) => {
+      const res = await apiClient.api.wishes[":id"].$patch({ param: { id }, json: { status } });
+      if (!res.ok) throw new Error("Couldn't update wish");
+    },
+    onSuccess: (_, vars) => {
+      onStatusChange(vars.id);
+      setSelectedId(null);
+      setEditing(false);
+      return queryClient.invalidateQueries({ queryKey: wishesQueryKey() });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiClient.api.wishes[":id"].$delete({ param: { id } });
+      if (!res.ok) throw new Error("Couldn't delete wish");
+    },
+    onSuccess: () => {
+      setSelectedId(null);
+      return queryClient.invalidateQueries({ queryKey: wishesQueryKey() });
+    },
+  });
+
+  const busy = statusMutation.isPending || deleteMutation.isPending;
+
+  if (wishes.length === 0) {
+    return <p className="text-sm text-muted-foreground">No wishes yet. Make one!</p>;
+  }
+
+  const manageSlot = selectedWish ? (
+    editing ? (
+      <EditWishForm wish={selectedWish} onDone={() => setEditing(false)} />
+    ) : (
+      <div className="flex flex-wrap gap-1.5">
+        {selectedWish.status === "active" ? (
+          <>
+            <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              onClick={() => statusMutation.mutate({ id: selectedWish.id, status: "fulfilled" })}
+            >
+              {statusMutation.variables?.status === "fulfilled" && statusMutation.isPending ? "Saving…" : "Fulfill"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              onClick={() => statusMutation.mutate({ id: selectedWish.id, status: "archived" })}
+            >
+              {statusMutation.variables?.status === "archived" && statusMutation.isPending ? "Saving…" : "Archive"}
+            </Button>
+            <DeleteButton
+              disabled={busy}
+              onConfirm={() => deleteMutation.mutate(selectedWish.id)}
+              isPending={deleteMutation.isPending}
+            />
+          </>
+        ) : (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              onClick={() => statusMutation.mutate({ id: selectedWish.id, status: "active" })}
+            >
+              {statusMutation.isPending ? "Saving…" : selectedWish.status === "fulfilled" ? "Unfulfill" : "Reopen"}
+            </Button>
+            {selectedWish.status === "archived" && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={busy}
+                onClick={() => statusMutation.mutate({ id: selectedWish.id, status: "fulfilled" })}
+              >
+                {statusMutation.variables?.status === "fulfilled" && statusMutation.isPending ? "Saving…" : "Fulfill"}
+              </Button>
+            )}
+            <DeleteButton
+              disabled={busy}
+              onConfirm={() => deleteMutation.mutate(selectedWish.id)}
+              isPending={deleteMutation.isPending}
+            />
+          </>
+        )}
+        {(statusMutation.isError || deleteMutation.isError) && (
+          <p role="alert" className="w-full text-sm text-destructive">
+            {statusMutation.error?.message ?? deleteMutation.error?.message}
+          </p>
+        )}
+      </div>
+    )
+  ) : null;
+
+  // Wishes beyond WISH_POSITIONS capacity shown as a grid below the tree
+  const overflow = wishes.slice(WISH_POSITIONS.length);
+
+  return (
+    <>
+      <WishingTree
+        wishes={wishes}
+        bare={bare}
+        onWishClick={(item) => {
+          const w = wishes.find((x) => x.id === item.id);
+          if (w) {
+            setSelectedId(w.id);
+            setEditing(false);
+          }
+        }}
+      />
+
+      {overflow.length > 0 && (
+        <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">
+          {overflow.map((wish, i) => (
+            <WishItem
+              key={wish.id}
+              wish={wish}
+              currentUserId={currentUserId}
+              isRecent={false}
+              index={i}
+              onStatusChange={onStatusChange}
+            />
+          ))}
+        </ul>
+      )}
+
+      {selectedWish && (
+        <WishDetailDialog
+          wishId={selectedWish.id}
+          title={selectedWish.title}
+          description={selectedWish.description}
+          status={selectedWish.status}
+          palette={wishPalette(selectedWish.id)}
+          currentUserId={currentUserId}
+          isOwnWish={true}
+          open={true}
+          onClose={() => {
+            setSelectedId(null);
+            setEditing(false);
+          }}
+          manageSlot={manageSlot}
+        />
+      )}
+    </>
+  );
+}
+
 // ─── Discover ────────────────────────────────────────────────────────────────
 
 const fetchDiscover = async () => {
@@ -842,18 +1120,29 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
   };
 
   return (
-    <div className="flex w-full flex-col gap-5">
-      {/* Header bar -------------------------------------------------------- */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+    <div className="flex w-full flex-col gap-6">
+      {/* Intro -------------------------------------------------------------- */}
+      <div className="w-full bg-[#f8f8ef] dark:bg-[#172820] px-4 py-8 text-center [transition:background_500ms,color_500ms]">
+        <h1 className="mb-3 mt-2 font-serif text-2xl font-normal text-[#415b49] dark:text-[#dbe8d6]" style={emerge(0)}>
+          What are we wishing for?
+        </h1>
+        <p className="font-serif text-xs leading-relaxed text-[#89958a] dark:text-[#9fb3a0]" style={emerge(1)}>
+          Explore what is alive in our community.
+          <br />
+          Perhaps there is a wish you can help bring to life.
+        </p>
+        <p className="mt-1 text-xs text-[#89958a] dark:text-[#9fb3a0]" style={emerge(2)}>
           {all.length === 0
             ? "No active wishes from other members yet."
             : `${all.length} active wish${all.length !== 1 ? "es" : ""} from the community`}
         </p>
         {all.length > 5 && (
-          <Button type="button" variant="secondary" size="sm" onClick={handleSpotlight}>
-            {spotlight ? "Shuffle again" : "Show me random wishes"}
-          </Button>
+          <div className="mt-4" style={emerge(3)}>
+            <Button type="button" variant="secondary" className="rounded-full px-5 text-xs" onClick={handleSpotlight}>
+              <Shuffle className="size-3.5" />
+              Surprise me
+            </Button>
+          </div>
         )}
       </div>
 
@@ -864,7 +1153,7 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
           className="rounded-xl border border-primary/25 bg-primary/5 p-4 dark:border-primary/15 dark:bg-primary/8"
         >
           <p className="mb-3 text-xs font-medium uppercase tracking-widest text-primary/70">✨ Just for you</p>
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">
             {spotlight.map((wish, i) => (
               <DiscoverWishCard
                 key={wish.id}
@@ -884,7 +1173,7 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
       {all.length > 0 && (
         <>
           {spotlight && <p className="text-xs text-muted-foreground">All wishes ↓</p>}
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">
             {all.map((wish, i) => (
               <DiscoverWishCard key={wish.id} wish={wish} currentUserId={currentUserId} index={i} />
             ))}
@@ -906,6 +1195,8 @@ function DiscoverWishCard({
   style?: CSSProperties;
   index?: number;
 }) {
+  const [dialogOpen, setDialogOpen] = useState(false);
+
   const initials = (wish.authorDisplayName ?? "?")
     .split(" ")
     .map((w) => w[0])
@@ -916,41 +1207,85 @@ function DiscoverWishCard({
   const palette = wishPalette(wish.id);
 
   return (
-    <li
-      className={`relative flex min-h-[300px] flex-col rounded-xl border border-[#D8D4DE] px-5 pb-5 pt-12 shadow-sm transition-shadow hover:shadow-md dark:border-[#494858] ${palette.bg}`}
-      style={style ?? emerge(index)}
-    >
-      {/* Ribbon string */}
-      <div className="absolute left-1/2 top-0 h-6 w-px -translate-x-1/2 bg-border/70" aria-hidden="true" />
-      {/* Hole */}
-      <div
-        className="absolute left-1/2 top-5 size-4 -translate-x-1/2 rounded-full border-2 border-border/50 bg-background/80"
-        aria-hidden="true"
-      />
+    <>
+      <li
+        className={`relative flex cursor-pointer flex-col rounded-[6px] border border-[#D8D4DE] px-4 pb-4 pt-8 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:border-[#494858] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
+        style={style ?? emerge(index)}
+        onClick={() => setDialogOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setDialogOpen(true);
+          }
+        }}
+        aria-label={`${wish.title} — open details`}
+      >
+        {/* Ribbon string — extends above the card */}
+        <div
+          className="absolute left-1/2 top-[-28px] h-10 w-[2px] -translate-x-1/2 bg-amber-400/80 dark:bg-amber-500/60"
+          aria-hidden="true"
+        />
+        {/* Hole */}
+        <div
+          className="absolute left-1/2 top-[6px] size-3 -translate-x-1/2 rounded-full border border-black/20 bg-background/90 shadow-sm dark:border-white/20"
+          aria-hidden="true"
+        />
 
-      {/* Wish content — centered */}
-      <div className={`flex flex-1 flex-col items-center gap-3 pb-3 text-center ${palette.text}`}>
-        <span className="font-serif text-xl font-medium leading-snug">{wish.title}</span>
-        {wish.description && <span className="text-sm leading-relaxed opacity-70">{wish.description}</span>}
-        <div className="mt-auto flex flex-col items-center gap-1 pt-2">
-          <div className="flex items-center gap-1.5">
-            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-black/10 text-[10px] font-semibold dark:bg-white/10">
-              {initials}
+        {/* Wish content — centered */}
+        <div className={`flex flex-1 flex-col items-center gap-3 pb-3 text-center ${palette.text}`}>
+          <span className="font-serif text-lg font-medium leading-snug">{wish.title}</span>
+          {wish.description && <span className="text-sm leading-relaxed opacity-70">{wish.description}</span>}
+          <div className="mt-auto flex flex-col items-center gap-1 pt-2">
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-black/10 text-[10px] font-semibold dark:bg-white/10">
+                {initials}
+              </span>
+              <Link
+                href={`/members/${wish.authorSlug ?? wish.authorId}#wishes`}
+                className="text-xs font-medium hover:underline"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {wish.authorDisplayName ?? "Member"}
+              </Link>
+            </div>
+            <span className="text-xs opacity-50">
+              <LocalTime iso={wish.createdAt as unknown as string} />
             </span>
-            <Link
-              href={`/members/${wish.authorSlug ?? wish.authorId}#wishes`}
-              className="text-xs font-medium hover:underline"
-            >
-              {wish.authorDisplayName ?? "Member"}
-            </Link>
           </div>
-          <span className="text-xs opacity-50">
-            <LocalTime iso={wish.createdAt as unknown as string} />
-          </span>
         </div>
-      </div>
 
-      <InteractionStrip wishId={wish.id} currentUserId={currentUserId} isOwnWish={wish.authorId === currentUserId} />
-    </li>
+        {/* Count strip */}
+        <div className="flex items-center gap-1.5 border-t border-black/10 pt-2 text-xs text-foreground/50 dark:border-white/10">
+          {wish.reactionCount > 0 || wish.commentCount > 0 ? (
+            <>
+              {wish.reactionCount > 0 && (
+                <span>
+                  {wish.reactionCount} reaction{wish.reactionCount !== 1 ? "s" : ""}
+                </span>
+              )}
+              {wish.reactionCount > 0 && wish.commentCount > 0 && <span aria-hidden>·</span>}
+              {wish.commentCount > 0 && (
+                <span>
+                  {wish.commentCount} comment{wish.commentCount !== 1 ? "s" : ""}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="opacity-60">React or comment</span>
+          )}
+        </div>
+      </li>
+
+      <WishDetailDialog
+        wishId={wish.id}
+        title={wish.title}
+        description={wish.description}
+        palette={palette}
+        currentUserId={currentUserId}
+        isOwnWish={wish.authorId === currentUserId}
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+      />
+    </>
   );
 }

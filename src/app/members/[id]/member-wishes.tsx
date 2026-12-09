@@ -1,17 +1,19 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronUp, MessageCircle } from "lucide-react";
+import { LayoutList, MessageCircle, TreePine } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import type { WishComment } from "@/lib/api-types";
 
 import { memberWishesQueryKey, wishCommentsQueryKey, wishReactionsQueryKey } from "../../wishes/query-keys";
+import { WishingTree } from "../../wishes/wishing-tree";
 
 const REACTIONS = [
   { key: "love", emoji: "❤️", label: "Love it!" },
@@ -198,83 +200,73 @@ const TANZAKU_PALETTES = [
 ] as const;
 
 function wishPalette(id: string): (typeof TANZAKU_PALETTES)[number] {
-  const hash = [...id].reduce((acc, c) => acc + c.charCodeAt(0), 0);
-  return TANZAKU_PALETTES[hash % TANZAKU_PALETTES.length];
+  let h = 0;
+  for (const c of id) {
+    h = (h * 31 + c.charCodeAt(0)) | 0;
+  }
+  return TANZAKU_PALETTES[Math.abs(h) % TANZAKU_PALETTES.length];
 }
 
-function InteractionStrip({
+function WishDetailDialog({
   wishId,
+  title,
+  description,
+  palette,
   currentUserId,
   isOwnWish,
+  open,
+  onClose,
 }: {
   wishId: string;
+  title: string;
+  description?: string | null;
+  palette: { bg: string; text: string };
   currentUserId: string;
   isOwnWish: boolean;
+  open: boolean;
+  onClose: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [showComments, setShowComments] = useState(false);
-  const [commentCount, setCommentCount] = useState<number | undefined>(undefined);
-
-  if (!expanded) {
-    return (
-      <button
-        type="button"
-        onClick={() => setExpanded(true)}
-        aria-label="React or comment"
-        className="flex w-full items-center justify-center gap-1 border-t border-black/10 pt-2 opacity-30 transition-opacity hover:opacity-60 dark:border-white/10"
-      >
-        {REACTIONS.map((r) => (
-          <span key={r.key} role="img" aria-label={r.label} className="text-sm leading-none">
-            {r.emoji}
-          </span>
-        ))}
-        <MessageCircle className="ml-1 size-3.5" />
-      </button>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-2 border-t border-black/10 pt-2 dark:border-white/10">
-        <WishReactions wishId={wishId} isOwnWish={isOwnWish} />
-        <div className="flex items-center">
-          <button
-            type="button"
-            onClick={() => setShowComments((v) => !v)}
-            aria-label={showComments ? "Hide comments" : "Show comments"}
-            className={[
-              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs transition-colors",
-              showComments
-                ? "bg-black/15 dark:bg-white/20"
-                : "text-foreground/50 hover:bg-black/[0.08] dark:hover:bg-white/[0.08]",
-            ].join(" ")}
-          >
-            <MessageCircle className="size-3.5" />
-            <span>Comment</span>
-            {commentCount !== undefined && commentCount > 0 && (
-              <span className="font-medium tabular-nums">{commentCount}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setExpanded(false);
-              setShowComments(false);
-            }}
-            aria-label="Collapse interactions"
-            className="ml-auto inline-flex items-center justify-center rounded-full p-1.5 text-foreground/30 transition-colors hover:bg-black/[0.08] hover:text-foreground/60 dark:hover:bg-white/[0.08]"
-          >
-            <ChevronUp className="size-4" />
-          </button>
-        </div>
-      </div>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!v) onClose();
+      }}
+    >
+      <DialogContent className="max-w-sm gap-0 overflow-hidden p-0 sm:max-w-md">
+        {/* Ribbon */}
+        <div
+          className="absolute left-1/2 top-0 h-5 w-[2px] -translate-x-1/2 bg-amber-400/80 dark:bg-amber-500/60"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute left-1/2 top-4 size-2.5 -translate-x-1/2 rounded-full border border-black/20 bg-background/90 shadow-sm dark:border-white/20"
+          aria-hidden="true"
+        />
 
-      {showComments && (
-        <div className="border-t border-black/10 pt-2 dark:border-white/10">
-          <WishCommentsList wishId={wishId} currentUserId={currentUserId} onCountChange={setCommentCount} />
+        {/* Colored header */}
+        <div className={`flex flex-col items-center gap-2 px-6 pb-5 pt-10 text-center ${palette.bg} ${palette.text}`}>
+          <DialogTitle className={`font-serif text-xl font-medium leading-snug ${palette.text}`}>{title}</DialogTitle>
+          {description && (
+            <DialogDescription className={`text-sm leading-relaxed opacity-70 ${palette.text}`}>
+              {description}
+            </DialogDescription>
+          )}
         </div>
-      )}
-    </div>
+
+        {/* Body: reactions + comments */}
+        <div className="flex max-h-[55vh] flex-col gap-4 overflow-y-auto px-5 py-4">
+          <WishReactions wishId={wishId} isOwnWish={isOwnWish} />
+          <div className="flex flex-col gap-2 border-t border-border pt-3">
+            <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+              <MessageCircle className="size-3.5" />
+              <span>Comments</span>
+            </div>
+            <WishCommentsList wishId={wishId} currentUserId={currentUserId} />
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -282,6 +274,15 @@ const fetchMemberWishes = async (profileId: string) => {
   const res = await apiClient.api.members[":id"].wishes.$get({ param: { id: profileId } });
   if (!res.ok) throw new Error("Couldn't load wishes");
   return res.json();
+};
+
+type MemberWish = {
+  id: string;
+  title: string;
+  description?: string | null;
+  reactionCount: number;
+  commentCount: number;
+  createdAt: unknown;
 };
 
 export function MemberWishesList({
@@ -293,6 +294,9 @@ export function MemberWishesList({
   isOwnProfile: boolean;
   currentUserId: string;
 }) {
+  const [viewMode, setViewMode] = useState<"tree" | "list">("tree");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
   const query = useQuery({
     queryKey: memberWishesQueryKey(profileId),
     queryFn: () => fetchMemberWishes(profileId),
@@ -301,17 +305,47 @@ export function MemberWishesList({
   if (query.isPending || query.isError) return <div id="wishes" />;
 
   const { wishes } = query.data;
+  const selectedWish = wishes.find((w) => w.id === selectedId);
 
   return (
-    <div id="wishes" className="flex w-full max-w-md flex-col gap-2">
+    <div id="wishes" className="flex w-full max-w-2xl flex-col gap-2">
       <div className="flex items-center justify-between">
         <h2 className="text-sm uppercase tracking-wide text-muted-foreground">Wishes</h2>
-        {isOwnProfile && (
-          <Link href="/wishes" className="text-xs text-muted-foreground underline hover:text-foreground">
-            Create / manage wishes
-          </Link>
-        )}
+        <div className="flex items-center gap-2">
+          {wishes.length > 0 && (
+            <div className="flex overflow-hidden rounded border border-border">
+              <button
+                type="button"
+                onClick={() => setViewMode("tree")}
+                title="Tree view"
+                className={[
+                  "px-2 py-0.5 text-sm transition-colors",
+                  viewMode === "tree" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+                ].join(" ")}
+              >
+                <TreePine size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                title="List view"
+                className={[
+                  "border-l border-border px-2 py-0.5 transition-colors",
+                  viewMode === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+                ].join(" ")}
+              >
+                <LayoutList size={14} />
+              </button>
+            </div>
+          )}
+          {isOwnProfile && (
+            <Link href="/wishes" className="text-xs text-muted-foreground underline hover:text-foreground">
+              Manage
+            </Link>
+          )}
+        </div>
       </div>
+
       {wishes.length === 0 ? (
         isOwnProfile ? (
           <p className="font-serif text-base">
@@ -323,35 +357,113 @@ export function MemberWishesList({
         ) : (
           <p className="font-serif text-base text-muted-foreground">No wishes right now.</p>
         )
+      ) : viewMode === "tree" ? (
+        <WishingTree wishes={wishes} onWishClick={(item) => setSelectedId(item.id)} />
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-10 pt-8 sm:grid-cols-4">
           {wishes.map((wish) => {
             const palette = wishPalette(wish.id);
             return (
-              <li
+              <MemberWishCard
                 key={wish.id}
-                className={`relative flex min-h-[240px] flex-col rounded-xl border border-[#D8D4DE] px-5 pb-5 pt-12 shadow-sm dark:border-[#494858] ${palette.bg}`}
-              >
-                {/* Ribbon string */}
-                <div className="absolute left-1/2 top-0 h-6 w-px -translate-x-1/2 bg-border/70" aria-hidden="true" />
-                {/* Hole */}
-                <div
-                  className="absolute left-1/2 top-5 size-4 -translate-x-1/2 rounded-full border-2 border-border/50 bg-background/80"
-                  aria-hidden="true"
-                />
-                <div className={`flex flex-1 flex-col items-center gap-3 pb-3 text-center ${palette.text}`}>
-                  <span className="font-serif text-lg font-medium leading-snug">{wish.title}</span>
-                  {wish.description && <span className="text-sm leading-relaxed opacity-70">{wish.description}</span>}
-                  <span className="mt-auto pt-2 text-xs opacity-50">
-                    <LocalTime iso={wish.createdAt as unknown as string} />
-                  </span>
-                </div>
-                <InteractionStrip wishId={wish.id} currentUserId={currentUserId} isOwnWish={isOwnProfile} />
-              </li>
+                wish={wish}
+                palette={palette}
+                currentUserId={currentUserId}
+                isOwnProfile={isOwnProfile}
+              />
             );
           })}
         </ul>
       )}
+
+      {selectedWish && (
+        <WishDetailDialog
+          wishId={selectedWish.id}
+          title={selectedWish.title}
+          description={selectedWish.description}
+          palette={wishPalette(selectedWish.id)}
+          currentUserId={currentUserId}
+          isOwnWish={isOwnProfile}
+          open={true}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
     </div>
+  );
+}
+
+function MemberWishCard({
+  wish,
+  palette,
+  currentUserId,
+  isOwnProfile,
+}: {
+  wish: MemberWish;
+  palette: { bg: string; text: string };
+  currentUserId: string;
+  isOwnProfile: boolean;
+}) {
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  return (
+    <>
+      <li
+        className={`relative flex cursor-pointer flex-col rounded-[6px] border border-[#D8D4DE] px-4 pb-4 pt-8 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:border-[#494858] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
+        onClick={() => setDialogOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setDialogOpen(true);
+          }
+        }}
+        aria-label={`${wish.title} — open details`}
+      >
+        <div
+          className="absolute left-1/2 top-[-28px] h-10 w-[2px] -translate-x-1/2 bg-amber-400/80 dark:bg-amber-500/60"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute left-1/2 top-[6px] size-3 -translate-x-1/2 rounded-full border border-black/20 bg-background/90 shadow-sm dark:border-white/20"
+          aria-hidden="true"
+        />
+        <div className={`flex flex-1 flex-col items-center gap-3 pb-3 text-center ${palette.text}`}>
+          <span className="font-serif text-lg font-medium leading-snug">{wish.title}</span>
+          {wish.description && <span className="text-sm leading-relaxed opacity-70">{wish.description}</span>}
+          <span className="mt-auto pt-2 text-xs opacity-50">
+            <LocalTime iso={wish.createdAt as unknown as string} />
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 border-t border-black/10 pt-2 text-xs text-foreground/50 dark:border-white/10">
+          {wish.reactionCount > 0 || wish.commentCount > 0 ? (
+            <>
+              {wish.reactionCount > 0 && (
+                <span>
+                  {wish.reactionCount} reaction{wish.reactionCount !== 1 ? "s" : ""}
+                </span>
+              )}
+              {wish.reactionCount > 0 && wish.commentCount > 0 && <span aria-hidden>·</span>}
+              {wish.commentCount > 0 && (
+                <span>
+                  {wish.commentCount} comment{wish.commentCount !== 1 ? "s" : ""}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="opacity-60">React or comment</span>
+          )}
+        </div>
+      </li>
+
+      <WishDetailDialog
+        wishId={wish.id}
+        title={wish.title}
+        description={wish.description}
+        palette={palette}
+        currentUserId={currentUserId}
+        isOwnWish={isOwnProfile}
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+      />
+    </>
   );
 }

@@ -145,6 +145,16 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* Wishing tree illustration tokens */
+  --wt-wood: #7a5230;
+  --wt-wood-dark: #5c3d20;
+  --wt-leaf-sage: #6b8f5a;
+  --wt-leaf-teal: #3d7a6e;
+  --wt-leaf-light: #a8c496;
+  --wt-blossom: #c97b8a;
+  --wt-blossom-light: #e8b4be;
+  --wt-ground: #9b7a52;
 }
 
 .dark {
@@ -183,6 +193,16 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+
+  /* Wishing tree illustration tokens — dark */
+  --wt-wood: #a07848;
+  --wt-wood-dark: #7a5830;
+  --wt-leaf-sage: #7fab6a;
+  --wt-leaf-teal: #4d9080;
+  --wt-leaf-light: #b8d4a8;
+  --wt-blossom: #d98a98;
+  --wt-blossom-light: #f0c4cc;
+  --wt-ground: #b08a60;
 }
 
 /* React Flow's zoom controls (the only xyflow chrome we render) follow
@@ -232,6 +252,99 @@
 }
 .is-mdxeditor [role="toolbar"] [role="combobox"] {
   width: 7rem;
+}
+
+/* Wishing tree widget ------------------------------------------------------ */
+.wt-container {
+  background: #f8f8ef;
+  border-radius: 1rem;
+  overflow: hidden;
+  transition: background 500ms ease;
+}
+.dark .wt-container {
+  background: #172820;
+}
+.dark .wt-canopy {
+  opacity: 0.78;
+  transition: opacity 400ms ease;
+}
+.wt-container svg {
+  display: block;
+  width: 100%;
+  max-width: 730px;
+  margin: auto;
+}
+.wt-wish-tag {
+  cursor: pointer;
+}
+.wt-card {
+  transition:
+    stroke 200ms ease,
+    stroke-width 200ms ease;
+}
+.wt-wish-tag:hover .wt-card,
+.wt-wish-tag:focus-visible .wt-card {
+  stroke: #8b9c75;
+  stroke-width: 1.5;
+}
+.wish-motion {
+  transform-box: view-box;
+  transform-origin: 0px 0px;
+}
+.wish-motion.hanging {
+  animation: hangWish 1200ms ease both;
+}
+.wish-motion.unhanging {
+  animation: unhangWish 650ms ease both;
+  pointer-events: none;
+}
+@keyframes hangWish {
+  0% {
+    opacity: 0;
+    transform: translateY(-35px) rotate(-12deg) scale(0.88);
+  }
+  28% {
+    opacity: 1;
+    transform: translateY(0) rotate(8deg) scale(1);
+  }
+  50% {
+    transform: rotate(-5deg);
+  }
+  70% {
+    transform: rotate(2.5deg);
+  }
+  85% {
+    transform: rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0);
+  }
+}
+@keyframes unhangWish {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0) scale(1);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-10px) rotate(-6deg) scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-40px) rotate(10deg) scale(0.88);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wt-container,
+  .wt-canopy,
+  .wt-card {
+    transition: none;
+  }
+  .wish-motion.hanging,
+  .wish-motion.unhanging {
+    animation-duration: 1ms;
+  }
 }
 
 /* Wishes page animations --------------------------------------------------- */
@@ -287,6 +400,140 @@
   100% {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wish-fulfill {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+}
+
+@keyframes wish-hang-in {
+  0% {
+    opacity: 0;
+    transform: rotate(-40deg);
+  }
+  55% {
+    opacity: 1;
+    transform: rotate(10deg);
+  }
+  75% {
+    transform: rotate(-5deg);
+  }
+  90% {
+    transform: rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes wish-hang-off {
+  0% {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(25deg);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(85deg) translateY(50%);
+  }
+}
+
+@keyframes wish-hang-off-fulfill {
+  0% {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(-8deg) scale(1.03);
+  }
+  70% {
+    transform: rotate(30deg) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(20deg) scale(0.7) translateY(40%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes wish-emerge {
+    from,
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+  @keyframes wish-in {
+    from,
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes wish-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  @keyframes wish-fulfill {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  @keyframes spotlight-pop {
+    from,
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes wish-hang-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes wish-hang-off {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes wish-hang-off-fulfill {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
   }
 }
 
