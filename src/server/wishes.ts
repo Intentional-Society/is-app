@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
 import { db } from "./db";
 import { comments, profiles, reactions, wishes } from "./schema";
@@ -69,10 +69,11 @@ export function parseWishUpdate(
     if (obj.description !== null && typeof obj.description !== "string") {
       return { error: "description must be a string or null" };
     }
-    if (typeof obj.description === "string" && obj.description.length > WISH_DESCRIPTION_MAX) {
+    const description = typeof obj.description === "string" ? obj.description.trim() || null : null;
+    if (description !== null && description.length > WISH_DESCRIPTION_MAX) {
       return { error: `description must be ${WISH_DESCRIPTION_MAX} characters or fewer` };
     }
-    result.description = typeof obj.description === "string" ? obj.description.trim() || null : null;
+    result.description = description;
   }
 
   if (obj.status !== undefined) {
@@ -91,26 +92,33 @@ export function parseWishUpdate(
 
 async function attachWishCounts<T extends { id: string }>(
   wishList: T[],
+  viewerId?: string,
 ): Promise<(T & { reactionCount: number; commentCount: number })[]> {
   if (wishList.length === 0) return wishList.map((w) => ({ ...w, reactionCount: 0, commentCount: 0 }));
   const ids = wishList.map((w) => w.id);
+  const reactionJoin = viewerId
+    ? and(
+        eq(reactions.authorId, profiles.id),
+        or(eq(reactions.authorId, viewerId), and(eq(profiles.hidden, false), isNull(profiles.deactivatedAt))),
+      )
+    : and(eq(reactions.authorId, profiles.id), eq(profiles.hidden, false), isNull(profiles.deactivatedAt));
+  const commentJoin = viewerId
+    ? and(
+        eq(comments.authorId, profiles.id),
+        or(eq(comments.authorId, viewerId), and(eq(profiles.hidden, false), isNull(profiles.deactivatedAt))),
+      )
+    : and(eq(comments.authorId, profiles.id), eq(profiles.hidden, false), isNull(profiles.deactivatedAt));
   const [reactionCounts, commentCounts] = await Promise.all([
     db
       .select({ id: reactions.reactableId, cnt: count() })
       .from(reactions)
-      .innerJoin(
-        profiles,
-        and(eq(reactions.authorId, profiles.id), eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
-      )
+      .innerJoin(profiles, reactionJoin)
       .where(and(eq(reactions.reactableType, "wishes"), inArray(reactions.reactableId, ids)))
       .groupBy(reactions.reactableId),
     db
       .select({ id: comments.commentableId, cnt: count() })
       .from(comments)
-      .innerJoin(
-        profiles,
-        and(eq(comments.authorId, profiles.id), eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
-      )
+      .innerJoin(profiles, commentJoin)
       .where(and(eq(comments.commentableType, "wishes"), inArray(comments.commentableId, ids)))
       .groupBy(comments.commentableId),
   ]);
@@ -121,7 +129,7 @@ async function attachWishCounts<T extends { id: string }>(
 
 export async function listMyWishes(authorId: string) {
   const wishList = await db.select().from(wishes).where(eq(wishes.authorId, authorId)).orderBy(asc(wishes.createdAt));
-  return attachWishCounts(wishList);
+  return attachWishCounts(wishList, authorId);
 }
 
 // Returns the wish if it belongs to the given author (ownership check only).
@@ -170,7 +178,38 @@ export async function createWish({
   title: string;
   description: string | null;
 }) {
-  const [wish] = await db.insert(wishes).values({ authorId, title, description }).returning();
+  // Atomic: lock the profile row so concurrent creates are serialized, then INSERT
+  // only if the count is still under 30. FOR UPDATE on the profile means a second
+  // concurrent request must wait for the first to commit before it re-reads the count.
+  const result = await db.execute<{
+    id: string;
+    author_id: string;
+    title: string;
+    description: string | null;
+    status: string;
+    created_at: string;
+    updated_at: string;
+  }>(sql`
+    WITH lock AS (
+      SELECT id FROM profiles WHERE id = ${authorId}::uuid FOR UPDATE
+    )
+    INSERT INTO wishes (id, author_id, title, description)
+    SELECT gen_random_uuid(), ${authorId}::uuid, ${title}, ${description}
+    FROM lock
+    WHERE (SELECT count(*) FROM wishes WHERE author_id = ${authorId}::uuid AND status = 'active') < 30
+    RETURNING *
+  `);
+  const row = result.rows[0];
+  if (!row) return { error: "wish_limit_reached" as const };
+  const wish = {
+    id: row.id,
+    authorId: row.author_id,
+    title: row.title,
+    description: row.description,
+    status: row.status as "active" | "archived" | "fulfilled",
+    createdAt: new Date(row.created_at),
+    updatedAt: new Date(row.updated_at),
+  };
   return { wish };
 }
 
@@ -192,33 +231,59 @@ export async function updateWish({
   if (description !== undefined) fields.description = description;
   if (status !== undefined) fields.status = status;
 
-  const [updated] = await db
-    .update(wishes)
-    .set(fields)
-    .where(and(eq(wishes.id, id), eq(wishes.authorId, authorId)))
-    .returning();
-  if (!updated) return { error: "not_found" as const };
+  // When reactivating, add an inline count check so the limit is enforced atomically.
+  const baseWhere = and(eq(wishes.id, id), eq(wishes.authorId, authorId));
+  const whereClause =
+    status === "active"
+      ? and(
+          baseWhere,
+          or(
+            eq(wishes.status, "active"),
+            sql`(SELECT count(*) FROM wishes WHERE author_id = ${authorId}::uuid AND status = 'active') < 30`,
+          ),
+        )
+      : baseWhere;
+
+  const [updated] = await db.update(wishes).set(fields).where(whereClause).returning();
+  if (!updated) {
+    // If reactivating and no row came back, check existence to tell limit from not_found.
+    if (status === "active") {
+      const exists = await getOwnWish(id, authorId);
+      if (exists) return { error: "wish_limit_reached" as const };
+    }
+    return { error: "not_found" as const };
+  }
   return { wish: updated };
 }
 
 export async function deleteWish({ id, authorId }: { id: string; authorId: string }) {
-  const existing = await getOwnWish(id, authorId);
-  if (!existing) return { error: "not_found" as const };
-  // Delete the wish first so concurrent reaction/comment requests will see 404 from getVisibleWish.
-  // Reactions and comments have no FK to wishes (polymorphic), so clean up manually afterward.
-  await db.delete(wishes).where(and(eq(wishes.id, id), eq(wishes.authorId, authorId)));
-  await db.delete(reactions).where(and(eq(reactions.reactableType, "wishes"), eq(reactions.reactableId, id)));
-  await db.delete(comments).where(and(eq(comments.commentableType, "wishes"), eq(comments.commentableId, id)));
+  // Single CTE so the orphan cleanup is atomic with the deletion: reactions/comments
+  // are only removed when del_wish returns a row (ownership check passed).
+  // A reaction or comment posted while this runs is covered — the wish disappears
+  // from getVisibleWish at commit time, leaving no orphan behind.
+  const result = await db.execute<{ id: string }>(sql`
+    WITH del_wish AS (
+      DELETE FROM wishes WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid RETURNING id
+    ),
+    del_reactions AS (
+      DELETE FROM reactions WHERE reactable_type = 'wishes' AND reactable_id IN (SELECT id FROM del_wish)
+    ),
+    del_comments AS (
+      DELETE FROM comments WHERE commentable_type = 'wishes' AND commentable_id IN (SELECT id FROM del_wish)
+    )
+    SELECT id FROM del_wish
+  `);
+  if (!result.rows[0]) return { error: "not_found" as const };
   return { ok: true as const };
 }
 
-export async function listActiveWishesForMember(profileId: string) {
+export async function listActiveWishesForMember(profileId: string, viewerId: string) {
   const wishList = await db
     .select()
     .from(wishes)
     .where(and(eq(wishes.authorId, profileId), eq(wishes.status, "active")))
     .orderBy(asc(wishes.createdAt));
-  return attachWishCounts(wishList);
+  return attachWishCounts(wishList, viewerId);
 }
 
 const DISCOVER_LIMIT = 50;
@@ -255,7 +320,7 @@ export async function listAllActiveWishesForDiscover(excludeId: string) {
       .innerJoin(profiles, eq(wishes.authorId, profiles.id))
       .where(visibilityWhere),
   ]);
-  const withCounts = await attachWishCounts(wishList);
+  const withCounts = await attachWishCounts(wishList, excludeId);
   return { wishes: withCounts, total: countRow?.total ?? 0 };
 }
 

@@ -685,15 +685,11 @@ function WishItem({
       statusMutation.mutate(status);
       return;
     }
+    // Archive/Fulfill: start animation and mutation simultaneously.
+    // Dialog stays open so any error is visible.
     setLeavingReason(status === "fulfilled" ? "fulfilled" : "default");
     setLeaving(true);
-    setDialogOpen(false);
-    setTimeout(
-      () => {
-        statusMutation.mutate(status);
-      },
-      status === "fulfilled" ? 450 : 280,
-    );
+    statusMutation.mutate(status);
   };
 
   const statusMutation = useMutation({
@@ -709,12 +705,16 @@ function WishItem({
         throw new Error("Couldn't update wish");
       }
     },
-    onSuccess: (_, status) => {
-      if (status === "active") setDialogOpen(false);
+    onSuccess: () => {
+      setDialogOpen(false);
+      setLeaving(false);
       onStatusChange(wish.id);
       return queryClient.invalidateQueries({ queryKey: wishesQueryKey() });
     },
-    onSettled: () => setLeaving(false),
+    onError: () => {
+      // Cancel the leave animation so the error message in the dialog is visible
+      setLeaving(false);
+    },
   });
 
   const deleteMutation = useMutation({
@@ -797,16 +797,8 @@ function WishItem({
   return (
     <>
       <li
-        className={`relative flex cursor-pointer flex-col rounded-[6px] border border-[#D8D4DE] px-4 pb-4 pt-8 transition-[opacity,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:border-[#494858] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
+        className={`relative flex flex-col rounded-[6px] border border-[#D8D4DE] px-4 pb-4 pt-8 transition-[opacity,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
         style={animStyle}
-        onClick={handleOpen}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleOpen();
-          }
-        }}
-        aria-label={`${wish.title} — open details`}
       >
         {/* Ribbon string — extends above the card */}
         <div
@@ -859,6 +851,13 @@ function WishItem({
             <span className="opacity-60">React or comment</span>
           )}
         </div>
+        {/* Overlay button: covers the whole card for keyboard/pointer access */}
+        <button
+          type="button"
+          className="absolute inset-0 cursor-pointer rounded-[6px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={handleOpen}
+          aria-label={`${wish.title} — open details`}
+        />
       </li>
 
       <WishDetailDialog
@@ -873,6 +872,8 @@ function WishItem({
         onClose={() => {
           setDialogOpen(false);
           setEditing(false);
+          statusMutation.reset();
+          deleteMutation.reset();
         }}
         manageSlot={manageSlot}
         onMutate={() => queryClient.invalidateQueries({ queryKey: wishesQueryKey() })}
@@ -1079,6 +1080,8 @@ function WishTree({
           if (w) {
             setSelectedId(w.id);
             setEditing(false);
+            statusMutation.reset();
+            deleteMutation.reset();
           }
         }}
       />
@@ -1111,6 +1114,8 @@ function WishTree({
           onClose={() => {
             setSelectedId(null);
             setEditing(false);
+            statusMutation.reset();
+            deleteMutation.reset();
           }}
           manageSlot={manageSlot}
           onMutate={() => queryClient.invalidateQueries({ queryKey: wishesQueryKey() })}
@@ -1144,7 +1149,7 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
     staleTime: HYDRATED_STALE_TIME,
   });
 
-  const [spotlight, setSpotlight] = useState<DiscoverWish[] | null>(null);
+  const [spotlightIds, setSpotlightIds] = useState<string[] | null>(null);
   const [spotlightKey, setSpotlightKey] = useState(0);
 
   if (query.isPending) return <p className="text-sm text-muted-foreground">Finding wishes…</p>;
@@ -1159,7 +1164,11 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
   const total = query.data.total;
 
   const handleSpotlight = () => {
-    setSpotlight(shuffle(all).slice(0, 5));
+    setSpotlightIds(
+      shuffle(all)
+        .slice(0, 5)
+        .map((w) => w.id),
+    );
     setSpotlightKey((k) => k + 1);
   };
 
@@ -1191,24 +1200,29 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
       </div>
 
       {/* Spotlight --------------------------------------------------------- */}
-      {spotlight && spotlight.length > 0 && (
+      {spotlightIds && spotlightIds.length > 0 && (
         <div
           key={spotlightKey}
           className="rounded-xl border border-primary/25 bg-primary/5 p-4 dark:border-primary/15 dark:bg-primary/8"
         >
           <p className="mb-3 text-xs font-medium uppercase tracking-widest text-primary/70">✨ Just for you</p>
           <ul className="grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">
-            {spotlight.map((wish, i) => (
-              <DiscoverWishCard
-                key={wish.id}
-                wish={wish}
-                currentUserId={currentUserId}
-                style={{
-                  animation: "spotlight-pop 0.45s ease-out both",
-                  animationDelay: `${i * 90}ms`,
-                }}
-              />
-            ))}
+            {spotlightIds.flatMap((id, i) => {
+              const wish = all.find((w) => w.id === id);
+              return wish
+                ? [
+                    <DiscoverWishCard
+                      key={wish.id}
+                      wish={wish}
+                      currentUserId={currentUserId}
+                      style={{
+                        animation: "spotlight-pop 0.45s ease-out both",
+                        animationDelay: `${i * 90}ms`,
+                      }}
+                    />,
+                  ]
+                : [];
+            })}
           </ul>
         </div>
       )}
@@ -1216,7 +1230,7 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
       {/* Full list --------------------------------------------------------- */}
       {all.length > 0 && (
         <>
-          {spotlight && <p className="text-xs text-muted-foreground">All wishes ↓</p>}
+          {spotlightIds && <p className="text-xs text-muted-foreground">All wishes ↓</p>}
           <ul className="grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">
             {all.map((wish, i) => (
               <DiscoverWishCard key={wish.id} wish={wish} currentUserId={currentUserId} index={i} />
@@ -1254,16 +1268,8 @@ function DiscoverWishCard({
   return (
     <>
       <li
-        className={`relative flex cursor-pointer flex-col rounded-[6px] border border-[#D8D4DE] px-4 pb-4 pt-8 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:border-[#494858] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
+        className={`relative flex flex-col rounded-[6px] border border-[#D8D4DE] px-4 pb-4 pt-8 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
         style={style ?? emerge(index)}
-        onClick={() => setDialogOpen(true)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setDialogOpen(true);
-          }
-        }}
-        aria-label={`${wish.title} — open details`}
       >
         {/* Ribbon string — extends above the card */}
         <div
@@ -1287,7 +1293,7 @@ function DiscoverWishCard({
               </span>
               <Link
                 href={`/members/${wish.authorSlug ?? wish.authorId}#wishes`}
-                className="text-xs font-medium hover:underline"
+                className="relative z-10 text-xs font-medium hover:underline"
                 onClick={(e) => e.stopPropagation()}
               >
                 {wish.authorDisplayName ?? "Member"}
@@ -1319,6 +1325,13 @@ function DiscoverWishCard({
             <span className="opacity-60">React or comment</span>
           )}
         </div>
+        {/* Overlay button: covers the whole card for keyboard/pointer access */}
+        <button
+          type="button"
+          className="absolute inset-0 cursor-pointer rounded-[6px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={() => setDialogOpen(true)}
+          aria-label={`${wish.title} — open details`}
+        />
       </li>
 
       <WishDetailDialog

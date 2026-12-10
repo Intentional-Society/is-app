@@ -111,12 +111,10 @@ import { getSystemMetrics } from "./system-metrics";
 import { parseResetRequest, resetE2EUsers } from "./test-reset";
 import {
   COMMENT_BODY_MAX,
-  countActiveWishes,
   createWish,
   createWishComment,
   deleteWish,
   deleteWishComment,
-  getOwnWish,
   getVisibleWish,
   isWishReactionEmoji,
   listActiveWishesForMember,
@@ -591,9 +589,8 @@ const api = new Hono<{ Variables: ApiVariables }>()
     const parsed = parseWishCreate(body);
     if ("error" in parsed) return c.json({ error: parsed.error }, 400);
     const user = c.get("user");
-    const activeCount = await countActiveWishes(user.id);
-    if (activeCount >= 30) return c.json({ error: "wish_limit_reached" }, 422);
     const result = await createWish({ authorId: user.id, ...parsed });
+    if ("error" in result) return c.json({ error: "wish_limit_reached" }, 422);
     return c.json({ wish: result.wish }, 201);
   })
   .patch(
@@ -608,17 +605,11 @@ const api = new Hono<{ Variables: ApiVariables }>()
       const id = c.req.param("id");
       if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
       const data = c.req.valid("json");
-      // Reactivating counts against the limit the same as creating.
-      if (data.status === "active") {
-        const current = await getOwnWish(id, user.id);
-        if (!current) return c.json({ error: "not_found" }, 404);
-        if (current.status !== "active") {
-          const activeCount = await countActiveWishes(user.id);
-          if (activeCount >= 30) return c.json({ error: "wish_limit_reached" }, 422);
-        }
-      }
       const result = await updateWish({ id, authorId: user.id, ...data });
-      if ("error" in result) return c.json({ error: result.error }, 404);
+      if ("error" in result) {
+        if (result.error === "wish_limit_reached") return c.json({ error: "wish_limit_reached" }, 422);
+        return c.json({ error: result.error }, 404);
+      }
       return c.json({ wish: result.wish });
     },
   )
@@ -708,7 +699,8 @@ const api = new Hono<{ Variables: ApiVariables }>()
     // Reuse the same visibility check as GET /members/:id — returns null for hidden/deactivated.
     const profile = await getProfileForMember(memberId);
     if (!profile) return c.json({ error: "not_found" }, 404);
-    const wishList = await listActiveWishesForMember(profile.id);
+    const user = c.get("user");
+    const wishList = await listActiveWishesForMember(profile.id, user.id);
     return c.json({ wishes: wishList });
   })
   .get("/programs", async (c) => {

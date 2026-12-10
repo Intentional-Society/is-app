@@ -425,15 +425,7 @@ function MemberWishCard({
   return (
     <>
       <li
-        className={`relative flex cursor-pointer flex-col rounded-[6px] border border-[#D8D4DE] px-4 pb-4 pt-8 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:border-[#494858] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
-        onClick={() => setDialogOpen(true)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setDialogOpen(true);
-          }
-        }}
-        aria-label={`${wish.title} — open details`}
+        className={`relative flex flex-col rounded-[6px] border border-[#D8D4DE] px-4 pb-4 pt-8 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
       >
         <div
           className="absolute left-1/2 top-[-28px] h-10 w-[2px] -translate-x-1/2 bg-amber-400/80 dark:bg-amber-500/60"
@@ -469,6 +461,13 @@ function MemberWishCard({
             <span className="opacity-60">React or comment</span>
           )}
         </div>
+        {/* Overlay button: covers the whole card for keyboard/pointer access */}
+        <button
+          type="button"
+          className="absolute inset-0 cursor-pointer rounded-[6px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={() => setDialogOpen(true)}
+          aria-label={`${wish.title} — open details`}
+        />
       </li>
 
       <WishDetailDialog
