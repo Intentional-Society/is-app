@@ -169,6 +169,29 @@ export async function countActiveWishes(authorId: string): Promise<number> {
   return row?.cnt ?? 0;
 }
 
+// Raw-row type returned by db.execute on the wishes table.
+type WishRow = {
+  id: string;
+  author_id: string;
+  title: string;
+  description: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+function mapWishRow(row: WishRow) {
+  return {
+    id: row.id,
+    authorId: row.author_id,
+    title: row.title,
+    description: row.description,
+    status: row.status as WishStatus,
+    createdAt: new Date(row.created_at),
+    updatedAt: new Date(row.updated_at),
+  };
+}
+
 export async function createWish({
   authorId,
   title,
@@ -178,39 +201,25 @@ export async function createWish({
   title: string;
   description: string | null;
 }) {
-  // Atomic: lock the profile row so concurrent creates are serialized, then INSERT
-  // only if the count is still under 30. FOR UPDATE on the profile means a second
-  // concurrent request must wait for the first to commit before it re-reads the count.
-  const result = await db.execute<{
-    id: string;
-    author_id: string;
-    title: string;
-    description: string | null;
-    status: string;
-    created_at: string;
-    updated_at: string;
-  }>(sql`
-    WITH lock AS (
-      SELECT id FROM profiles WHERE id = ${authorId}::uuid FOR UPDATE
+  // Atomically increment the active_wish_count counter on profiles, then INSERT.
+  // UPDATE re-reads the row value after acquiring its write lock, so two concurrent
+  // requests that both see count=29 are serialized: the second sees count=30 after
+  // the first commits and fails the < 30 check. FOR UPDATE + count(*) subquery does
+  // NOT work for this — the subquery uses the original READ COMMITTED snapshot.
+  const [row] = await db.execute<WishRow>(sql`
+    WITH inc AS (
+      UPDATE profiles
+      SET active_wish_count = active_wish_count + 1
+      WHERE id = ${authorId}::uuid AND active_wish_count < 30
+      RETURNING id
     )
     INSERT INTO wishes (id, author_id, title, description)
     SELECT gen_random_uuid(), ${authorId}::uuid, ${title}, ${description}
-    FROM lock
-    WHERE (SELECT count(*) FROM wishes WHERE author_id = ${authorId}::uuid AND status = 'active') < 30
+    FROM inc
     RETURNING *
   `);
-  const row = result.rows[0];
   if (!row) return { error: "wish_limit_reached" as const };
-  const wish = {
-    id: row.id,
-    authorId: row.author_id,
-    title: row.title,
-    description: row.description,
-    status: row.status as "active" | "archived" | "fulfilled",
-    createdAt: new Date(row.created_at),
-    updatedAt: new Date(row.updated_at),
-  };
-  return { wish };
+  return { wish: mapWishRow(row) };
 }
 
 export async function updateWish({
@@ -226,54 +235,97 @@ export async function updateWish({
   description?: string | null;
   status?: WishStatus;
 }) {
+  // Extra SET clauses for optional title/description changes.
+  const titleClause = title !== undefined ? sql`, title = ${title}` : sql``;
+  const descClause = description !== undefined ? sql`, description = ${description}` : sql``;
+
+  if (status === "active") {
+    // Reactivation: atomically increment the counter (same approach as createWish).
+    // The inner EXISTS ensures we only increment when the wish is currently inactive,
+    // so reactivating an already-active wish is a no-op that never touches the counter.
+    const [row] = await db.execute<WishRow>(sql`
+      WITH inc AS (
+        UPDATE profiles
+        SET active_wish_count = active_wish_count + 1
+        WHERE id = ${authorId}::uuid AND active_wish_count < 30
+          AND EXISTS (
+            SELECT 1 FROM wishes
+            WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid AND status != 'active'
+          )
+        RETURNING id
+      )
+      UPDATE wishes
+      SET status = 'active'${titleClause}${descClause}, updated_at = now()
+      WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid
+        AND (status = 'active' OR EXISTS (SELECT 1 FROM inc))
+      RETURNING *
+    `);
+    if (!row) {
+      const exists = await getOwnWish(id, authorId);
+      if (exists) return { error: "wish_limit_reached" as const };
+      return { error: "not_found" as const };
+    }
+    return { wish: mapWishRow(row) };
+  }
+
+  if (status === "archived" || status === "fulfilled") {
+    // Archive/Fulfill: only allowed from active. Decrement the counter when it succeeds.
+    const [row] = await db.execute<WishRow>(sql`
+      WITH upd AS (
+        UPDATE wishes
+        SET status = ${status}${titleClause}${descClause}, updated_at = now()
+        WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid AND status = 'active'
+        RETURNING *
+      ),
+      dec AS (
+        UPDATE profiles
+        SET active_wish_count = GREATEST(active_wish_count - 1, 0)
+        WHERE id = ${authorId}::uuid AND EXISTS (SELECT 1 FROM upd)
+      )
+      SELECT * FROM upd
+    `);
+    if (!row) return { error: "not_found" as const };
+    return { wish: mapWishRow(row) };
+  }
+
+  // No status change: title/description update only.
   const fields: Partial<typeof wishes.$inferInsert> = {};
   if (title !== undefined) fields.title = title;
   if (description !== undefined) fields.description = description;
-  if (status !== undefined) fields.status = status;
-
-  // When reactivating, add an inline count check so the limit is enforced atomically.
-  const baseWhere = and(eq(wishes.id, id), eq(wishes.authorId, authorId));
-  const whereClause =
-    status === "active"
-      ? and(
-          baseWhere,
-          or(
-            eq(wishes.status, "active"),
-            sql`(SELECT count(*) FROM wishes WHERE author_id = ${authorId}::uuid AND status = 'active') < 30`,
-          ),
-        )
-      : baseWhere;
-
-  const [updated] = await db.update(wishes).set(fields).where(whereClause).returning();
-  if (!updated) {
-    // If reactivating and no row came back, check existence to tell limit from not_found.
-    if (status === "active") {
-      const exists = await getOwnWish(id, authorId);
-      if (exists) return { error: "wish_limit_reached" as const };
-    }
-    return { error: "not_found" as const };
-  }
+  const [updated] = await db
+    .update(wishes)
+    .set(fields)
+    .where(and(eq(wishes.id, id), eq(wishes.authorId, authorId)))
+    .returning();
+  if (!updated) return { error: "not_found" as const };
   return { wish: updated };
 }
 
 export async function deleteWish({ id, authorId }: { id: string; authorId: string }) {
-  // Single CTE so the orphan cleanup is atomic with the deletion: reactions/comments
-  // are only removed when del_wish returns a row (ownership check passed).
-  // A reaction or comment posted while this runs is covered — the wish disappears
-  // from getVisibleWish at commit time, leaving no orphan behind.
-  const result = await db.execute<{ id: string }>(sql`
+  // Single CTE: orphan cleanup is conditional on the wish deletion succeeding
+  // (ownership check). Counter decrements only when the deleted wish was active.
+  const [row] = await db.execute<{ id: string }>(sql`
     WITH del_wish AS (
-      DELETE FROM wishes WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid RETURNING id
+      DELETE FROM wishes WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid
+      RETURNING id, status
+    ),
+    dec AS (
+      UPDATE profiles
+      SET active_wish_count = GREATEST(active_wish_count - 1, 0)
+      WHERE id = ${authorId}::uuid
+        AND EXISTS (SELECT 1 FROM del_wish WHERE status = 'active')
     ),
     del_reactions AS (
-      DELETE FROM reactions WHERE reactable_type = 'wishes' AND reactable_id IN (SELECT id FROM del_wish)
+      DELETE FROM reactions
+      WHERE reactable_type = 'wishes' AND reactable_id IN (SELECT id FROM del_wish)
     ),
     del_comments AS (
-      DELETE FROM comments WHERE commentable_type = 'wishes' AND commentable_id IN (SELECT id FROM del_wish)
+      DELETE FROM comments
+      WHERE commentable_type = 'wishes' AND commentable_id IN (SELECT id FROM del_wish)
     )
     SELECT id FROM del_wish
   `);
-  if (!result.rows[0]) return { error: "not_found" as const };
+  if (!row) return { error: "not_found" as const };
   return { ok: true as const };
 }
 

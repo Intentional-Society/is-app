@@ -707,12 +707,13 @@ function WishItem({
     },
     onSuccess: () => {
       setDialogOpen(false);
-      setLeaving(false);
+      // Don't reset `leaving` here — the card is about to unmount via query
+      // invalidation. Resetting it causes a pop-back before the list refetches.
       onStatusChange(wish.id);
       return queryClient.invalidateQueries({ queryKey: wishesQueryKey() });
     },
     onError: () => {
-      // Cancel the leave animation so the error message in the dialog is visible
+      // Cancel the leave animation so the error message in the dialog is visible.
       setLeaving(false);
     },
   });

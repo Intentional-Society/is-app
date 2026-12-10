@@ -59,6 +59,10 @@ export const profiles = pgTable("profiles", {
   // reactivate by clearing it. `hidden` is the admin's flag.
   deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
   hasPassword: boolean("has_password").notNull().default(false),
+  // Tracks the number of active wishes for atomic enforcement of the 30-wish
+  // limit in createWish and wish reactivation. Maintained by wishes.ts; never
+  // read by the query builder directly — just used as a lock target.
+  activeWishCount: integer("active_wish_count").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
