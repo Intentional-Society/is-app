@@ -36,12 +36,10 @@ export function parseWishCreate(body: unknown): { title: string; description: st
   if (obj.title.trim().length > WISH_TITLE_MAX) {
     return { error: `title must be ${WISH_TITLE_MAX} characters or fewer` };
   }
-  const description =
-    obj.description === undefined || obj.description === null
-      ? null
-      : typeof obj.description === "string"
-        ? obj.description
-        : null;
+  if (obj.description !== undefined && obj.description !== null && typeof obj.description !== "string") {
+    return { error: "description must be a string or null" };
+  }
+  const description = typeof obj.description === "string" ? obj.description.trim() || null : null;
   if (description !== null && description.length > WISH_DESCRIPTION_MAX) {
     return { error: `description must be ${WISH_DESCRIPTION_MAX} characters or fewer` };
   }
@@ -74,7 +72,7 @@ export function parseWishUpdate(
     if (typeof obj.description === "string" && obj.description.length > WISH_DESCRIPTION_MAX) {
       return { error: `description must be ${WISH_DESCRIPTION_MAX} characters or fewer` };
     }
-    result.description = obj.description as string | null;
+    result.description = typeof obj.description === "string" ? obj.description.trim() || null : null;
   }
 
   if (obj.status !== undefined) {
@@ -100,6 +98,10 @@ async function attachWishCounts<T extends { id: string }>(
     db
       .select({ id: reactions.reactableId, cnt: count() })
       .from(reactions)
+      .innerJoin(
+        profiles,
+        and(eq(reactions.authorId, profiles.id), eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
+      )
       .where(and(eq(reactions.reactableType, "wishes"), inArray(reactions.reactableId, ids)))
       .groupBy(reactions.reactableId),
     db
@@ -200,13 +202,13 @@ export async function updateWish({
 }
 
 export async function deleteWish({ id, authorId }: { id: string; authorId: string }) {
-  // Verify ownership first so we don't delete orphans for a wish that isn't ours.
   const existing = await getOwnWish(id, authorId);
   if (!existing) return { error: "not_found" as const };
-  // Reactions and comments have no FK to wishes (polymorphic), so delete them manually.
+  // Delete the wish first so concurrent reaction/comment requests will see 404 from getVisibleWish.
+  // Reactions and comments have no FK to wishes (polymorphic), so clean up manually afterward.
+  await db.delete(wishes).where(and(eq(wishes.id, id), eq(wishes.authorId, authorId)));
   await db.delete(reactions).where(and(eq(reactions.reactableType, "wishes"), eq(reactions.reactableId, id)));
   await db.delete(comments).where(and(eq(comments.commentableType, "wishes"), eq(comments.commentableId, id)));
-  await db.delete(wishes).where(and(eq(wishes.id, id), eq(wishes.authorId, authorId)));
   return { ok: true as const };
 }
 
@@ -262,6 +264,13 @@ export async function listWishReactions(wishId: string, viewerId: string) {
   const rows = await db
     .select({ emoji: reactions.emoji, authorId: reactions.authorId })
     .from(reactions)
+    .innerJoin(
+      profiles,
+      and(
+        eq(reactions.authorId, profiles.id),
+        or(eq(reactions.authorId, viewerId), and(eq(profiles.hidden, false), isNull(profiles.deactivatedAt))),
+      ),
+    )
     .where(and(eq(reactions.reactableType, "wishes"), eq(reactions.reactableId, wishId)));
 
   const counts: Record<WishReactionEmoji, number> = { love: 0, me_too: 0, supportive: 0, help: 0 };
@@ -303,7 +312,7 @@ export async function toggleWishReaction({
   return { added: true };
 }
 
-export async function listWishComments(wishId: string) {
+export async function listWishComments(wishId: string, viewerId: string) {
   return db
     .select({
       id: comments.id,
@@ -316,7 +325,10 @@ export async function listWishComments(wishId: string) {
     .from(comments)
     .innerJoin(
       profiles,
-      and(eq(comments.authorId, profiles.id), eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
+      and(
+        eq(comments.authorId, profiles.id),
+        or(eq(comments.authorId, viewerId), and(eq(profiles.hidden, false), isNull(profiles.deactivatedAt))),
+      ),
     )
     .where(and(eq(comments.commentableType, "wishes"), eq(comments.commentableId, wishId)))
     .orderBy(asc(comments.createdAt));
@@ -338,10 +350,17 @@ export async function createWishComment({
   return { comment };
 }
 
-export async function deleteWishComment({ id, authorId }: { id: string; authorId: string }) {
+export async function deleteWishComment({ id, authorId, wishId }: { id: string; authorId: string; wishId: string }) {
   const [deleted] = await db
     .delete(comments)
-    .where(and(eq(comments.id, id), eq(comments.authorId, authorId)))
+    .where(
+      and(
+        eq(comments.id, id),
+        eq(comments.authorId, authorId),
+        eq(comments.commentableType, "wishes"),
+        eq(comments.commentableId, wishId),
+      ),
+    )
     .returning();
   if (!deleted) return { error: "not_found" as const };
   return { ok: true as const };

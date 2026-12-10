@@ -669,7 +669,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
     const user = c.get("user");
     const wish = await getVisibleWish(id, user.id);
     if (!wish) return c.json({ error: "not_found" }, 404);
-    const comments = await listWishComments(id);
+    const comments = await listWishComments(id, user.id);
     return c.json({ comments });
   })
   .post(
@@ -698,7 +698,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
     const commentId = c.req.param("commentId");
     if (!isUuid(id) || !isUuid(commentId)) return c.json({ error: "not_found" }, 404);
     const user = c.get("user");
-    const result = await deleteWishComment({ id: commentId, authorId: user.id });
+    const result = await deleteWishComment({ id: commentId, authorId: user.id, wishId: id });
     if ("error" in result) return c.json({ error: result.error }, 404);
     return c.json({ ok: true });
   })

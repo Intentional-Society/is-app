@@ -680,6 +680,11 @@ function WishItem({
   const [leavingReason, setLeavingReason] = useState<"default" | "fulfilled">("default");
 
   const triggerStatus = (status: "active" | "archived" | "fulfilled") => {
+    if (status === "active") {
+      // Reopen: mutate with dialog open so errors (e.g. 422 limit) are visible
+      statusMutation.mutate(status);
+      return;
+    }
     setLeavingReason(status === "fulfilled" ? "fulfilled" : "default");
     setLeaving(true);
     setDialogOpen(false);
@@ -704,7 +709,8 @@ function WishItem({
         throw new Error("Couldn't update wish");
       }
     },
-    onSuccess: () => {
+    onSuccess: (_, status) => {
+      if (status === "active") setDialogOpen(false);
       onStatusChange(wish.id);
       return queryClient.invalidateQueries({ queryKey: wishesQueryKey() });
     },
