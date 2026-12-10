@@ -35,7 +35,7 @@ describe("SiteHeader", () => {
     mockPathname = "/members";
     render(
       <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} />
+        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
       </AuthProvider>,
     );
     const home = screen.getByRole("link", { name: "Home" });
@@ -48,7 +48,7 @@ describe("SiteHeader", () => {
     mockPathname = "/welcome/profile";
     const { container } = render(
       <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} />
+        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
       </AuthProvider>,
     );
     expect(container).toBeEmptyDOMElement();
@@ -57,7 +57,7 @@ describe("SiteHeader", () => {
   it("renders nothing when there is no user", () => {
     const { container } = render(
       <AuthProvider initialUser={null}>
-        <SiteHeader displayName={null} isAdmin={false} />
+        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
       </AuthProvider>,
     );
     expect(container).toBeEmptyDOMElement();
@@ -66,7 +66,7 @@ describe("SiteHeader", () => {
   it("renders the menu trigger when a user is present", () => {
     render(
       <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} />
+        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
       </AuthProvider>,
     );
     expect(screen.getByRole("button", { name: /open menu/i })).toBeVisible();
@@ -76,7 +76,7 @@ describe("SiteHeader", () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     render(
       <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} />
+        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
       </AuthProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
@@ -87,7 +87,7 @@ describe("SiteHeader", () => {
   it("hides the Admin link when isAdmin is false", async () => {
     render(
       <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} />
+        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
       </AuthProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
@@ -98,17 +98,40 @@ describe("SiteHeader", () => {
   it("shows the Admin link when isAdmin is true", async () => {
     render(
       <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={true} />
+        <SiteHeader displayName={null} isAdmin={true} isIvParticipant={false} />
       </AuthProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
     expect(await screen.findByText("Admin dashboard")).toBeVisible();
   });
 
+  it("hides the IV Dashboard link from a non-participant, even an admin", async () => {
+    render(
+      <AuthProvider initialUser={user}>
+        <SiteHeader displayName={null} isAdmin={true} isIvParticipant={false} />
+      </AuthProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
+    await screen.findByText("Home");
+    expect(screen.queryByText("IV Dashboard")).toBeNull();
+  });
+
+  it("shows an IV Dashboard link to /iv for an IV participant", async () => {
+    render(
+      <AuthProvider initialUser={user}>
+        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={true} />
+      </AuthProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
+    const link = await screen.findByText("IV Dashboard");
+    expect(link).toBeVisible();
+    expect(link).toHaveAttribute("href", "/iv");
+  });
+
   it("shows an About link to /about", async () => {
     render(
       <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} />
+        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
       </AuthProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
@@ -121,7 +144,7 @@ describe("SiteHeader", () => {
   it("shows Give Feedback link that opens in a new tab", async () => {
     render(
       <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} />
+        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
       </AuthProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: /open menu/i }));

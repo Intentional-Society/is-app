@@ -35,7 +35,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import app from "@/server/api";
 import { runFirstProfileSaveForServer, runProfileResyncForServer } from "@/server/buttondown-runner";
 import { db } from "@/server/db";
-import { profiles } from "@/server/schema";
+import { IV_PROGRAM_SLUG } from "@/server/iv";
+import { profilePrograms, profiles, programs } from "@/server/schema";
 
 import { authAs, cleanup, createUser, deleteUserAndProfile, fakeUser, insertAuthUser, jsonInit } from "./helpers";
 
@@ -108,9 +109,54 @@ describe("GET /api/me", () => {
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
+      isIvParticipant: false,
     });
     // Confirm the self-heal actually wrote a row.
     expect(await profileRow()).toBeDefined();
+  });
+});
+
+describe("GET /api/me isIvParticipant", () => {
+  // The slug is fixed, so the row is shared like weekly-web-updates: ensured,
+  // never deleted (the dev seed may own it). Each test starts it unarchived
+  // and afterEach puts back whatever archivedAt the developer's DB had.
+  // Signups open as the seed sets them, so a local dev DB stays joinable.
+  let ivProgramId: string;
+  let originalArchivedAt: Date | null;
+  const isIvParticipant = async () =>
+    ((await (await app.request("/api/me")).json()) as { isIvParticipant: boolean }).isIvParticipant;
+  const setArchivedAt = (archivedAt: Date | null) =>
+    db.update(programs).set({ archivedAt }).where(eq(programs.id, ivProgramId));
+
+  beforeEach(async () => {
+    await db
+      .insert(programs)
+      .values({ slug: IV_PROGRAM_SLUG, name: "Intentional Ventures", signupsOpen: true })
+      .onConflictDoNothing({ target: programs.slug });
+    [{ id: ivProgramId, archivedAt: originalArchivedAt }] = await db
+      .select({ id: programs.id, archivedAt: programs.archivedAt })
+      .from(programs)
+      .where(eq(programs.slug, IV_PROGRAM_SLUG));
+    await setArchivedAt(null);
+    await insertProfile();
+  });
+
+  afterEach(() => setArchivedAt(originalArchivedAt));
+
+  it("is true for a current participant", async () => {
+    await db.insert(profilePrograms).values({ profileId: testUserId, programId: ivProgramId });
+    expect(await isIvParticipant()).toBe(true);
+  });
+
+  it("is false for a participant who left", async () => {
+    await db.insert(profilePrograms).values({ profileId: testUserId, programId: ivProgramId, leftAt: new Date() });
+    expect(await isIvParticipant()).toBe(false);
+  });
+
+  it("is false while the program is archived", async () => {
+    await db.insert(profilePrograms).values({ profileId: testUserId, programId: ivProgramId });
+    await setArchivedAt(new Date());
+    expect(await isIvParticipant()).toBe(false);
   });
 });
 
