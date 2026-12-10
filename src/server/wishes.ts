@@ -254,8 +254,9 @@ export async function updateWish({
     `);
     if (!row) {
       const exists = await getOwnWish(id, authorId);
-      if (exists) return { error: "wish_limit_reached" as const };
-      return { error: "not_found" as const };
+      if (!exists) return { error: "not_found" as const };
+      if (exists.status === "active") return { wish: exists }; // concurrent reopen already succeeded
+      return { error: "wish_limit_reached" as const };
     }
     return { wish: mapWishRow(row) };
   }
@@ -263,18 +264,19 @@ export async function updateWish({
   if (status === "archived" || status === "fulfilled") {
     // FOR UPDATE re-reads the current status after acquiring the row lock, so
     // snap.old_status is correct even when a concurrent request changed the row
-    // while this one waited. dec only decrements when the transition was from active.
+    // while this one waited. upd guards fulfilled→anything (idempotent ok; other
+    // blocked). dec only decrements when the transition was from active.
     const [row] = await db.execute<WishRow>(sql`
       WITH snap AS (
         SELECT status AS old_status FROM wishes
-        WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid AND status != 'fulfilled'
+        WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid
         FOR UPDATE
       ),
       upd AS (
         UPDATE wishes
         SET status = ${status}${titleClause}${descClause}, updated_at = now()
         WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid
-          AND EXISTS (SELECT 1 FROM snap)
+          AND EXISTS (SELECT 1 FROM snap WHERE old_status != 'fulfilled')
         RETURNING *
       ),
       dec AS (
@@ -285,7 +287,12 @@ export async function updateWish({
       )
       SELECT * FROM upd
     `);
-    if (!row) return { error: "not_found" as const };
+    if (!row) {
+      const exists = await getOwnWish(id, authorId);
+      if (!exists) return { error: "not_found" as const };
+      if (exists.status === status) return { wish: exists }; // idempotent: concurrent request already set this status
+      return { error: "not_found" as const }; // fulfilled → different status, blocked
+    }
     return { wish: mapWishRow(row) };
   }
 
@@ -402,8 +409,8 @@ export async function listWishReactions(wishId: string, viewerId: string) {
 }
 
 // Toggle a reaction: add if absent, remove if present. Returns the new state.
-// Uses delete-first to avoid a 23505 unique-constraint violation when two
-// concurrent requests both try to add the same reaction simultaneously.
+// onConflictDoNothing on the INSERT guards against the 23505 unique-constraint
+// violation when two concurrent adds race.
 export async function toggleWishReaction({
   wishId,
   authorId,

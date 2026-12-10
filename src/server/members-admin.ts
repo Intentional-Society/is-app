@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, sql } from "drizzle-orm";
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -110,14 +110,24 @@ export const deleteMemberAccount = async (
   // invite reverts to unredeemed.
   await db.update(invites).set({ redeemedBy: null, redeemedAt: null }).where(eq(invites.redeemedBy, targetId));
 
-  // Polymorphic reactions/comments have no FK to wishes, so the wishes cascade
-  // won't clean them up. Delete them before the profile goes.
-  const wishIds = db.select({ id: wishes.id }).from(wishes).where(eq(wishes.authorId, targetId));
-  await db.delete(reactions).where(and(eq(reactions.reactableType, "wishes"), inArray(reactions.reactableId, wishIds)));
-  await db
-    .delete(comments)
-    .where(and(eq(comments.commentableType, "wishes"), inArray(comments.commentableId, wishIds)));
-
+  // Polymorphic reactions/comments have no FK to wishes, so a profile cascade
+  // (wish ON DELETE CASCADE) won't clean them up. Delete all three atomically in
+  // one statement — no orphan window — with explicit wish deletion before the
+  // profile DELETE so the lock order (wish → profile) matches updateWish/deleteWish
+  // and avoids a deadlock with concurrent wish mutations.
+  await db.execute(sql`
+    WITH del_reactions AS (
+      DELETE FROM reactions
+      WHERE reactable_type = 'wishes'
+        AND reactable_id IN (SELECT id FROM wishes WHERE author_id = ${targetId}::uuid)
+    ),
+    del_comments AS (
+      DELETE FROM comments
+      WHERE commentable_type = 'wishes'
+        AND commentable_id IN (SELECT id FROM wishes WHERE author_id = ${targetId}::uuid)
+    )
+    DELETE FROM wishes WHERE author_id = ${targetId}::uuid
+  `);
   await db.delete(profiles).where(eq(profiles.id, targetId));
 
   const { error } = await supabaseAdmin.auth.admin.deleteUser(targetId);
