@@ -477,10 +477,10 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
         <div className="flex flex-wrap items-center justify-center gap-2.5 px-3 py-2 pb-3" style={emerge(2)}>
           {atLimit ? (
             <div className="max-w-sm rounded-lg border border-amber-300 bg-amber-50/60 px-6 py-5 text-left text-sm dark:border-amber-700 dark:bg-amber-950/20">
-              <p className="font-medium text-amber-900 dark:text-amber-200">You&apos;ve reached your 30-wish limit.</p>
+              <p className="font-medium text-amber-900 dark:text-amber-200">Your tree is full for now.</p>
               <p className="mt-1 text-amber-800 dark:text-amber-300">
-                Take some time to look back at what you&apos;ve wished for. Fulfil, archive, or simply sit with them
-                before making new ones.
+                Tend to what&apos;s already here — fulfil a wish, let one go, or simply sit with what you&apos;re
+                carrying before adding more.
               </p>
             </div>
           ) : (
@@ -497,8 +497,8 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
         </div>
 
         {nearLimit && (
-          <p className="mb-1 text-xs text-[#89958a] dark:text-[#9fb3a0]">
-            {30 - activeCount} wish{30 - activeCount !== 1 ? "es" : ""} remaining before the limit.
+          <p className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50/80 px-3 py-1 text-xs font-medium text-amber-800 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-300">
+            ✦ Room for {30 - activeCount} more wish{30 - activeCount !== 1 ? "es" : ""}
           </p>
         )}
 

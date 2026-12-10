@@ -103,11 +103,11 @@ export async function listMyWishes(authorId: string) {
 }
 
 export async function countActiveWishes(authorId: string): Promise<number> {
-  const rows = await db
-    .select({ id: wishes.id })
+  const [row] = await db
+    .select({ cnt: count() })
     .from(wishes)
     .where(and(eq(wishes.authorId, authorId), eq(wishes.status, "active")));
-  return rows.length;
+  return row?.cnt ?? 0;
 }
 
 export async function createWish({
@@ -168,7 +168,9 @@ export async function listActiveWishesForMember(profileId: string) {
   return attachWishCounts(wishList);
 }
 
-// Returns up to 50 most recent active wishes from non-hidden, active members
+const DISCOVER_LIMIT = 50;
+
+// Returns most recent active wishes from non-hidden, active members
 // other than the current user, with author info.
 export async function listAllActiveWishesForDiscover(excludeId: string) {
   const wishList = await db
@@ -192,7 +194,7 @@ export async function listAllActiveWishesForDiscover(excludeId: string) {
       ),
     )
     .orderBy(desc(wishes.createdAt))
-    .limit(50);
+    .limit(DISCOVER_LIMIT);
   return attachWishCounts(wishList);
 }
 
@@ -206,9 +208,9 @@ export async function listWishReactions(wishId: string, viewerId: string) {
   const counts: Record<WishReactionEmoji, number> = { love: 0, me_too: 0, supportive: 0, help: 0 };
   const mine = new Set<WishReactionEmoji>();
   for (const row of rows) {
-    const key = row.emoji as WishReactionEmoji;
-    counts[key] = (counts[key] ?? 0) + 1;
-    if (row.authorId === viewerId) mine.add(key);
+    if (!isWishReactionEmoji(row.emoji)) continue;
+    counts[row.emoji] = (counts[row.emoji] ?? 0) + 1;
+    if (row.authorId === viewerId) mine.add(row.emoji);
   }
   return { counts, mine: [...mine] };
 }

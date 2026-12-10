@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 
 const SwitchToDiscoverCtx = createContext<(() => void) | undefined>(undefined);
 
@@ -9,15 +9,18 @@ export function useSwitchToDiscover() {
   return useContext(SwitchToDiscoverCtx);
 }
 
+const TABS = ["mine", "discover"] as const;
+type Tab = (typeof TABS)[number];
+
 export function WishesTabs({ myWishes, discover }: { myWishes: ReactNode; discover: ReactNode }) {
-  const [tab, setTab] = useState<"mine" | "discover">("mine");
-  const switchToDiscover = useMemo(() => () => setTab("discover"), []);
+  const [tab, setTab] = useState<Tab>("mine");
+  const switchToDiscover = useCallback(() => setTab("discover"), []);
 
   return (
     <SwitchToDiscoverCtx.Provider value={switchToDiscover}>
       <div className="flex w-full max-w-5xl flex-col gap-6">
         <div className="flex gap-1 rounded-lg border border-border bg-muted/40 p-1">
-          {(["mine", "discover"] as const).map((t) => (
+          {TABS.map((t) => (
             <button
               key={t}
               type="button"
