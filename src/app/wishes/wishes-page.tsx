@@ -127,11 +127,13 @@ function WishCommentsList({
   currentUserId,
   onCountChange,
   onMutate,
+  readOnly,
 }: {
   wishId: string;
   currentUserId: string;
   onCountChange?: (count: number) => void;
   onMutate?: () => void;
+  readOnly?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState("");
@@ -205,32 +207,34 @@ function WishCommentsList({
           <p className="text-sm">{c.body}</p>
         </div>
       ))}
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (draft.trim() && !addMutation.isPending) addMutation.mutate(draft.trim());
-        }}
-      >
-        <Textarea
-          aria-label="Comment"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Leave a comment…"
-          rows={2}
-          disabled={addMutation.isPending}
-        />
-        <div className="flex gap-2">
-          <Button type="submit" variant="secondary" size="xs" disabled={!draft.trim() || addMutation.isPending}>
-            {addMutation.isPending ? "Posting…" : "Post"}
-          </Button>
-        </div>
-        {addMutation.isError && (
-          <p role="alert" className="text-xs text-destructive">
-            {addMutation.error.message}
-          </p>
-        )}
-      </form>
+      {!readOnly && (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (draft.trim() && !addMutation.isPending) addMutation.mutate(draft.trim());
+          }}
+        >
+          <Textarea
+            aria-label="Comment"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Leave a comment…"
+            rows={2}
+            disabled={addMutation.isPending}
+          />
+          <div className="flex gap-2">
+            <Button type="submit" variant="secondary" size="xs" disabled={!draft.trim() || addMutation.isPending}>
+              {addMutation.isPending ? "Posting…" : "Post"}
+            </Button>
+          </div>
+          {addMutation.isError && (
+            <p role="alert" className="text-xs text-destructive">
+              {addMutation.error.message}
+            </p>
+          )}
+        </form>
+      )}
     </div>
   );
 }
@@ -327,7 +331,12 @@ function WishDetailDialog({
               <MessageCircle className="size-3.5" />
               <span>Comments</span>
             </div>
-            <WishCommentsList wishId={wishId} currentUserId={currentUserId} onMutate={onMutate} />
+            <WishCommentsList
+              wishId={wishId}
+              currentUserId={currentUserId}
+              onMutate={onMutate}
+              readOnly={status !== undefined && status !== "active"}
+            />
           </div>
           {manageSlot && <div className="border-t border-border pt-3">{manageSlot}</div>}
         </div>
@@ -688,7 +697,12 @@ function WishItem({
         param: { id: wish.id },
         json: { status },
       });
-      if (!res.ok) throw new Error("Couldn't update wish");
+      if (!res.ok) {
+        if (res.status === 422 && status === "active") {
+          throw new Error("You've reached the 30-wish limit. Fulfil or archive another wish to reopen this one.");
+        }
+        throw new Error("Couldn't update wish");
+      }
     },
     onSuccess: () => {
       onStatusChange(wish.id);
@@ -942,7 +956,12 @@ function WishTree({
   const statusMutation = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: "active" | "archived" | "fulfilled" }) => {
       const res = await apiClient.api.wishes[":id"].$patch({ param: { id }, json: { status } });
-      if (!res.ok) throw new Error("Couldn't update wish");
+      if (!res.ok) {
+        if (res.status === 422 && status === "active") {
+          throw new Error("You've reached the 30-wish limit. Fulfil or archive another wish to reopen this one.");
+        }
+        throw new Error("Couldn't update wish");
+      }
     },
     onSuccess: (_, vars) => {
       onStatusChange(vars.id);
@@ -1131,6 +1150,7 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
     );
 
   const all = query.data.wishes;
+  const total = query.data.total;
 
   const handleSpotlight = () => {
     setSpotlight(shuffle(all).slice(0, 5));
@@ -1150,9 +1170,9 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
           Perhaps there is a wish you can help bring to life.
         </p>
         <p className="mt-1 text-xs text-[#89958a] dark:text-[#9fb3a0]" style={emerge(2)}>
-          {all.length === 0
+          {total === 0
             ? "No active wishes from other members yet."
-            : `${all.length} active wish${all.length !== 1 ? "es" : ""} from the community`}
+            : `${total} active wish${total !== 1 ? "es" : ""} from the community`}
         </p>
         {all.length > 5 && (
           <div className="mt-4" style={emerge(3)}>

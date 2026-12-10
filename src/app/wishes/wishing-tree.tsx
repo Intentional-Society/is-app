@@ -413,7 +413,7 @@ function WishCard({
         {/* Title text */}
         {displayLines.map((line, j) => (
           <text
-            key={line}
+            key={j === 0 ? `first-${line}` : `second-${line}`}
             x={0}
             y={38 + j * 14}
             textAnchor="middle"

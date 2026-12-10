@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 
 import { db } from "./db";
 import { comments, profiles, reactions, wishes } from "./schema";
@@ -105,6 +105,10 @@ async function attachWishCounts<T extends { id: string }>(
     db
       .select({ id: comments.commentableId, cnt: count() })
       .from(comments)
+      .innerJoin(
+        profiles,
+        and(eq(comments.authorId, profiles.id), eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
+      )
       .where(and(eq(comments.commentableType, "wishes"), inArray(comments.commentableId, ids)))
       .groupBy(comments.commentableId),
   ]);
@@ -128,16 +132,19 @@ export async function getOwnWish(id: string, authorId: string) {
   return row ?? null;
 }
 
-// Returns the wish only when the author is not hidden or deactivated.
-// Used to gate reactions and comments so orphan writes can't accumulate
-// on wishes from invisible members.
-export async function getVisibleWish(id: string) {
+// Returns the wish when the author is visible (not hidden/deactivated).
+// The wish author always passes — a hidden member can still read and
+// interact with their own wishes.
+export async function getVisibleWish(id: string, viewerId: string) {
   const [row] = await db
     .select({ wish: wishes })
     .from(wishes)
     .innerJoin(
       profiles,
-      and(eq(wishes.authorId, profiles.id), eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
+      and(
+        eq(wishes.authorId, profiles.id),
+        or(eq(wishes.authorId, viewerId), and(eq(profiles.hidden, false), isNull(profiles.deactivatedAt))),
+      ),
     )
     .where(eq(wishes.id, id))
     .limit(1);
@@ -215,31 +222,39 @@ export async function listActiveWishesForMember(profileId: string) {
 const DISCOVER_LIMIT = 50;
 
 // Returns most recent active wishes from non-hidden, active members
-// other than the current user, with author info.
+// other than the current user, with author info, plus a total count so
+// the UI can show an accurate number even when results are capped.
 export async function listAllActiveWishesForDiscover(excludeId: string) {
-  const wishList = await db
-    .select({
-      id: wishes.id,
-      title: wishes.title,
-      description: wishes.description,
-      createdAt: wishes.createdAt,
-      authorId: profiles.id,
-      authorDisplayName: profiles.displayName,
-      authorSlug: profiles.slug,
-    })
-    .from(wishes)
-    .innerJoin(profiles, eq(wishes.authorId, profiles.id))
-    .where(
-      and(
-        eq(wishes.status, "active"),
-        ne(profiles.id, excludeId),
-        eq(profiles.hidden, false),
-        isNull(profiles.deactivatedAt),
-      ),
-    )
-    .orderBy(desc(wishes.createdAt))
-    .limit(DISCOVER_LIMIT);
-  return attachWishCounts(wishList);
+  const visibilityWhere = and(
+    eq(wishes.status, "active"),
+    ne(profiles.id, excludeId),
+    eq(profiles.hidden, false),
+    isNull(profiles.deactivatedAt),
+  );
+  const [wishList, [countRow]] = await Promise.all([
+    db
+      .select({
+        id: wishes.id,
+        title: wishes.title,
+        description: wishes.description,
+        createdAt: wishes.createdAt,
+        authorId: profiles.id,
+        authorDisplayName: profiles.displayName,
+        authorSlug: profiles.slug,
+      })
+      .from(wishes)
+      .innerJoin(profiles, eq(wishes.authorId, profiles.id))
+      .where(visibilityWhere)
+      .orderBy(desc(wishes.createdAt))
+      .limit(DISCOVER_LIMIT),
+    db
+      .select({ total: count() })
+      .from(wishes)
+      .innerJoin(profiles, eq(wishes.authorId, profiles.id))
+      .where(visibilityWhere),
+  ]);
+  const withCounts = await attachWishCounts(wishList);
+  return { wishes: withCounts, total: countRow?.total ?? 0 };
 }
 
 // Returns reaction counts per emoji and which ones the viewer has set.
@@ -299,7 +314,10 @@ export async function listWishComments(wishId: string) {
       authorSlug: profiles.slug,
     })
     .from(comments)
-    .innerJoin(profiles, eq(comments.authorId, profiles.id))
+    .innerJoin(
+      profiles,
+      and(eq(comments.authorId, profiles.id), eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
+    )
     .where(and(eq(comments.commentableType, "wishes"), eq(comments.commentableId, wishId)))
     .orderBy(asc(comments.createdAt));
 }

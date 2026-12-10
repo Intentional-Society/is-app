@@ -632,15 +632,15 @@ const api = new Hono<{ Variables: ApiVariables }>()
   })
   .get("/wishes/discover", async (c) => {
     const user = c.get("user");
-    const wishList = await listAllActiveWishesForDiscover(user.id);
-    return c.json({ wishes: wishList });
+    const result = await listAllActiveWishesForDiscover(user.id);
+    return c.json(result);
   })
   .get("/wishes/:id/reactions", async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
-    const wish = await getVisibleWish(id);
-    if (!wish) return c.json({ error: "not_found" }, 404);
     const user = c.get("user");
+    const wish = await getVisibleWish(id, user.id);
+    if (!wish) return c.json({ error: "not_found" }, 404);
     const result = await listWishReactions(id, user.id);
     return c.json(result);
   })
@@ -654,10 +654,10 @@ const api = new Hono<{ Variables: ApiVariables }>()
     async (c) => {
       const id = c.req.param("id");
       if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
-      const wish = await getVisibleWish(id);
+      const user = c.get("user");
+      const wish = await getVisibleWish(id, user.id);
       if (!wish) return c.json({ error: "not_found" }, 404);
       if (wish.status !== "active") return c.json({ error: "not_found" }, 404);
-      const user = c.get("user");
       if (wish.authorId === user.id) return c.json({ error: "forbidden" }, 403);
       const result = await toggleWishReaction({ wishId: id, authorId: user.id, emoji: c.req.valid("json").emoji });
       return c.json(result);
@@ -666,7 +666,8 @@ const api = new Hono<{ Variables: ApiVariables }>()
   .get("/wishes/:id/comments", async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
-    const wish = await getVisibleWish(id);
+    const user = c.get("user");
+    const wish = await getVisibleWish(id, user.id);
     if (!wish) return c.json({ error: "not_found" }, 404);
     const comments = await listWishComments(id);
     return c.json({ comments });
@@ -684,10 +685,10 @@ const api = new Hono<{ Variables: ApiVariables }>()
     async (c) => {
       const id = c.req.param("id");
       if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
-      const wish = await getVisibleWish(id);
+      const user = c.get("user");
+      const wish = await getVisibleWish(id, user.id);
       if (!wish) return c.json({ error: "not_found" }, 404);
       if (wish.status !== "active") return c.json({ error: "not_found" }, 404);
-      const user = c.get("user");
       const result = await createWishComment({ wishId: id, authorId: user.id, body: c.req.valid("json").body });
       return c.json({ comment: result.comment }, 201);
     },
