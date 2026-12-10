@@ -141,20 +141,6 @@
       "when": 1795577362734,
       "tag": "0019_wish_interactions",
       "breakpoints": true
-    },
-    {
-      "idx": 20,
-      "version": "7",
-      "when": 1796874598405,
-      "tag": "0020_exotic_leopardon",
-      "breakpoints": true
-    },
-    {
-      "idx": 21,
-      "version": "7",
-      "when": 1796927519751,
-      "tag": "0021_pink_prism",
-      "breakpoints": true
     }
   ]
 }

@@ -1,1 +1,0 @@
-ALTER TABLE "profiles" DROP COLUMN IF EXISTS "active_wish_count";
