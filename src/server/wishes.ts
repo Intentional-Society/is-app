@@ -161,29 +161,6 @@ export async function getVisibleWish(id: string, viewerId: string) {
   return row?.wish ?? null;
 }
 
-// Raw-row type returned by db.execute on the wishes table.
-type WishRow = {
-  id: string;
-  author_id: string;
-  title: string;
-  description: string | null;
-  status: string;
-  created_at: string;
-  updated_at: string;
-};
-
-function mapWishRow(row: WishRow) {
-  return {
-    id: row.id,
-    authorId: row.author_id,
-    title: row.title,
-    description: row.description,
-    status: row.status as WishStatus,
-    createdAt: new Date(row.created_at),
-    updatedAt: new Date(row.updated_at),
-  };
-}
-
 export async function createWish({
   authorId,
   title,
@@ -193,24 +170,15 @@ export async function createWish({
   title: string;
   description: string | null;
 }) {
-  // Atomically increment the counter and insert, in one statement.
-  // The UPDATE acquires a write lock on the profile row, so two concurrent
-  // requests at count=29 are serialized: the second sees count=30 after the
-  // first commits and fails the < 30 check.
-  const [row] = await db.execute<WishRow>(sql`
-    WITH inc AS (
-      UPDATE profiles
-      SET active_wish_count = active_wish_count + 1
-      WHERE id = ${authorId}::uuid AND active_wish_count < 30
-      RETURNING id
-    )
-    INSERT INTO wishes (id, author_id, title, description)
-    SELECT gen_random_uuid(), ${authorId}::uuid, ${title}, ${description}
-    FROM inc
-    RETURNING *
-  `);
-  if (!row) return { error: "wish_limit_reached" as const };
-  return { wish: mapWishRow(row) };
+  // Soft limit: count and insert are separate statements, so a concurrent
+  // create could push just past 30 — that's acceptable.
+  const [{ cnt }] = await db
+    .select({ cnt: count() })
+    .from(wishes)
+    .where(and(eq(wishes.authorId, authorId), eq(wishes.status, "active")));
+  if (cnt >= 30) return { error: "wish_limit_reached" as const };
+  const [wish] = await db.insert(wishes).values({ authorId, title, description }).returning();
+  return { wish };
 }
 
 export async function updateWish({
@@ -226,80 +194,52 @@ export async function updateWish({
   description?: string | null;
   status?: WishStatus;
 }) {
-  // Extra SET clauses for optional title/description changes.
-  const titleClause = title !== undefined ? sql`, title = ${title}` : sql``;
-  const descClause = description !== undefined ? sql`, description = ${description}` : sql``;
-
-  if (status === "active") {
-    // FOR UPDATE on the wish row serializes concurrent reactivations — the second
-    // request waits, re-reads status='active' after the first commits, and exits
-    // the EXISTS check without incrementing. Only one increment per transition.
-    const [row] = await db.execute<WishRow>(sql`
-      WITH inc AS (
-        UPDATE profiles
-        SET active_wish_count = active_wish_count + 1
-        WHERE id = ${authorId}::uuid AND active_wish_count < 30
-          AND EXISTS (
-            SELECT 1 FROM wishes
-            WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid AND status != 'active'
-            FOR UPDATE
-          )
-        RETURNING id
-      )
-      UPDATE wishes
-      SET status = 'active'${titleClause}${descClause}, updated_at = now()
-      WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid
-        AND (status = 'active' OR EXISTS (SELECT 1 FROM inc))
-      RETURNING *
-    `);
-    if (!row) {
-      const exists = await getOwnWish(id, authorId);
-      if (!exists) return { error: "not_found" as const };
-      if (exists.status === "active") return { wish: exists }; // concurrent reopen already succeeded
-      return { error: "wish_limit_reached" as const };
-    }
-    return { wish: mapWishRow(row) };
-  }
-
-  if (status === "archived" || status === "fulfilled") {
-    // FOR UPDATE re-reads the current status after acquiring the row lock, so
-    // snap.old_status is correct even when a concurrent request changed the row
-    // while this one waited. upd guards fulfilled→anything (idempotent ok; other
-    // blocked). dec only decrements when the transition was from active.
-    const [row] = await db.execute<WishRow>(sql`
-      WITH snap AS (
-        SELECT status AS old_status FROM wishes
-        WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid
-        FOR UPDATE
-      ),
-      upd AS (
-        UPDATE wishes
-        SET status = ${status}${titleClause}${descClause}, updated_at = now()
-        WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid
-          AND EXISTS (SELECT 1 FROM snap WHERE old_status != 'fulfilled')
-        RETURNING *
-      ),
-      dec AS (
-        UPDATE profiles
-        SET active_wish_count = GREATEST(active_wish_count - 1, 0)
-        WHERE id = ${authorId}::uuid
-          AND EXISTS (SELECT 1 FROM snap WHERE old_status = 'active')
-      )
-      SELECT * FROM upd
-    `);
-    if (!row) {
-      const exists = await getOwnWish(id, authorId);
-      if (!exists) return { error: "not_found" as const };
-      if (exists.status === status) return { wish: exists }; // idempotent: concurrent request already set this status
-      return { error: "not_found" as const }; // fulfilled → different status, blocked
-    }
-    return { wish: mapWishRow(row) };
-  }
-
-  // No status change: title/description update only.
   const fields: Partial<typeof wishes.$inferInsert> = {};
   if (title !== undefined) fields.title = title;
   if (description !== undefined) fields.description = description;
+
+  if (status === "active") {
+    // Soft limit: count and update are separate statements, so a concurrent
+    // reopen could push just past 30 — that's acceptable.
+    const [{ cnt }] = await db
+      .select({ cnt: count() })
+      .from(wishes)
+      .where(and(eq(wishes.authorId, authorId), eq(wishes.status, "active")));
+    if (cnt >= 30) {
+      const exists = await getOwnWish(id, authorId);
+      if (!exists) return { error: "not_found" as const };
+      if (exists.status === "active") return { wish: exists }; // already active
+      return { error: "wish_limit_reached" as const };
+    }
+    const [updated] = await db
+      .update(wishes)
+      .set({ ...fields, status: "active" })
+      .where(and(eq(wishes.id, id), eq(wishes.authorId, authorId), ne(wishes.status, "active")))
+      .returning();
+    if (!updated) {
+      const exists = await getOwnWish(id, authorId);
+      if (!exists) return { error: "not_found" as const };
+      return { wish: exists }; // already active (concurrent reopen)
+    }
+    return { wish: updated };
+  }
+
+  if (status === "archived" || status === "fulfilled") {
+    const [updated] = await db
+      .update(wishes)
+      .set({ ...fields, status })
+      .where(and(eq(wishes.id, id), eq(wishes.authorId, authorId), ne(wishes.status, "fulfilled")))
+      .returning();
+    if (!updated) {
+      const exists = await getOwnWish(id, authorId);
+      if (!exists) return { error: "not_found" as const };
+      if (exists.status === status) return { wish: exists }; // idempotent
+      return { error: "not_found" as const }; // fulfilled → different status, blocked
+    }
+    return { wish: updated };
+  }
+
+  // No status change: title/description update only.
   const [updated] = await db
     .update(wishes)
     .set(fields)
@@ -311,17 +251,12 @@ export async function updateWish({
 
 export async function deleteWish({ id, authorId }: { id: string; authorId: string }) {
   // Single CTE: orphan cleanup is conditional on the wish deletion succeeding
-  // (ownership check). Counter decrements only when the deleted wish was active.
+  // (ownership check). Reactions and comments have no FK to wishes, so the
+  // cascade won't reach them.
   const [row] = await db.execute<{ id: string }>(sql`
     WITH del_wish AS (
       DELETE FROM wishes WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid
-      RETURNING id, status
-    ),
-    dec AS (
-      UPDATE profiles
-      SET active_wish_count = GREATEST(active_wish_count - 1, 0)
-      WHERE id = ${authorId}::uuid
-        AND EXISTS (SELECT 1 FROM del_wish WHERE status = 'active')
+      RETURNING id
     ),
     del_reactions AS (
       DELETE FROM reactions
