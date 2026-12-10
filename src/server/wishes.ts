@@ -161,14 +161,6 @@ export async function getVisibleWish(id: string, viewerId: string) {
   return row?.wish ?? null;
 }
 
-export async function countActiveWishes(authorId: string): Promise<number> {
-  const [row] = await db
-    .select({ cnt: count() })
-    .from(wishes)
-    .where(and(eq(wishes.authorId, authorId), eq(wishes.status, "active")));
-  return row?.cnt ?? 0;
-}
-
 // Raw-row type returned by db.execute on the wishes table.
 type WishRow = {
   id: string;
@@ -201,11 +193,10 @@ export async function createWish({
   title: string;
   description: string | null;
 }) {
-  // Atomically increment the active_wish_count counter on profiles, then INSERT.
-  // UPDATE re-reads the row value after acquiring its write lock, so two concurrent
-  // requests that both see count=29 are serialized: the second sees count=30 after
-  // the first commits and fails the < 30 check. FOR UPDATE + count(*) subquery does
-  // NOT work for this — the subquery uses the original READ COMMITTED snapshot.
+  // Atomically increment the counter and insert, in one statement.
+  // The UPDATE acquires a write lock on the profile row, so two concurrent
+  // requests at count=29 are serialized: the second sees count=30 after the
+  // first commits and fails the < 30 check.
   const [row] = await db.execute<WishRow>(sql`
     WITH inc AS (
       UPDATE profiles
@@ -240,9 +231,9 @@ export async function updateWish({
   const descClause = description !== undefined ? sql`, description = ${description}` : sql``;
 
   if (status === "active") {
-    // Reactivation: atomically increment the counter (same approach as createWish).
-    // The inner EXISTS ensures we only increment when the wish is currently inactive,
-    // so reactivating an already-active wish is a no-op that never touches the counter.
+    // FOR UPDATE on the wish row serializes concurrent reactivations — the second
+    // request waits, re-reads status='active' after the first commits, and exits
+    // the EXISTS check without incrementing. Only one increment per transition.
     const [row] = await db.execute<WishRow>(sql`
       WITH inc AS (
         UPDATE profiles
@@ -251,6 +242,7 @@ export async function updateWish({
           AND EXISTS (
             SELECT 1 FROM wishes
             WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid AND status != 'active'
+            FOR UPDATE
           )
         RETURNING id
       )
@@ -269,18 +261,24 @@ export async function updateWish({
   }
 
   if (status === "archived" || status === "fulfilled") {
-    // Archive/Fulfill: only allowed from active. Decrement the counter when it succeeds.
+    // Decrement counter only when transitioning from active (not archived -> fulfilled).
+    // The inner SELECT reads from the same statement snapshot (before the update),
+    // so it captures the original status.
     const [row] = await db.execute<WishRow>(sql`
       WITH upd AS (
         UPDATE wishes
         SET status = ${status}${titleClause}${descClause}, updated_at = now()
-        WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid AND status = 'active'
+        WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid AND status != 'fulfilled'
         RETURNING *
       ),
       dec AS (
         UPDATE profiles
         SET active_wish_count = GREATEST(active_wish_count - 1, 0)
-        WHERE id = ${authorId}::uuid AND EXISTS (SELECT 1 FROM upd)
+        WHERE id = ${authorId}::uuid
+          AND EXISTS (SELECT 1 FROM upd)
+          AND EXISTS (
+            SELECT 1 FROM wishes WHERE id = ${id}::uuid AND status = 'active'
+          )
       )
       SELECT * FROM upd
     `);

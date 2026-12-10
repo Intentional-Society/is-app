@@ -178,6 +178,13 @@ try {
         VALUES (${profileId}, ${wish.title}, ${wish.description}, 'active')
       `;
     }
+    await sql`
+      UPDATE profiles SET active_wish_count = (
+        SELECT count(*) FROM wishes
+        WHERE wishes.author_id = profiles.id AND wishes.status = 'active'
+      )
+      WHERE id = ${profileId}
+    `;
     process.stdout.write(`  seeded ${wishes.length} wishes for ${profileId}\n`);
     seeded++;
   }
