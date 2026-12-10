@@ -24,7 +24,7 @@ const REACTIONS = [
 
 type ReactionKey = (typeof REACTIONS)[number]["key"];
 
-function WishReactions({ wishId, isOwnWish }: { wishId: string; isOwnWish: boolean }) {
+function WishReactions({ wishId, isOwnWish, onMutate }: { wishId: string; isOwnWish: boolean; onMutate?: () => void }) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: wishReactionsQueryKey(wishId),
@@ -44,7 +44,10 @@ function WishReactions({ wishId, isOwnWish }: { wishId: string; isOwnWish: boole
       if (!res.ok) throw new Error("failed");
       return res.json();
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: wishReactionsQueryKey(wishId) }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: wishReactionsQueryKey(wishId) });
+      onMutate?.();
+    },
   });
 
   const counts = (query.data?.counts ?? {}) as Record<string, number>;
@@ -88,10 +91,12 @@ function WishCommentsList({
   wishId,
   currentUserId,
   onCountChange,
+  onMutate,
 }: {
   wishId: string;
   currentUserId: string;
   onCountChange?: (count: number) => void;
+  onMutate?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState("");
@@ -116,6 +121,7 @@ function WishCommentsList({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: wishCommentsQueryKey(wishId) });
       setDraft("");
+      onMutate?.();
     },
   });
 
@@ -126,7 +132,10 @@ function WishCommentsList({
       });
       if (!res.ok) throw new Error("Couldn't delete comment");
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: wishCommentsQueryKey(wishId) }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: wishCommentsQueryKey(wishId) });
+      onMutate?.();
+    },
   });
 
   const comments = query.data?.comments ?? [];
@@ -216,6 +225,7 @@ function WishDetailDialog({
   isOwnWish,
   open,
   onClose,
+  onMutate,
 }: {
   wishId: string;
   title: string;
@@ -225,6 +235,7 @@ function WishDetailDialog({
   isOwnWish: boolean;
   open: boolean;
   onClose: () => void;
+  onMutate?: () => void;
 }) {
   return (
     <Dialog
@@ -256,13 +267,13 @@ function WishDetailDialog({
 
         {/* Body: reactions + comments */}
         <div className="flex max-h-[55vh] flex-col gap-4 overflow-y-auto px-5 py-4">
-          <WishReactions wishId={wishId} isOwnWish={isOwnWish} />
+          <WishReactions wishId={wishId} isOwnWish={isOwnWish} onMutate={onMutate} />
           <div className="flex flex-col gap-2 border-t border-border pt-3">
             <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
               <MessageCircle className="size-3.5" />
               <span>Comments</span>
             </div>
-            <WishCommentsList wishId={wishId} currentUserId={currentUserId} />
+            <WishCommentsList wishId={wishId} currentUserId={currentUserId} onMutate={onMutate} />
           </div>
         </div>
       </DialogContent>
@@ -294,6 +305,7 @@ export function MemberWishesList({
   isOwnProfile: boolean;
   currentUserId: string;
 }) {
+  const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<"tree" | "list">("tree");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -370,6 +382,7 @@ export function MemberWishesList({
                 palette={palette}
                 currentUserId={currentUserId}
                 isOwnProfile={isOwnProfile}
+                profileId={profileId}
               />
             );
           })}
@@ -386,6 +399,7 @@ export function MemberWishesList({
           isOwnWish={isOwnProfile}
           open={true}
           onClose={() => setSelectedId(null)}
+          onMutate={() => queryClient.invalidateQueries({ queryKey: memberWishesQueryKey(profileId) })}
         />
       )}
     </div>
@@ -397,12 +411,15 @@ function MemberWishCard({
   palette,
   currentUserId,
   isOwnProfile,
+  profileId,
 }: {
   wish: MemberWish;
   palette: { bg: string; text: string };
   currentUserId: string;
   isOwnProfile: boolean;
+  profileId: string;
 }) {
+  const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
@@ -463,6 +480,7 @@ function MemberWishCard({
         isOwnWish={isOwnProfile}
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
+        onMutate={() => queryClient.invalidateQueries({ queryKey: memberWishesQueryKey(profileId) })}
       />
     </>
   );

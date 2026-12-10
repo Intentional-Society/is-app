@@ -3,6 +3,10 @@ import { and, asc, count, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "./db";
 import { comments, profiles, reactions, wishes } from "./schema";
 
+const WISH_TITLE_MAX = 200;
+const WISH_DESCRIPTION_MAX = 5000;
+export const COMMENT_BODY_MAX = 5000;
+
 export type WishStatus = "active" | "archived" | "fulfilled";
 export type WishReactionEmoji = "love" | "me_too" | "supportive" | "help";
 
@@ -29,12 +33,18 @@ export function parseWishCreate(body: unknown): { title: string; description: st
   if (typeof obj.title !== "string" || !obj.title.trim()) {
     return { error: "title is required" };
   }
+  if (obj.title.trim().length > WISH_TITLE_MAX) {
+    return { error: `title must be ${WISH_TITLE_MAX} characters or fewer` };
+  }
   const description =
     obj.description === undefined || obj.description === null
       ? null
       : typeof obj.description === "string"
         ? obj.description
         : null;
+  if (description !== null && description.length > WISH_DESCRIPTION_MAX) {
+    return { error: `description must be ${WISH_DESCRIPTION_MAX} characters or fewer` };
+  }
   return { title: obj.title.trim(), description };
 }
 
@@ -51,12 +61,18 @@ export function parseWishUpdate(
     if (typeof obj.title !== "string" || !obj.title.trim()) {
       return { error: "title must be a non-empty string" };
     }
+    if (obj.title.trim().length > WISH_TITLE_MAX) {
+      return { error: `title must be ${WISH_TITLE_MAX} characters or fewer` };
+    }
     result.title = obj.title.trim();
   }
 
   if (obj.description !== undefined) {
     if (obj.description !== null && typeof obj.description !== "string") {
       return { error: "description must be a string or null" };
+    }
+    if (typeof obj.description === "string" && obj.description.length > WISH_DESCRIPTION_MAX) {
+      return { error: `description must be ${WISH_DESCRIPTION_MAX} characters or fewer` };
     }
     result.description = obj.description as string | null;
   }
@@ -100,6 +116,32 @@ async function attachWishCounts<T extends { id: string }>(
 export async function listMyWishes(authorId: string) {
   const wishList = await db.select().from(wishes).where(eq(wishes.authorId, authorId)).orderBy(asc(wishes.createdAt));
   return attachWishCounts(wishList);
+}
+
+// Returns the wish if it belongs to the given author (ownership check only).
+export async function getOwnWish(id: string, authorId: string) {
+  const [row] = await db
+    .select()
+    .from(wishes)
+    .where(and(eq(wishes.id, id), eq(wishes.authorId, authorId)))
+    .limit(1);
+  return row ?? null;
+}
+
+// Returns the wish only when the author is not hidden or deactivated.
+// Used to gate reactions and comments so orphan writes can't accumulate
+// on wishes from invisible members.
+export async function getVisibleWish(id: string) {
+  const [row] = await db
+    .select({ wish: wishes })
+    .from(wishes)
+    .innerJoin(
+      profiles,
+      and(eq(wishes.authorId, profiles.id), eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
+    )
+    .where(eq(wishes.id, id))
+    .limit(1);
+  return row?.wish ?? null;
 }
 
 export async function countActiveWishes(authorId: string): Promise<number> {
@@ -151,11 +193,13 @@ export async function updateWish({
 }
 
 export async function deleteWish({ id, authorId }: { id: string; authorId: string }) {
-  const [deleted] = await db
-    .delete(wishes)
-    .where(and(eq(wishes.id, id), eq(wishes.authorId, authorId)))
-    .returning();
-  if (!deleted) return { error: "not_found" as const };
+  // Verify ownership first so we don't delete orphans for a wish that isn't ours.
+  const existing = await getOwnWish(id, authorId);
+  if (!existing) return { error: "not_found" as const };
+  // Reactions and comments have no FK to wishes (polymorphic), so delete them manually.
+  await db.delete(reactions).where(and(eq(reactions.reactableType, "wishes"), eq(reactions.reactableId, id)));
+  await db.delete(comments).where(and(eq(comments.commentableType, "wishes"), eq(comments.commentableId, id)));
+  await db.delete(wishes).where(and(eq(wishes.id, id), eq(wishes.authorId, authorId)));
   return { ok: true as const };
 }
 
@@ -216,6 +260,8 @@ export async function listWishReactions(wishId: string, viewerId: string) {
 }
 
 // Toggle a reaction: add if absent, remove if present. Returns the new state.
+// Uses delete-first to avoid a 23505 unique-constraint violation when two
+// concurrent requests both try to add the same reaction simultaneously.
 export async function toggleWishReaction({
   wishId,
   authorId,
@@ -225,33 +271,20 @@ export async function toggleWishReaction({
   authorId: string;
   emoji: WishReactionEmoji;
 }) {
-  const existing = await db
-    .select({ id: reactions.id })
-    .from(reactions)
-    .where(
-      and(
-        eq(reactions.reactableType, "wishes"),
-        eq(reactions.reactableId, wishId),
-        eq(reactions.authorId, authorId),
-        eq(reactions.emoji, emoji),
-      ),
-    )
-    .limit(1);
+  const whereClause = and(
+    eq(reactions.reactableType, "wishes"),
+    eq(reactions.reactableId, wishId),
+    eq(reactions.authorId, authorId),
+    eq(reactions.emoji, emoji),
+  );
 
-  if (existing.length > 0) {
-    await db
-      .delete(reactions)
-      .where(
-        and(
-          eq(reactions.reactableType, "wishes"),
-          eq(reactions.reactableId, wishId),
-          eq(reactions.authorId, authorId),
-          eq(reactions.emoji, emoji),
-        ),
-      );
-    return { added: false };
-  }
-  await db.insert(reactions).values({ reactableType: "wishes", reactableId: wishId, authorId, emoji });
+  const [deleted] = await db.delete(reactions).where(whereClause).returning({ id: reactions.id });
+  if (deleted) return { added: false };
+
+  await db
+    .insert(reactions)
+    .values({ reactableType: "wishes", reactableId: wishId, authorId, emoji })
+    .onConflictDoNothing();
   return { added: true };
 }
 

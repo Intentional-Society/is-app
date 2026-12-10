@@ -59,7 +59,7 @@ const emerge = (i: number): CSSProperties => ({
 
 // ─── Shared interactions ──────────────────────────────────────────────────────
 
-function WishReactions({ wishId, isOwnWish }: { wishId: string; isOwnWish: boolean }) {
+function WishReactions({ wishId, isOwnWish, onMutate }: { wishId: string; isOwnWish: boolean; onMutate?: () => void }) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: wishReactionsQueryKey(wishId),
@@ -79,7 +79,10 @@ function WishReactions({ wishId, isOwnWish }: { wishId: string; isOwnWish: boole
       if (!res.ok) throw new Error("failed");
       return res.json();
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: wishReactionsQueryKey(wishId) }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: wishReactionsQueryKey(wishId) });
+      onMutate?.();
+    },
   });
 
   const counts = (query.data?.counts ?? {}) as Record<string, number>;
@@ -123,10 +126,12 @@ function WishCommentsList({
   wishId,
   currentUserId,
   onCountChange,
+  onMutate,
 }: {
   wishId: string;
   currentUserId: string;
   onCountChange?: (count: number) => void;
+  onMutate?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState("");
@@ -151,6 +156,7 @@ function WishCommentsList({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: wishCommentsQueryKey(wishId) });
       setDraft("");
+      onMutate?.();
     },
   });
 
@@ -161,7 +167,10 @@ function WishCommentsList({
       });
       if (!res.ok) throw new Error("Couldn't delete comment");
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: wishCommentsQueryKey(wishId) }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: wishCommentsQueryKey(wishId) });
+      onMutate?.();
+    },
   });
 
   const comments = query.data?.comments ?? [];
@@ -258,6 +267,7 @@ function WishDetailDialog({
   open,
   onClose,
   manageSlot,
+  onMutate,
 }: {
   wishId: string;
   title: string;
@@ -269,6 +279,7 @@ function WishDetailDialog({
   open: boolean;
   onClose: () => void;
   manageSlot?: ReactNode;
+  onMutate?: () => void;
 }) {
   return (
     <Dialog
@@ -310,13 +321,13 @@ function WishDetailDialog({
 
         {/* Body: reactions + comments + manage */}
         <div className="flex max-h-[55vh] flex-col gap-4 overflow-y-auto px-5 py-4">
-          <WishReactions wishId={wishId} isOwnWish={isOwnWish} />
+          <WishReactions wishId={wishId} isOwnWish={isOwnWish} onMutate={onMutate} />
           <div className="flex flex-col gap-2 border-t border-border pt-3">
             <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
               <MessageCircle className="size-3.5" />
               <span>Comments</span>
             </div>
-            <WishCommentsList wishId={wishId} currentUserId={currentUserId} />
+            <WishCommentsList wishId={wishId} currentUserId={currentUserId} onMutate={onMutate} />
           </div>
           {manageSlot && <div className="border-t border-border pt-3">{manageSlot}</div>}
         </div>
@@ -544,7 +555,12 @@ function CreateWishForm({ onDone }: { onDone: (newWishId: string) => void }) {
       const res = await apiClient.api.wishes.$post({
         json: { title: title.trim(), description: description.trim() || null },
       });
-      if (!res.ok) throw new Error("Couldn't create wish");
+      if (!res.ok) {
+        if (res.status === 422) {
+          throw new Error("You've reached the 30-wish limit. Fulfil or archive a wish to make room.");
+        }
+        throw new Error("Couldn't create wish");
+      }
       return res.json();
     },
     onSuccess: (data) => {
@@ -839,6 +855,7 @@ function WishItem({
           setEditing(false);
         }}
         manageSlot={manageSlot}
+        onMutate={() => queryClient.invalidateQueries({ queryKey: wishesQueryKey() })}
       />
     </>
   );
@@ -1071,6 +1088,7 @@ function WishTree({
             setEditing(false);
           }}
           manageSlot={manageSlot}
+          onMutate={() => queryClient.invalidateQueries({ queryKey: wishesQueryKey() })}
         />
       )}
     </>
@@ -1195,6 +1213,7 @@ function DiscoverWishCard({
   style?: CSSProperties;
   index?: number;
 }) {
+  const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const initials = (wish.authorDisplayName ?? "?")
@@ -1285,6 +1304,7 @@ function DiscoverWishCard({
         isOwnWish={wish.authorId === currentUserId}
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
+        onMutate={() => queryClient.invalidateQueries({ queryKey: discoverWishesQueryKey() })}
       />
     </>
   );
