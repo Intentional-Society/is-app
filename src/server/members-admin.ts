@@ -1,11 +1,11 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { asc, count, eq, sql } from "drizzle-orm";
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls, clearAvatar } from "./avatars";
 import { db } from "./db";
-import { comments, invites, profiles, reactions, wishes } from "./schema";
+import { invites, profiles } from "./schema";
 import { E2E_EMAILS } from "./test-reset";
 
 export type AdminMember = {
