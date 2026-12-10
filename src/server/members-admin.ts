@@ -1,11 +1,11 @@
-import { asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls, clearAvatar } from "./avatars";
 import { db } from "./db";
-import { invites, profiles } from "./schema";
+import { comments, invites, profiles, reactions, wishes } from "./schema";
 import { E2E_EMAILS } from "./test-reset";
 
 export type AdminMember = {
@@ -109,6 +109,14 @@ export const deleteMemberAccount = async (
   // invites_redemption_pair and aborting the DELETE, so clear both first. The
   // invite reverts to unredeemed.
   await db.update(invites).set({ redeemedBy: null, redeemedAt: null }).where(eq(invites.redeemedBy, targetId));
+
+  // Polymorphic reactions/comments have no FK to wishes, so the wishes cascade
+  // won't clean them up. Delete them before the profile goes.
+  const wishIds = db.select({ id: wishes.id }).from(wishes).where(eq(wishes.authorId, targetId));
+  await db.delete(reactions).where(and(eq(reactions.reactableType, "wishes"), inArray(reactions.reactableId, wishIds)));
+  await db
+    .delete(comments)
+    .where(and(eq(comments.commentableType, "wishes"), inArray(comments.commentableId, wishIds)));
 
   await db.delete(profiles).where(eq(profiles.id, targetId));
 

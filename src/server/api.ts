@@ -570,10 +570,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
     if (!profile) return c.json({ error: "not_found" }, 404);
     return c.json({ profile });
   })
-  .get("/intentions", async (c) => {
-    const intentions = await listCurrentIntentions();
-    return c.json({ intentions });
-  })
+  .get("/intentions", async (c) => c.json({ intentions: await listCurrentIntentions() }))
   .get("/wishes", async (c) => {
     const user = c.get("user");
     const wishList = await listMyWishes(user.id);
@@ -703,13 +700,8 @@ const api = new Hono<{ Variables: ApiVariables }>()
     const wishList = await listActiveWishesForMember(profile.id, user.id);
     return c.json({ wishes: wishList });
   })
-  .get("/programs", async (c) => {
-    const user = c.get("user");
-    const programsList = await listPrograms(user.id);
-    return c.json({ programs: programsList });
-  })
-  // Slug lives under a /by-slug/ prefix so it doesn't collide with the
-  // UUID-keyed /:id/join and /:id/leave routes above.
+  .get("/programs", async (c) => c.json({ programs: await listPrograms(c.get("user").id) }))
+  // Prefixed so it can't collide with the /:id routes.
   .get("/programs/by-slug/:slug", async (c) => {
     const result = await getProgramBySlug(c.req.param("slug"), c.get("user").id);
     if ("error" in result) return c.json({ error: "not_found" }, 404);
