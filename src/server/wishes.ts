@@ -261,24 +261,27 @@ export async function updateWish({
   }
 
   if (status === "archived" || status === "fulfilled") {
-    // Decrement counter only when transitioning from active (not archived -> fulfilled).
-    // The inner SELECT reads from the same statement snapshot (before the update),
-    // so it captures the original status.
+    // FOR UPDATE re-reads the current status after acquiring the row lock, so
+    // snap.old_status is correct even when a concurrent request changed the row
+    // while this one waited. dec only decrements when the transition was from active.
     const [row] = await db.execute<WishRow>(sql`
-      WITH upd AS (
+      WITH snap AS (
+        SELECT status AS old_status FROM wishes
+        WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid AND status != 'fulfilled'
+        FOR UPDATE
+      ),
+      upd AS (
         UPDATE wishes
         SET status = ${status}${titleClause}${descClause}, updated_at = now()
-        WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid AND status != 'fulfilled'
+        WHERE id = ${id}::uuid AND author_id = ${authorId}::uuid
+          AND EXISTS (SELECT 1 FROM snap)
         RETURNING *
       ),
       dec AS (
         UPDATE profiles
         SET active_wish_count = GREATEST(active_wish_count - 1, 0)
         WHERE id = ${authorId}::uuid
-          AND EXISTS (SELECT 1 FROM upd)
-          AND EXISTS (
-            SELECT 1 FROM wishes WHERE id = ${id}::uuid AND status = 'active'
-          )
+          AND EXISTS (SELECT 1 FROM snap WHERE old_status = 'active')
       )
       SELECT * FROM upd
     `);
