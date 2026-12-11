@@ -2,6 +2,7 @@ import { Hono } from "hono";
 
 import type { ApiVariables } from "../auth-middleware";
 import { resolveIVProgram } from "./access";
+import { activityRoutes } from "./activity-routes";
 import { commentsRoutes } from "./comments";
 import { commonsRoutes } from "./commons-routes";
 import { entitiesRoutes } from "./entities-routes";
@@ -21,6 +22,7 @@ export const ivRoutes = new Hono<{ Variables: ApiVariables }>()
     return c.json(await getIVPublicOverview(program));
   })
   .route("/portal", portalRoutes)
+  .route("/activity", activityRoutes)
   .route("/entities", entitiesRoutes)
   .route("/funds", fundsRoutes)
   .route("/ventures", venturesRoutes)

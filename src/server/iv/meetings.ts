@@ -60,7 +60,7 @@ export type CreateIVDecisionInput = {
   visibility?: IVVisibility;
 };
 
-function canViewMeetingRecord(opts: {
+export function canViewMeetingRecord(opts: {
   visibility: string;
   taggedEntityIds: string[];
   authorId: string | null;

@@ -6,3 +6,5 @@ export const ivEntityDetailKey = (slug: string) => ["iv", "entity", slug] as con
 export const ivMeetingsKey = () => ["iv", "meetings"] as const;
 export const ivCommonsKey = (query?: string) => ["iv", "commons", query ?? ""] as const;
 export const ivTreasuryKey = () => ["iv", "treasury"] as const;
+// `sources` sorted by the caller, so the same choice shares one cache entry.
+export const ivActivityKey = (sources: readonly string[]) => ["iv", "activity", sources.join(",")] as const;

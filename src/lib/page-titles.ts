@@ -33,6 +33,7 @@ export const PAGE_TITLES = {
   "/welcome/programs": { title: "Welcome · Programs" },
   "/colors": { title: "Theme palette" },
   "/iv": { title: "Intentional Ventures", crumb: "IV" },
+  "/iv/activity": { title: "IV · Activity", crumb: "Activity" },
   "/iv/funds": { title: "IV · Funds", crumb: "Funds" },
   "/iv/ventures": { title: "IV · Ventures & Projects", crumb: "Ventures" },
   "/iv/meetings": { title: "IV · Meetings & Decisions", crumb: "Meetings" },
