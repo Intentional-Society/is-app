@@ -28,13 +28,7 @@ vi.mock("@/server/buttondown-runner", () => ({
   runProfileResyncForServer: vi.fn().mockResolvedValue(undefined),
 }));
 
-// The real resolver returns the DB's oldest IV program, which parallel files
-// share; each test here points it at a program of its own.
-const ivProgramRef: { current: { id: string; slug: string; name: string } | null } = { current: null };
-vi.mock(import("@/server/iv/access"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  resolveIVProgram: vi.fn(async () => ivProgramRef.current),
-}));
+vi.mock(import("@/server/iv/access"), { spy: true });
 
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
 
@@ -43,18 +37,11 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import app from "@/server/api";
 import { runFirstProfileSaveForServer, runProfileResyncForServer } from "@/server/buttondown-runner";
 import { db } from "@/server/db";
+import { resolveIVProgram } from "@/server/iv/access";
 import { profilePrograms, profiles } from "@/server/schema";
 
-import {
-  authAs,
-  cleanup,
-  createProgram,
-  createUser,
-  deleteUserAndProfile,
-  fakeUser,
-  insertAuthUser,
-  jsonInit,
-} from "./helpers";
+import { authAs, cleanup, createUser, deleteUserAndProfile, fakeUser, insertAuthUser, jsonInit } from "./helpers";
+import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 const mockUpdateUserById = vi.mocked(supabaseAdmin.auth.admin.updateUserById);
 const mockCaptureException = vi.mocked(Sentry_captureException);
@@ -138,15 +125,11 @@ describe("GET /api/me isIvParticipant", () => {
     ((await (await app.request("/api/me")).json()) as { isIvParticipant: boolean }).isIvParticipant;
 
   beforeEach(async () => {
-    const slug = `iv-${randomUUID().slice(0, 8)}`;
-    ivProgramId = await createProgram({ slug, name: "IV Test" });
-    ivProgramRef.current = { id: ivProgramId, slug, name: "IV Test" };
+    ivProgramId = (await createIVProgram()).id;
     await insertProfile();
   });
 
-  afterEach(() => {
-    ivProgramRef.current = null;
-  });
+  afterEach(resetIVProgram);
 
   it("is true for a current participant", async () => {
     await db.insert(profilePrograms).values({ profileId: testUserId, programId: ivProgramId });
@@ -160,7 +143,7 @@ describe("GET /api/me isIvParticipant", () => {
 
   it("is false when no program has the IV feature", async () => {
     await db.insert(profilePrograms).values({ profileId: testUserId, programId: ivProgramId });
-    ivProgramRef.current = null;
+    vi.mocked(resolveIVProgram).mockResolvedValue(null);
     expect(await isIvParticipant()).toBe(false);
   });
 });

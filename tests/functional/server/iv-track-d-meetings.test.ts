@@ -6,28 +6,14 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-vi.mock("@/server/iv/access", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/iv/access")>();
-  return {
-    ...actual,
-    resolveIVProgram: vi.fn(),
-  };
-});
+vi.mock(import("@/server/iv/access"), { spy: true });
 
-import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 import app from "@/server/api";
 import { db } from "@/server/db";
-import { resolveIVProgram } from "@/server/iv/access";
-import {
-  ivDocuments,
-  ivEntities,
-  ivEntityMembers,
-  ivProfileExtensions,
-  profilePrograms,
-  programFeatures,
-} from "@/server/schema";
+import { ivDocuments, ivEntities, ivEntityMembers, ivProfileExtensions, profilePrograms } from "@/server/schema";
 
-import { authAs, cleanup, createProgram, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("Track D: IV Meetings, Sessions & Decision Logs API", () => {
   let ivAdminUser: string;
@@ -35,7 +21,6 @@ describe("Track D: IV Meetings, Sessions & Decision Logs API", () => {
   let ivOtherMemberUser: string;
   let nonParticipantUser: string;
   let ivProgramId: string;
-  let ivProgramSlug: string;
 
   const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
@@ -45,16 +30,7 @@ describe("Track D: IV Meetings, Sessions & Decision Logs API", () => {
     ivOtherMemberUser = await createUser({ displayName: "IV Other Member" });
     nonParticipantUser = await createUser({ displayName: "IS Member" });
 
-    ivProgramSlug = uniqueSlug("iv-track-d");
-    ivProgramId = await createProgram({
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Track D Test",
-    });
-
-    await db.insert(programFeatures).values({
-      programId: ivProgramId,
-      featureKey: INTENTIONAL_VENTURES_FEATURE,
-    });
+    ivProgramId = (await createIVProgram("Intentional Ventures Track D Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: ivAdminUser, programId: ivProgramId },
@@ -67,16 +43,10 @@ describe("Track D: IV Meetings, Sessions & Decision Logs API", () => {
       programId: ivProgramId,
       ivRole: "admin",
     });
-
-    vi.mocked(resolveIVProgram).mockResolvedValue({
-      id: ivProgramId,
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Track D Test",
-    });
   });
 
   afterEach(async () => {
-    vi.mocked(resolveIVProgram).mockReset();
+    resetIVProgram();
     await cleanup();
   });
 

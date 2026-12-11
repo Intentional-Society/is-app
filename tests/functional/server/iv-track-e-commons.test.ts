@@ -5,26 +5,16 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-const activeProgramRef: { current: { id: string; slug: string; name: string } | null } = {
-  current: null,
-};
+vi.mock(import("@/server/iv/access"), { spy: true });
 
-vi.mock(import("@/server/iv/access"), async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    resolveIVProgram: vi.fn(async () => activeProgramRef.current ?? actual.resolveIVProgram()),
-  };
-});
-
-import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import app from "@/server/api";
 import { db } from "@/server/db";
 import { ensureCommonsBucket, IV_COMMONS_BUCKET, MAX_COMMONS_UPLOAD_BYTES } from "@/server/iv/commons-storage";
-import { ivEntities, ivEntityMembers, ivProfileExtensions, profilePrograms, programFeatures } from "@/server/schema";
+import { ivEntities, ivEntityMembers, ivProfileExtensions, profilePrograms } from "@/server/schema";
 
-import { authAs, cleanup, createProgram, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("Track E: IV Learning Commons & Storage API", () => {
   let ivAdminUser: string;
@@ -33,7 +23,6 @@ describe("Track E: IV Learning Commons & Storage API", () => {
   let ivOutsiderUser: string;
   let nonParticipantUser: string;
   let ivProgramId: string;
-  let ivProgramSlug: string;
   let fundEntityId: string;
   let ventureEntityId: string;
 
@@ -46,21 +35,7 @@ describe("Track E: IV Learning Commons & Storage API", () => {
     ivOutsiderUser = await createUser({ displayName: "Track E Outsider" });
     nonParticipantUser = await createUser({ displayName: "IS Non-Participant" });
 
-    ivProgramSlug = uniqueSlug("iv-commons-e");
-    ivProgramId = await createProgram({
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Track E",
-    });
-    activeProgramRef.current = {
-      id: ivProgramId,
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Track E",
-    };
-
-    await db.insert(programFeatures).values({
-      programId: ivProgramId,
-      featureKey: INTENTIONAL_VENTURES_FEATURE,
-    });
+    ivProgramId = (await createIVProgram("Intentional Ventures Track E")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: ivAdminUser, programId: ivProgramId },
@@ -109,7 +84,7 @@ describe("Track E: IV Learning Commons & Storage API", () => {
   });
 
   afterEach(async () => {
-    activeProgramRef.current = null;
+    resetIVProgram();
     vi.restoreAllMocks();
     await cleanup();
   });

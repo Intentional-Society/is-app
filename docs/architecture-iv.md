@@ -29,7 +29,7 @@ The **Intentional Ventures (IV) Platform** is a modular workspace nested inside 
 | **Offers & Needs (Wishes)**        | Orange (IS Web) | In flight (`docs/spec-wishes.md`, #656)                                                      | **Adapter (`src/lib/iv/adapters.ts`, `/iv/offers`):** No competing `OfferOrNeed` table.                                         |
 | **Events & Calendaring**           | Orange (IS Web) | Draft (`docs/design-events.md`, `docs/design-calendaring.md`)                                | **Adapter (`iv_sessions.external_event_id`):** IV stores agendas, minutes & decisions; binds to IS Events when shipped.         |
 | **Video Recordings**               | Orange (IS Web) | Draft (`docs/design-video.md`, Bunny Stream)                                                 | **Adapter (`iv_sessions.recording_url`, `iv_documents.storage_path`):** Links to IS Video IDs once built.                       |
-| **Messaging**                      | Orange (IS Web) | Planned                                                                                      | **Adapter:** Phase 1 uses IS Web profile links & `iv_comments`.                                                                 |
+| **Messaging**                      | Orange (IS Web) | Planned                                                                                      | **Adapter:** Phase 1 uses IS Web profile links & shared `comments`.                                                             |
 | **Funds & Ventures (Polymorphic)** | Blue (IV)       | Scaffolded (`iv_entities`, `iv_entity_members`, `iv_entity_relations`, `iv_entity_versions`) | Unified polymorphic entities (`fund` \| `venture` \| `org`) with stage, affiliation, visibility, Markdown body & JSONB widgets. |
 | **Sessions & Decision Logs**       | Blue (IV)       | Scaffolded (`iv_sessions`, `iv_decisions`)                                                   | Cross-tagged to Funds/Ventures via `tagged_entity_ids`; rendered via `DecisionLogWidget`.                                       |
 | **Learning Commons**               | Blue (IV)       | Scaffolded (`iv_documents`)                                                                  | Canonical `.md` storage + keyword search (`ilike` v1) + `entity_restricted` ACLs.                                               |
@@ -50,7 +50,7 @@ All 10 `iv_*` tables live in `src/server/iv/schema.ts`, are re-exported from `sr
 - `iv_decisions`: governance decisions with `session_id`, `tagged_entity_ids`, `participant_ids`, `visibility`.
 - `iv_documents`: Learning Commons `.md` artifacts with `doc_type`, `external_url`, `storage_path`, `visibility`, `allowed_entity_ids`, `tagged_entity_ids`.
 - `iv_transactions`: dual-layer ledger with `transaction_type`, `is_physical_movement`, `amount`, `custodial_account_label`, `steward_id`, `source_entity_id`, `target_entity_id`.
-- `iv_comments`: threaded comments (`parent_comment_id`) targeting `entity | session | document | decision`.
+- Comments use the shared `comments` table, with `commentable_type` set to the target table (`iv_entities | iv_sessions | iv_documents | iv_decisions`) and replies threaded by `parent_comment_id`.
 
 ---
 

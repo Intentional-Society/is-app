@@ -2,30 +2,20 @@ import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const activeProgramRef: { current: { id: string; slug: string; name: string } | null } = {
-  current: null,
-};
-
 vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-vi.mock(import("@/server/iv/access"), async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    resolveIVProgram: vi.fn(async () => activeProgramRef.current ?? actual.resolveIVProgram()),
-  };
-});
+vi.mock(import("@/server/iv/access"), { spy: true });
 
 import type { IVEntityDetail, IVEntitySummary, IVEntityVersionSummary } from "@/lib/iv/types";
 import { defaultVentureWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
-import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 import app from "@/server/api";
 import { db } from "@/server/db";
-import { ivEntities, ivEntityMembers, ivEntityVersions, profilePrograms, programFeatures } from "@/server/schema";
+import { ivEntities, ivEntityMembers, ivEntityVersions, profilePrograms } from "@/server/schema";
 
-import { authAs, cleanup, createProgram, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("Track C: IV Ventures & Kanban API", () => {
   let ivAdminUser: string;
@@ -44,21 +34,7 @@ describe("Track C: IV Ventures & Kanban API", () => {
     ivOtherUser = await createUser({ displayName: "Other IV Member" });
     nonParticipantUser = await createUser({ displayName: "IS Web Member" });
 
-    const ivProgramSlug = uniqueSlug("intentional-ventures");
-    ivProgramId = await createProgram({
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Track C Test",
-    });
-    activeProgramRef.current = {
-      id: ivProgramId,
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Track C Test",
-    };
-
-    await db.insert(programFeatures).values({
-      programId: ivProgramId,
-      featureKey: INTENTIONAL_VENTURES_FEATURE,
-    });
+    ivProgramId = (await createIVProgram("Intentional Ventures Track C Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: ivAdminUser, programId: ivProgramId },
@@ -69,7 +45,7 @@ describe("Track C: IV Ventures & Kanban API", () => {
   });
 
   afterEach(async () => {
-    activeProgramRef.current = null;
+    resetIVProgram();
     await cleanup();
   });
 
