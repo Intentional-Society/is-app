@@ -37,6 +37,11 @@ export type ChangelogEntry = {
 // ordering; a functional test asserts it stays sorted.
 export const changelog: ChangelogEntry[] = [
   {
+    date: "2026-12-10",
+    title: "The Wishing Tree",
+    description: "Hang your wishes on your wishing tree (browseable, also on profiles).",
+  },
+  {
     date: "2026-11-03",
     title: "Message Box for Community Calls",
     description: "Leave a note in the Message Box - now on the Community Call program page.",

@@ -5,6 +5,7 @@ import { type WelcomeStep, welcomeEntryStep } from "@/lib/welcomeEntryStep";
 import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { invites, profiles } from "./schema";
+import { deleteWishesByAuthors } from "./wishes";
 
 // The long-lived e2e accounts, seeded by hand in prod (docs/doc-supabase.md)
 // and by scripts/seed-e2e-users.mjs locally. Signing in with a password keeps
@@ -93,7 +94,7 @@ export type ResetResult = {
   accounts: ResetAccountResult[];
 };
 
-// Deletes the accounts' invites and rewrites their profiles, keeping isAdmin and
+// Deletes the accounts' invites and wishes and rewrites their profiles, keeping isAdmin and
 // forcing hidden so a test account never shows to members. auth.users is left
 // alone, so the next run can sign in. Each profile is then read back for the
 // e2e tripwire.
@@ -132,8 +133,9 @@ export const resetE2EUsers = async (
     deactivatedAt: null,
     hidden: true,
   };
-  const [, updates] = await Promise.all([
+  const [, , updates] = await Promise.all([
     db.delete(invites).where(inArray(invites.createdBy, targetIds)),
+    deleteWishesByAuthors(targetIds),
     Promise.all(
       targets.map((t) =>
         db

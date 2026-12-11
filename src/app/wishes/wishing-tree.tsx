@@ -198,7 +198,10 @@ export function WishingTree({
   }, [wishes]);
 
   const svgNode = (
-    <svg viewBox="0 0 560 465" aria-label="Wishing Tree" role="img" style={{ display: "block", width: "100%" }}>
+    // A group, not an img: an img's children are presentational, which would
+    // hide the wish buttons from assistive tech.
+    // biome-ignore lint/a11y/useSemanticElements: an <svg> cannot be a <fieldset>
+    <svg viewBox="0 0 560 465" aria-label="Wishing Tree" role="group" style={{ display: "block", width: "100%" }}>
       <defs>
         <radialGradient id={`${uid}-halo`}>
           <stop stopColor="#d9e5b7" stopOpacity={0.22} />

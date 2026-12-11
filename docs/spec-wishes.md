@@ -1,9 +1,9 @@
 # IS Wishes — Feature Specification & Design
 
-**Status:** Draft  
+**Status:** MVP shipped (#710). Where the shipped feature differs from the draft, the section says so; sections still marked [TODO] are the original draft.  
 **Related GitHub Issue:** #656  
 **Owner:** Alexis  
-**Last Updated:** 2026-10-28
+**Last Updated:** 2026-12-10
 
 ## 1. Overview
 
@@ -16,9 +16,9 @@ Allow IS users to create, revisit, and manage personal wishes, and discover and 
 - Create, view, edit, delete, archive, and restore wishes
 - Mark wishes as fulfilled
 - Standalone `/wishes` page for creating and managing wishes
-- Discover other people's wishes through random matching
+- Discover other people's wishes (shipped as a list with a random "Surprise me" pick; see §2.5)
 - Emoji reactions and comments
-- Integration with existing user profiles (Wishes tab)
+- Integration with existing user profiles (shipped as a Wishes section; see §2.4)
 
 ### Out of Scope (Future)
 
@@ -75,31 +75,30 @@ Archived and fulfilled wishes retain their content and history unless deleted.
 
 ### 2.4 Wishes on Individual Profiles
 
-Each user has a profile page at `/members/[id]`. This page will be refactored to add a `TabBar` (the `Tab`/`TabBar` components already exist — used in `/me`).
+Each user has a profile page at `/members/[id]`. As shipped, the profile has no tabs: a **Wishes** section below the existing profile information shows the person's active wishes, as a tree or a list.
 
 1. A visitor opens someone's profile.
-2. The profile includes two tabs:
-   - **About:** Existing profile information.
-   - **Wishes:** The person's active wishes.
+2. The Wishes section shows the person's active wishes.
 3. A visitor can select a wish to view its details, leave emoji reactions, or comment.
 4. When viewing their own profile, the user sees a link to `/wishes` to make or manage wishes.
 
-The Wishes tab is read-only for visitors. `/wishes` is the primary place for creating and managing wishes.
+The Wishes section is read-only for visitors. `/wishes` is the primary place for creating and managing wishes.
 
 ### 2.5 Discover Wishes
 
+As shipped, Discover lists wishes rather than profiles:
+
 1. User navigates to `/wishes`.
-2. User selects "Discover Wishes."
-3. The system presents a small, randomly selected set of member profiles that have at least one active wish (excluding the current user).
-4. User selects a profile.
-5. User is directed to that person's wishes page.
-6. User can view and interact with that person's wishes.
+2. User selects the "Discover" tab.
+3. The system lists the most recent active wishes from other members (up to 50), with the total count.
+4. "Surprise me" shows a random pick of five of them.
+5. User can open a wish to react or comment, or follow its author's name to the Wishes section of their profile.
 
 Similarity-based matching is deferred.
 
 ### 2.6 Interact with Others' Wishes
 
-1. User visits another person's Wishes tab.
+1. User opens a wish on Discover or in another person's profile Wishes section.
 2. User selects a wish.
 3. User can:
    - Read the wish title and description
@@ -143,8 +142,10 @@ Define precise behavior for:
 Specify the required entities and fields.
 
 - **Wish:** ID, author ID, title, description, status (`active` | `archived` | `fulfilled` — mutually exclusive), timestamps
-- **Reaction:** ID, `reactable_table`, `reactable_id`, user ID, emoji, `createdAt`
-- **Comment:** ID, `commentable_table`, `commentable_id`, author ID, content, timestamps
+- **Reaction:** ID, `reactable_type`, `reactable_id`, user ID, emoji, `createdAt`
+- **Comment:** ID, `commentable_type`, `commentable_id`, author ID, content, `createdAt`
+
+As shipped, the `*_type` columns hold the target's table name (`wishes`), and `src/server/schema.ts` is the source of truth.
 
 Define relationships and constraints.
 
@@ -197,6 +198,16 @@ To be completed after reviewing the existing IS architecture.
 - Hard delete or soft delete for wishes?
 - How many profiles should Discover Wishes display?
 - Should Discover Wishes offer a refresh/shuffle button?
+
+How the MVP answered them:
+
+- Theme: a single shared wishing-tree aesthetic, with a list view as an alternative.
+- Profile visitors see active wishes only; archived and fulfilled wishes stay on the author's `/wishes` page.
+- Restoring sets the status back to `active`.
+- Reactions are a fixed set: Love it!, Me too!, Supportive, Let me help!
+- Deletion is a hard delete, and takes the wish's reactions and comments with it.
+- Discover lists up to 50 wishes, not profiles, and "Surprise me" picks five at random.
+- A member can have at most 30 active wishes.
 
 ## 10. [TODO] Implementation Plan
 
