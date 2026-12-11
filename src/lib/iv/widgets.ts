@@ -2,9 +2,17 @@
 // (docs/architecture-iv.md). Contributors add new widgets by registering a
 // config shape here and a renderer in src/components/iv/widgets/.
 
-import type { IVAtAGlanceStats, IVDecisionSummary, IVEntityDetail, IVEntitySummary, IVSessionSummary } from "./types";
+import type {
+  IVActivitySource,
+  IVAtAGlanceStats,
+  IVDecisionSummary,
+  IVEntityDetail,
+  IVEntitySummary,
+  IVSessionSummary,
+} from "./types";
 
 export const IV_WIDGET_TYPES = [
+  "activity_feed",
   "at_a_glance",
   "financial_summary",
   "linked_projects",
@@ -27,6 +35,8 @@ export type IVKanbanColumn = {
 };
 
 export type IVWidgetConfigMap = {
+  // Absent = every source (docs/design-iv-activity-feed.md).
+  activity_feed: { sources?: IVActivitySource[] };
   at_a_glance: { showFinancials?: boolean };
   financial_summary: { showBreakdownBars?: boolean };
   linked_projects: { filterRelation?: "all" | "funded_by" | "proposed_to" };
@@ -54,6 +64,12 @@ export type IVWidgetCatalogEntry = {
 };
 
 export const IV_WIDGET_CATALOG: readonly IVWidgetCatalogEntry[] = [
+  {
+    type: "activity_feed",
+    label: "Activity Feed",
+    description: "What IVers did most recently: joins, new spaces, comments, documents, meetings, decisions, money.",
+    surfaces: ["dashboard"],
+  },
   {
     type: "at_a_glance",
     label: "IV At-a-Glance",
@@ -163,6 +179,7 @@ export const defaultVentureWidgets = (): IVWidgetInstance[] => [
 ];
 
 export const defaultDashboardWidgets = (): IVWidgetInstance[] => [
+  { id: "dash-activity", type: "activity_feed", title: "Activity Feed", config: {} },
   { id: "dash-glance", type: "at_a_glance", title: "IV At-a-Glance", config: { showFinancials: true } },
   { id: "dash-decisions", type: "decision_log", title: "Recent Decisions", config: { maxItems: 5 } },
   { id: "dash-meetings", type: "meetings_list", title: "Upcoming Sessions", config: { maxItems: 4 } },

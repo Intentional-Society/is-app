@@ -1,5 +1,6 @@
 import type { IVWidgetInstance, IVWidgetRuntimeContext } from "@/lib/iv/widgets";
 
+import { ActivityFeedWidget } from "./widgets/activity-feed-widget";
 import { AtAGlanceWidget } from "./widgets/at-a-glance-widget";
 import { DecisionLogWidget } from "./widgets/decision-log-widget";
 import { EntityCardsWidget } from "./widgets/entity-cards-widget";
@@ -22,6 +23,15 @@ function renderWidgetBody(
     : undefined;
 
   switch (widget.type) {
+    case "activity_feed":
+      return (
+        <ActivityFeedWidget
+          widget={widget as IVWidgetInstance<"activity_feed">}
+          context={context}
+          isEditing={isEditing}
+          onUpdateConfig={onUpdateConfig}
+        />
+      );
     case "at_a_glance":
       return (
         <AtAGlanceWidget

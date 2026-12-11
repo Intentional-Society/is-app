@@ -211,6 +211,8 @@ function rawDefaultConfigForWidget(widgetType: IVWidgetType): IVWidgetConfigMap[
       return { body: "", tone: "neutral" };
     case "network_mini_map":
       return { maxNodes: 20 };
+    case "activity_feed":
+      return {};
   }
 }
 

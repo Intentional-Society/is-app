@@ -307,6 +307,54 @@ export type IVNetworkGraph = {
   }>;
 };
 
+// Activity feed (docs/design-iv-activity-feed.md): one item per individual
+// action, read from existing IV tables. The keys are stored in members'
+// dashboard configs, so renaming one orphans saved choices.
+export const IV_ACTIVITY_SOURCES = [
+  "member_joined",
+  "entity_created",
+  "entity_joined",
+  "entity_updated",
+  "comment_posted",
+  "document_added",
+  "session_scheduled",
+  "decision_recorded",
+  "money_moved",
+] as const;
+export type IVActivitySource = (typeof IV_ACTIVITY_SOURCES)[number];
+
+export const IV_ACTIVITY_SOURCE_LABELS: Record<IVActivitySource, string> = {
+  member_joined: "New members",
+  entity_created: "New funds and ventures",
+  entity_joined: "People joining funds and ventures",
+  entity_updated: "Page edits",
+  comment_posted: "Comments",
+  document_added: "Learning Commons documents",
+  session_scheduled: "Meetings scheduled",
+  decision_recorded: "Decisions",
+  money_moved: "Money movements",
+};
+
+export const isIVActivitySource = (value: unknown): value is IVActivitySource =>
+  typeof value === "string" && (IV_ACTIVITY_SOURCES as readonly string[]).includes(value);
+
+// Rendered as: <actor> <verb> <target> <detail>, then the date.
+export type IVActivityItem = {
+  id: string; // "<source>:<row key>", unique and stable across pages
+  source: IVActivitySource;
+  occurredAt: string;
+  actor: IVPersonRef | null; // null: the person's account was deleted
+  verb: string;
+  target: { label: string; href: string } | null;
+  detail?: string;
+  detailAt?: string; // a date the detail refers to (a meeting's start), shown in the viewer's zone
+};
+
+export type IVActivityPage = {
+  items: IVActivityItem[];
+  nextCursor: string | null;
+};
+
 export type IVAdminMemberRow = {
   id: string;
   displayName: string | null;

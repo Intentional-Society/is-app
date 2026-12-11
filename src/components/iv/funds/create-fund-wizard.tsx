@@ -92,6 +92,8 @@ export function createDefaultFundWidget(entry: IVWidgetCatalogEntry, uniqueSuffi
       return { id, type: "at_a_glance", title: entry.label, config: { showFinancials: true } };
     case "offers_needs_stub":
       return { id, type: "offers_needs_stub", title: entry.label, config: {} };
+    case "activity_feed":
+      return { id, type: "activity_feed", title: entry.label, config: {} };
   }
 }
 

@@ -16,8 +16,11 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { apiClient } from "@/lib/api";
+import { IV_ACTIVITY_SOURCE_LABELS, IV_ACTIVITY_SOURCES, type IVActivitySource } from "@/lib/iv/types";
 import { defaultDashboardWidgets, IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
+
+import { normalizeActivitySources } from "./activity-item";
 
 const DASHBOARD_CATALOG = IV_WIDGET_CATALOG.filter((entry) => entry.surfaces.includes("dashboard"));
 const CATALOG_BY_TYPE = new Map(IV_WIDGET_CATALOG.map((entry) => [entry.type, entry]));
@@ -25,6 +28,8 @@ const CATALOG_BY_TYPE = new Map(IV_WIDGET_CATALOG.map((entry) => [entry.type, en
 function buildDefaultWidget(type: IVWidgetType): IVWidgetInstance {
   const suffix = Math.random().toString(36).slice(2, 7);
   switch (type) {
+    case "activity_feed":
+      return { id: `dash-activity-${suffix}`, type, title: "Activity Feed", config: {} };
     case "at_a_glance":
       return { id: `dash-glance-${suffix}`, type, title: "IV At-a-Glance", config: { showFinancials: true } };
     case "linked_projects":
@@ -106,6 +111,31 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
     );
   }
 
+  // The feed's config stores an explicit list once a member narrows it; all
+  // ticked = no list, so sources added later reach them too.
+  function toggleActivitySource(index: number, source: IVActivitySource) {
+    setDraft((prev) =>
+      prev.map((item, i) => {
+        if (i !== index || item.type !== "activity_feed") return item;
+        const current = normalizeActivitySources((item.config as { sources?: IVActivitySource[] }).sources);
+        const next = current.includes(source) ? current.filter((s) => s !== source) : [...current, source];
+        const ordered = IV_ACTIVITY_SOURCES.filter((s) => next.includes(s));
+        return {
+          ...item,
+          config: ordered.length === IV_ACTIVITY_SOURCES.length ? {} : { sources: ordered },
+        } as IVWidgetInstance;
+      }),
+    );
+  }
+
+  function selectAllActivitySources(index: number) {
+    setDraft((prev) =>
+      prev.map((item, i) =>
+        i === index && item.type === "activity_feed" ? ({ ...item, config: {} } as IVWidgetInstance) : item,
+      ),
+    );
+  }
+
   function updateCalloutBody(index: number, body: string) {
     setDraft((prev) =>
       prev.map((item, i) =>
@@ -117,6 +147,13 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
   async function handleSave() {
     if (draft.length === 0) {
       setError("Keep at least one widget on your dashboard, or reset to defaults.");
+      return;
+    }
+    const emptyFeed = draft.some(
+      (w) => w.type === "activity_feed" && (w.config as { sources?: IVActivitySource[] }).sources?.length === 0,
+    );
+    if (emptyFeed) {
+      setError("Tick at least one activity source, or remove the Activity Feed.");
       return;
     }
     setSaving(true);
@@ -257,6 +294,44 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
                           />
                           Show capital committed &amp; disbursed metrics
                         </label>
+                      ) : null}
+
+                      {widget.type === "activity_feed" ? (
+                        <fieldset className="border-t border-border pt-2">
+                          {/* The legend must be the fieldset's first child to name the group. */}
+                          <legend className="float-left pt-2 text-xs font-medium text-muted-foreground">
+                            Show activity from
+                          </legend>
+                          <div className="flex justify-end">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => selectAllActivitySources(index)}
+                            >
+                              Select all
+                            </Button>
+                          </div>
+                          <ul className="clear-both mt-1.5 grid gap-1 sm:grid-cols-2">
+                            {IV_ACTIVITY_SOURCES.map((source) => {
+                              const chosen = (widget.config as { sources?: IVActivitySource[] }).sources;
+                              const checked = chosen === undefined || chosen.includes(source);
+                              return (
+                                <li key={source}>
+                                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleActivitySource(index, source)}
+                                      className="size-3.5 accent-primary"
+                                    />
+                                    {IV_ACTIVITY_SOURCE_LABELS[source]}
+                                  </label>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </fieldset>
                       ) : null}
 
                       {widget.type === "markdown_callout" ? (
