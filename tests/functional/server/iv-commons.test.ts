@@ -16,7 +16,7 @@ import { ivEntities, ivEntityMembers, ivProfileExtensions, profilePrograms } fro
 import { authAs, cleanup, createUser, jsonInit } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
-describe("Track E: IV Learning Commons & Storage API", () => {
+describe("IV Learning Commons & storage API", () => {
   let ivAdminUser: string;
   let ivUploaderUser: string;
   let ivFundMemberUser: string;
@@ -29,13 +29,13 @@ describe("Track E: IV Learning Commons & Storage API", () => {
   const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
-    ivAdminUser = await createUser({ displayName: "Track E Admin" });
-    ivUploaderUser = await createUser({ displayName: "Track E Uploader" });
-    ivFundMemberUser = await createUser({ displayName: "Track E Fund Member" });
-    ivOutsiderUser = await createUser({ displayName: "Track E Outsider" });
+    ivAdminUser = await createUser({ displayName: "Commons Admin" });
+    ivUploaderUser = await createUser({ displayName: "Commons Uploader" });
+    ivFundMemberUser = await createUser({ displayName: "Commons Fund Member" });
+    ivOutsiderUser = await createUser({ displayName: "Commons Outsider" });
     nonParticipantUser = await createUser({ displayName: "IS Non-Participant" });
 
-    ivProgramId = (await createIVProgram("Intentional Ventures Track E")).id;
+    ivProgramId = (await createIVProgram("IV Commons Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: ivAdminUser, programId: ivProgramId },
@@ -56,7 +56,7 @@ describe("Track E: IV Learning Commons & Storage API", () => {
         programId: ivProgramId,
         entityType: "fund",
         slug: uniqueSlug("fund-e"),
-        title: "Track E Fund",
+        title: "Commons Fund",
         stage: "active",
         visibility: "iv_internal",
       })
@@ -69,7 +69,7 @@ describe("Track E: IV Learning Commons & Storage API", () => {
         programId: ivProgramId,
         entityType: "venture",
         slug: uniqueSlug("venture-e"),
-        title: "Track E Venture",
+        title: "Commons Venture",
         stage: "active",
         visibility: "iv_internal",
       })

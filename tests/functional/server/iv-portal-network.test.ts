@@ -22,7 +22,7 @@ import {
 import { authAs, cleanup, createUser } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
-describe("Intentional Ventures (IV) Track A — Portal, Dashboard & Network Map", () => {
+describe("IV portal, dashboard & network map API", () => {
   let ivAdminUser: string;
   let ivMemberA: string;
   let ivMemberB: string;
@@ -39,7 +39,7 @@ describe("Intentional Ventures (IV) Track A — Portal, Dashboard & Network Map"
     hiddenIvMember = await createUser({ displayName: "Hidden IVer", slug: uniqueSlug("iv-hidden"), hidden: true });
     nonParticipantUser = await createUser({ displayName: "Outside IS Member", slug: uniqueSlug("is-outside") });
 
-    ivProgramId = (await createIVProgram("Intentional Ventures Track A Test")).id;
+    ivProgramId = (await createIVProgram("IV Portal Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: ivAdminUser, programId: ivProgramId },
