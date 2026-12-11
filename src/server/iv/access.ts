@@ -1,5 +1,5 @@
 import type { User } from "@supabase/supabase-js";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 
 import type {
   IVDashboardConfig,
@@ -8,7 +8,7 @@ import type {
   IVViewerTier,
   IVVisibility,
 } from "@/lib/iv/types";
-import { DEFAULT_IV_PROGRAM_SLUG, INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
+import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 
 import { isE2EAccount } from "../auth-middleware";
 import { db } from "../db";
@@ -27,12 +27,11 @@ export type ResolvedIVViewer = IVViewerContext & {
   dashboardConfig: IVDashboardConfig | null;
 };
 
-// Resolves the active (unarchived) program that has `intentional-ventures`
-// attached in `program_features`, preferring `DEFAULT_IV_PROGRAM_SLUG`.
-// Falls back to an active program with slug `"intentional-ventures"` or `"iv"`
-// so existing IV program members have access even before feature attachment.
-export async function resolveIVProgram(): Promise<ResolvedIVProgram | null> {
-  const rows = await db
+// Active (unarchived) programs with the `intentional-ventures` feature
+// attached, oldest first. Attachment is how code finds the IV program: slugs
+// are editable and prod ids are random (docs/design-programs.md).
+export const listIVPrograms = (): Promise<ResolvedIVProgram[]> =>
+  db
     .select({
       id: programs.id,
       slug: programs.slug,
@@ -43,22 +42,17 @@ export async function resolveIVProgram(): Promise<ResolvedIVProgram | null> {
     .where(and(eq(programFeatures.featureKey, INTENTIONAL_VENTURES_FEATURE), isNull(programs.archivedAt)))
     .orderBy(asc(programs.createdAt));
 
-  if (rows.length > 0) {
-    return rows.find((r) => r.slug === DEFAULT_IV_PROGRAM_SLUG) ?? rows.find((r) => r.slug === "iv") ?? rows[0];
-  }
+// The IV platform serves one program: the oldest one with the feature attached.
+export async function resolveIVProgram(): Promise<ResolvedIVProgram | null> {
+  return (await listIVPrograms())[0] ?? null;
+}
 
-  const fallbackRows = await db
-    .select({
-      id: programs.id,
-      slug: programs.slug,
-      name: programs.name,
-    })
-    .from(programs)
-    .where(and(inArray(programs.slug, [DEFAULT_IV_PROGRAM_SLUG, "iv"]), isNull(programs.archivedAt)))
-    .orderBy(asc(programs.createdAt));
-
-  if (fallbackRows.length === 0) return null;
-  return fallbackRows.find((r) => r.slug === DEFAULT_IV_PROGRAM_SLUG) ?? fallbackRows[0];
+export async function isActiveParticipant(programId: string, userId: string): Promise<boolean> {
+  const [membership] = await db
+    .select({ leftAt: profilePrograms.leftAt })
+    .from(profilePrograms)
+    .where(and(eq(profilePrograms.programId, programId), eq(profilePrograms.profileId, userId)));
+  return Boolean(membership && membership.leftAt === null);
 }
 
 export async function resolveIVViewer(program: ResolvedIVProgram | null, user: User | null): Promise<ResolvedIVViewer> {
@@ -99,12 +93,7 @@ export async function resolveIVViewer(program: ResolvedIVProgram | null, user: U
     };
   }
 
-  const [membership] = await db
-    .select({ leftAt: profilePrograms.leftAt })
-    .from(profilePrograms)
-    .where(and(eq(profilePrograms.programId, program.id), eq(profilePrograms.profileId, user.id)));
-
-  const isParticipant = Boolean(membership && membership.leftAt === null);
+  const isParticipant = await isActiveParticipant(program.id, user.id);
 
   const [ext] = await db
     .select({
