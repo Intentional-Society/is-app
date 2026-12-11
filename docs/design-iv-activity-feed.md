@@ -24,7 +24,7 @@ The feed is for IV participants and IV admins. Within it, each item is shown onl
 | `entity_created`    | `iv_entities`, not archived                           | `created_by`  | `created_at`  | `canViewEntity`                                                                              |
 | `entity_joined`     | `iv_entity_members`                                   | the member    | `joined_at`   | `canViewEntity`; skips the creator's own owner row                                           |
 | `entity_updated`    | `iv_entity_versions`                                  | `edited_by`   | `created_at`  | `canViewEntity`; skips each entity's first version, written at creation                      |
-| `comment_posted`    | `iv_comments`, not archived                           | `author_id`   | `created_at`  | the target's rule as `comments.ts` applies it                                                |
+| `comment_posted`    | shared `comments`, IV `commentable_type`s only        | `author_id`   | `created_at`  | the target's rule as `comments.ts` applies it                                                |
 | `document_added`    | `iv_documents`                                        | `uploaded_by` | `created_at`  | `canViewDocument`                                                                            |
 | `session_scheduled` | `iv_sessions`                                         | `host_id`     | `created_at`  | `canViewMeetingRecord`                                                                       |
 | `decision_recorded` | `iv_decisions`                                        | `created_by`  | `decided_at`  | `canViewMeetingRecord`                                                                       |
@@ -56,4 +56,4 @@ It returns `{ items, nextCursor }`; 403 for a signed-in viewer outside IV, 400 f
 - Default sources per member type; today every source starts ticked.
 - Public items for IS members outside IV.
 
-Deletions leave no dated record, so removed items, archived comments and deletions themselves never appear.
+Deletions leave no dated record, so removed items and deletions themselves never appear.

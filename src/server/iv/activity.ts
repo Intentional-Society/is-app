@@ -4,11 +4,11 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { IVActivityItem, IVActivityPage, IVActivitySource, IVPersonRef } from "@/lib/iv/types";
 
 import { db } from "../db";
-import { profilePrograms, profiles } from "../schema";
+import { comments, profilePrograms, profiles } from "../schema";
 import { canViewDocument, canViewEntity, listUserEntityMemberships, type ResolvedIVViewer } from "./access";
+import { COMMENTABLE_TYPE, targetTypeOf } from "./comments";
 import { canViewMeetingRecord } from "./meetings";
 import {
-  ivComments,
   ivDecisions,
   ivDocuments,
   ivEntities,
@@ -428,28 +428,31 @@ async function loadCommentTargets(
   return out;
 }
 
+// IV comments live in the shared `comments` table, tagged by the target's table
+// name. The table has no program column: a comment whose target isn't in this
+// program's IV is dropped when its target is looked up.
 const commentPosted: SourceDef = async (ctx, bound, limit) => {
-  const key = sql<string>`${ivComments.id}::text`;
-  const rows = await db
+  const key = sql<string>`${comments.id}::text`;
+  const scanned = await db
     .select({
-      at: msIso(ivComments.createdAt),
+      at: msIso(comments.createdAt),
       key,
-      targetType: ivComments.targetType,
-      targetId: ivComments.targetId,
-      body: ivComments.body,
+      commentableType: comments.commentableType,
+      targetId: comments.commentableId,
+      body: comments.body,
       ...actorColumns,
     })
-    .from(ivComments)
-    .leftJoin(profiles, eq(profiles.id, ivComments.authorId))
+    .from(comments)
+    .leftJoin(profiles, eq(profiles.id, comments.authorId))
     .where(
       and(
-        eq(ivComments.programId, ctx.programId),
-        isNull(ivComments.archivedAt),
-        olderThan(ivComments.createdAt, key, bound),
+        inArray(comments.commentableType, Object.values(COMMENTABLE_TYPE)),
+        olderThan(comments.createdAt, key, bound),
       ),
     )
-    .orderBy(...newestFirst(ivComments.createdAt, key))
+    .orderBy(...newestFirst(comments.createdAt, key))
     .limit(limit);
+  const rows = scanned.map((r) => ({ ...r, targetType: targetTypeOf(r.commentableType) ?? "" }));
   const targets = await loadCommentTargets(ctx, rows);
   return rows.map((r) => {
     const actor = actorFor(r, ctx);

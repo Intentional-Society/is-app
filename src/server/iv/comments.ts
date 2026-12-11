@@ -24,14 +24,14 @@ const MAX_COMMENT_LENGTH = 4000;
 
 // IV comments live in the shared `comments` table, whose commentable_type is
 // the target's table name.
-const COMMENTABLE_TYPE = {
+export const COMMENTABLE_TYPE = {
   entity: "iv_entities",
   session: "iv_sessions",
   document: "iv_documents",
   decision: "iv_decisions",
 } as const satisfies Record<IVCommentTargetType, string>;
 
-const targetTypeOf = (commentableType: string): IVCommentTargetType | undefined =>
+export const targetTypeOf = (commentableType: string): IVCommentTargetType | undefined =>
   IV_COMMENT_TARGETS.find((t) => COMMENTABLE_TYPE[t] === commentableType);
 
 const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>

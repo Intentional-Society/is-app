@@ -20,7 +20,7 @@ import { db } from "@/server/db";
 import { resolveIVProgram } from "@/server/iv/access";
 import { sanitizeWidgets } from "@/server/iv/entities";
 import {
-  ivComments,
+  comments,
   ivDecisions,
   ivDocuments,
   ivEntities,
@@ -126,10 +126,9 @@ describe("IV activity feed API", () => {
       { entityId: venture.id, editedBy: aliceUser, bodyMarkdown: "v1", createdAt: at("2026-02-01T00:00:00.000Z") },
       { entityId: venture.id, editedBy: aliceUser, bodyMarkdown: "v2", createdAt: at("2026-02-03T00:00:00.000Z") },
     ]);
-    await db.insert(ivComments).values({
-      programId,
-      targetType: "entity",
-      targetId: venture.id,
+    await db.insert(comments).values({
+      commentableType: "iv_entities",
+      commentableId: venture.id,
       authorId: bobUser,
       body: "Love this direction",
       createdAt: at("2026-02-04T00:00:00.000Z"),
@@ -216,10 +215,9 @@ describe("IV activity feed API", () => {
       visibility: "private",
       uploadedBy: aliceUser,
     });
-    await db.insert(ivComments).values({
-      programId,
-      targetType: "entity",
-      targetId: restricted.id,
+    await db.insert(comments).values({
+      commentableType: "iv_entities",
+      commentableId: restricted.id,
       authorId: aliceUser,
       body: "Members-only chatter",
     });
