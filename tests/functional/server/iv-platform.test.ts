@@ -2,21 +2,11 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const activeProgramRef: { current: { id: string; slug: string; name: string } | null } = {
-  current: null,
-};
-
 vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-vi.mock(import("@/server/iv/access"), async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    resolveIVProgram: vi.fn(async () => activeProgramRef.current ?? actual.resolveIVProgram()),
-  };
-});
+vi.mock(import("@/server/iv/access"), { spy: true });
 
 import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 import app from "@/server/api";
@@ -36,6 +26,7 @@ import {
 } from "@/server/schema";
 
 import { authAs, cleanup, createProgram, createUser } from "./helpers";
+import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("Intentional Ventures (IV) platform API", () => {
   let ivAdminUser: string;
@@ -50,21 +41,7 @@ describe("Intentional Ventures (IV) platform API", () => {
     ivMemberUser = await createUser({ displayName: "IV Member" });
     nonParticipantUser = await createUser({ displayName: "IS Member" });
 
-    const ivProgramSlug = uniqueSlug("intentional-ventures");
-    ivProgramId = await createProgram({
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Test",
-    });
-    activeProgramRef.current = {
-      id: ivProgramId,
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Test",
-    };
-
-    await db.insert(programFeatures).values({
-      programId: ivProgramId,
-      featureKey: INTENTIONAL_VENTURES_FEATURE,
-    });
+    ivProgramId = (await createIVProgram("Intentional Ventures Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: ivAdminUser, programId: ivProgramId },
@@ -79,7 +56,7 @@ describe("Intentional Ventures (IV) platform API", () => {
   });
 
   afterEach(async () => {
-    activeProgramRef.current = null;
+    resetIVProgram();
     await cleanup();
   });
 

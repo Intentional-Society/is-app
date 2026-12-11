@@ -213,17 +213,17 @@ Per `docs/design-programs.md`, program-feature tables are prefixed with the feat
 
 - Core IS Web is building `/wishes` and the Profile **Wishes** tab (`docs/spec-wishes.md`). Rather than creating a duplicate `offers_needs` table, IV binds via an adapter (`WishesAdapter`) that queries IS Web Wishes filtered by active IV program participants (`profile_programs`), optionally tagged to IV entities.
 
-#### `iv_comments`
+#### Comments (shared IS Web `comments` table)
 
+- IV has no comments table of its own. Comments live in IS Web's polymorphic `comments` table, which Wishes also uses:
 - `id`: UUID (PK)
-- `program_id`: UUID (FK → `programs.id`, `onDelete: "cascade"`)
-- `target_type`: `text` (`check: target_type IN ('entity', 'session', 'document', 'decision')`)
-- `target_id`: UUID
-- `parent_comment_id`: UUID (nullable self-FK for threaded replies)
+- `commentable_type`: `text`, the target's table: `iv_entities`, `iv_sessions`, `iv_documents` or `iv_decisions`
+- `commentable_id`: UUID of the target row (no FK, as in any polymorphic join)
+- `parent_comment_id`: UUID (nullable self-FK for threaded replies; deleting a comment deletes its replies)
 - `author_id`: UUID (FK → `profiles.id`, `onDelete: "cascade"`)
 - `body`: `text` (markdown)
 - `created_at`: `timestamptz`
-- `archived_at`: `timestamptz` (nullable; mirrors `message_box_messages` moderation/undo pattern)
+- A comment belongs to the IV program through its target. Deleting one removes it, as on Wishes.
 
 ---
 
@@ -310,7 +310,7 @@ Every `iv_entities` record (`fund`, `venture`, `org`) and custom `Dashboard` ren
 - **Guided Creation Wizard (`Create New Fund`):**
   1. Dialog collects: _Fund Name_, _Investment Thesis / Subtitle_, _Initial Stage_, _Co-Hosts_, and _Desired Widgets_ (e.g., Kanban, Linked Projects, Application Form).
   2. Hono API creates the `iv_entities` row (`entity_type = 'fund'`), assigns creator in `iv_entity_members` (`role = 'owner'`), and generates a pre-populated `page_blocks` layout.
-- **Application & Comment Flow:** Non-host IVers can comment on a Fund page (`iv_comments`) to ask questions or submit a proposal linking their Venture (`iv_entity_relations` with `relation_type = 'proposed_to'`).
+- **Application & Comment Flow:** Non-host IVers can comment on a Fund page (shared `comments`) to ask questions or submit a proposal linking their Venture (`iv_entity_relations` with `relation_type = 'proposed_to'`).
 
 ### 5.3 Ventures & Projects Domain (`/iv/ventures`)
 
@@ -389,7 +389,7 @@ To support a distributed team of experienced engineers (`James`, `Narayan`, `Vic
 
 ### Phase 2: Meetings, Decision Logs & Wishes Adapter
 
-- Build `iv_sessions`, `iv_decisions`, and `iv_comments` tables and Hono API routes behind `requireProgramFeature`.
+- Build `iv_sessions` and `iv_decisions` tables, threaded comments on the shared `comments` table, and Hono API routes behind `requireProgramFeature`.
 - Implement `/iv/meetings` (shared calendar with `<LocalTime>`, recurrence, `program_participants` / `is_members` visibility, and `external_event_id` hook to IS Web Events per `docs/design-events.md` & `docs/design-calendaring.md`) and `/iv/meetings/[id]` session detail with inline Decision Log tagging and `DecisionLogWidget`.
 - Bind `/iv/offers-needs` and the `/iv` Dashboard thumbnail widget to IS Web Wishes (`docs/spec-wishes.md`, #656) via `WishesAdapter`.
 

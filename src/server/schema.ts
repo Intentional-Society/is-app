@@ -269,6 +269,10 @@ export const comments = pgTable(
     // Table name of the target resource, e.g. 'wishes'.
     commentableType: text("commentable_type").notNull(),
     commentableId: uuid("commentable_id").notNull(),
+    // Set on a reply (IV threads); deleting a comment deletes its replies.
+    parentCommentId: uuid("parent_comment_id").references((): AnyPgColumn => comments.id, {
+      onDelete: "cascade",
+    }),
     authorId: uuid("author_id")
       .notNull()
       .references(() => profiles.id, { onDelete: "cascade" }),
@@ -299,7 +303,6 @@ export const messageBoxMessages = pgTable(
 ).enableRLS();
 
 export {
-  ivComments,
   ivDecisions,
   ivDocuments,
   ivEntities,
