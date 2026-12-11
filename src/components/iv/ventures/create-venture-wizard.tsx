@@ -97,6 +97,8 @@ function buildDefaultWidgetInstance(type: IVWidgetType): IVWidgetInstance {
       return { id, type, title, config: { showFinancials: true } };
     case "financial_summary":
       return { id, type, title, config: { showBreakdownBars: true } };
+    case "activity_feed":
+      return { id, type, title, config: {} };
   }
 }
 

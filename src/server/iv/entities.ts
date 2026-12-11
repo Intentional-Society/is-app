@@ -18,6 +18,7 @@ import {
   type IVRelationStatus,
   type IVRelationType,
   type IVVisibility,
+  isIVActivitySource,
 } from "@/lib/iv/types";
 import {
   defaultFundWidgets,
@@ -73,10 +74,15 @@ export function sanitizeWidgets(raw: unknown): IVWidgetInstance[] | null {
     if (typeof rec.id !== "string" || rec.id.trim() === "") return null;
     if (!isOneOf(IV_WIDGET_TYPES, rec.type)) return null;
     if (rec.title !== undefined && typeof rec.title !== "string") return null;
-    const config =
+    let config =
       rec.config && typeof rec.config === "object" && !Array.isArray(rec.config)
         ? (rec.config as IVWidgetInstance["config"])
         : ({} as IVWidgetInstance["config"]);
+    if (rec.type === "activity_feed") {
+      // Keep only known source keys; an absent list means every source.
+      const raw = (config as { sources?: unknown }).sources;
+      config = Array.isArray(raw) ? { sources: [...new Set(raw.filter(isIVActivitySource))] } : {};
+    }
     out.push({
       id: rec.id.trim(),
       type: rec.type as IVWidgetType,
