@@ -2,7 +2,7 @@
 
 How to check the placeholder IV dashboard (`/iv`) works: the page lives in `src/app/iv/page.tsx`, and the "IV Dashboard" menu link in `src/components/site-header.tsx`.
 
-**Who can see it:** only current participants of the **Intentional Ventures** program (slug `iv`, at `/programs/iv`). Everyone else gets no menu link and a "page not found" at `/iv`. Admins get no exception: an admin who isn't a participant doesn't see it either. Admins add or remove participants on the program's page under **Admin dashboard → Programs**. The check lives in `src/server/iv.ts`.
+**Who can see it:** only current participants of the **Intentional Ventures** program (slug `intentional-ventures`, at `/programs/intentional-ventures`). Everyone else gets no menu link and a "page not found" at `/iv`. Admins get no exception: an admin who isn't a participant doesn't see it either. Admins add or remove participants on the program's page under **Admin dashboard → Programs**. The check lives in `src/server/iv.ts`.
 
 ## 1. Automated tests
 
