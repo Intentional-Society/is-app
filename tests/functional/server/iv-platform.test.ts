@@ -21,6 +21,7 @@ vi.mock(import("@/server/iv/access"), async (importOriginal) => {
 import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 import app from "@/server/api";
 import { db } from "@/server/db";
+import { listIVPrograms } from "@/server/iv/access";
 import { deleteProgram } from "@/server/programs";
 import {
   ivDecisions,
@@ -290,5 +291,24 @@ describe("Intentional Ventures (IV) platform API", () => {
     expect(await db.select().from(ivProfileExtensions).where(eq(ivProfileExtensions.programId, ivProgramId))).toEqual(
       [],
     );
+  });
+});
+
+describe("listIVPrograms", () => {
+  afterEach(cleanup);
+
+  it("lists active programs with the IV feature attached, and no others", async () => {
+    const attach = (programId: string) =>
+      db.insert(programFeatures).values({ programId, featureKey: INTENTIONAL_VENTURES_FEATURE });
+    const active = await createProgram({ name: "IV active" });
+    const archived = await createProgram({ name: "IV archived", archivedAt: new Date() });
+    const detached = await createProgram({ name: "IV detached" });
+    await attach(active);
+    await attach(archived);
+
+    const ids = (await listIVPrograms()).map((p) => p.id);
+    expect(ids).toContain(active);
+    expect(ids).not.toContain(archived);
+    expect(ids).not.toContain(detached);
   });
 });

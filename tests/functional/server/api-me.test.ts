@@ -28,6 +28,14 @@ vi.mock("@/server/buttondown-runner", () => ({
   runProfileResyncForServer: vi.fn().mockResolvedValue(undefined),
 }));
 
+// The real resolver returns the DB's oldest IV program, which parallel files
+// share; each test here points it at a program of its own.
+const ivProgramRef: { current: { id: string; slug: string; name: string } | null } = { current: null };
+vi.mock(import("@/server/iv/access"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  resolveIVProgram: vi.fn(async () => ivProgramRef.current),
+}));
+
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
 
 import { toSlug } from "@/lib/slug";
@@ -35,10 +43,18 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import app from "@/server/api";
 import { runFirstProfileSaveForServer, runProfileResyncForServer } from "@/server/buttondown-runner";
 import { db } from "@/server/db";
-import { IV_PROGRAM_SLUG } from "@/server/iv";
-import { profilePrograms, profiles, programs } from "@/server/schema";
+import { profilePrograms, profiles } from "@/server/schema";
 
-import { authAs, cleanup, createUser, deleteUserAndProfile, fakeUser, insertAuthUser, jsonInit } from "./helpers";
+import {
+  authAs,
+  cleanup,
+  createProgram,
+  createUser,
+  deleteUserAndProfile,
+  fakeUser,
+  insertAuthUser,
+  jsonInit,
+} from "./helpers";
 
 const mockUpdateUserById = vi.mocked(supabaseAdmin.auth.admin.updateUserById);
 const mockCaptureException = vi.mocked(Sentry_captureException);
@@ -117,31 +133,20 @@ describe("GET /api/me", () => {
 });
 
 describe("GET /api/me isIvParticipant", () => {
-  // The slug is fixed, so the row is shared like weekly-web-updates: ensured,
-  // never deleted (the dev seed may own it). Each test starts it unarchived
-  // and afterEach puts back whatever archivedAt the developer's DB had.
-  // Signups open as the seed sets them, so a local dev DB stays joinable.
   let ivProgramId: string;
-  let originalArchivedAt: Date | null;
   const isIvParticipant = async () =>
     ((await (await app.request("/api/me")).json()) as { isIvParticipant: boolean }).isIvParticipant;
-  const setArchivedAt = (archivedAt: Date | null) =>
-    db.update(programs).set({ archivedAt }).where(eq(programs.id, ivProgramId));
 
   beforeEach(async () => {
-    await db
-      .insert(programs)
-      .values({ slug: IV_PROGRAM_SLUG, name: "Intentional Ventures", signupsOpen: true })
-      .onConflictDoNothing({ target: programs.slug });
-    [{ id: ivProgramId, archivedAt: originalArchivedAt }] = await db
-      .select({ id: programs.id, archivedAt: programs.archivedAt })
-      .from(programs)
-      .where(eq(programs.slug, IV_PROGRAM_SLUG));
-    await setArchivedAt(null);
+    const slug = `iv-${randomUUID().slice(0, 8)}`;
+    ivProgramId = await createProgram({ slug, name: "IV Test" });
+    ivProgramRef.current = { id: ivProgramId, slug, name: "IV Test" };
     await insertProfile();
   });
 
-  afterEach(() => setArchivedAt(originalArchivedAt));
+  afterEach(() => {
+    ivProgramRef.current = null;
+  });
 
   it("is true for a current participant", async () => {
     await db.insert(profilePrograms).values({ profileId: testUserId, programId: ivProgramId });
@@ -153,9 +158,9 @@ describe("GET /api/me isIvParticipant", () => {
     expect(await isIvParticipant()).toBe(false);
   });
 
-  it("is false while the program is archived", async () => {
+  it("is false when no program has the IV feature", async () => {
     await db.insert(profilePrograms).values({ profileId: testUserId, programId: ivProgramId });
-    await setArchivedAt(new Date());
+    ivProgramRef.current = null;
     expect(await isIvParticipant()).toBe(false);
   });
 });

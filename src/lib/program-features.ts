@@ -5,7 +5,6 @@
 
 export const MESSAGE_BOX_FEATURE = "message-box";
 export const INTENTIONAL_VENTURES_FEATURE = "intentional-ventures";
-export const DEFAULT_IV_PROGRAM_SLUG = "intentional-ventures";
 
 export type ProgramFeatureDefinition = {
   key: string;
