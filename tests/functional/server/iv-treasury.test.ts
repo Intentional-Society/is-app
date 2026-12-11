@@ -15,7 +15,7 @@ import { ivEntities, ivEntityMembers, ivEntityVersions, ivProfileExtensions, pro
 import { authAs, cleanup, createUser, jsonInit } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
-describe("Track F: IV System, Dual-Layer Treasury & Admin API", () => {
+describe("IV system, dual-layer treasury & admin API", () => {
   let ivAdminUser: string;
   let fundOwnerUser: string;
   let ivMemberUser: string;
@@ -27,12 +27,12 @@ describe("Track F: IV System, Dual-Layer Treasury & Admin API", () => {
   const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
-    ivAdminUser = await createUser({ displayName: "Track F Admin" });
-    fundOwnerUser = await createUser({ displayName: "Track F Fund Host" });
-    ivMemberUser = await createUser({ displayName: "Track F Member" });
-    nonParticipantUser = await createUser({ displayName: "Track F Outside Member" });
+    ivAdminUser = await createUser({ displayName: "Treasury Admin" });
+    fundOwnerUser = await createUser({ displayName: "Treasury Fund Host" });
+    ivMemberUser = await createUser({ displayName: "Treasury Member" });
+    nonParticipantUser = await createUser({ displayName: "Treasury Outside Member" });
 
-    ivProgramId = (await createIVProgram("Intentional Ventures Track F")).id;
+    ivProgramId = (await createIVProgram("IV Treasury Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: ivAdminUser, programId: ivProgramId },

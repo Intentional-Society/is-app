@@ -117,7 +117,7 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 - `docs/design-programs.md` — programs and participants, plus program features (registry, attachment, access rule)
 - `docs/design-events.md` — events and their invitee lists (status, visibility tiers); recurrence and RSVPs still in design
 - `docs/architecture-iv.md` — Intentional Ventures (IV) platform architecture, Orange (IS Web) vs. Blue (IV) boundary, and widget contract
-- `docs/plan-iv-dev.md` — Intentional Ventures parallel multi-builder development plan (Tracks A–G) and phased roadmap
+- `docs/plan-iv-dev.md` — Intentional Ventures parallel multi-builder development plan and phased roadmap
 - `docs/feature-message-box.md` — the message box program feature: tables, who can read/post/delete, the prompt, routes
 - `docs/design-invites.md` — single-use and admin-only multi-use invite codes, referral, delete rules
 - `docs/design-relations.md` — the relationship web (schema, flows, rationale)
