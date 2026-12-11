@@ -17,7 +17,7 @@ import { ivEntities, ivEntityMembers, ivEntityVersions, profilePrograms } from "
 import { authAs, cleanup, createUser, jsonInit } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
-describe("Track C: IV Ventures & Kanban API", () => {
+describe("IV ventures & Kanban API", () => {
   let ivAdminUser: string;
   let ivOwnerUser: string;
   let ivCoHostUser: string;
@@ -34,7 +34,7 @@ describe("Track C: IV Ventures & Kanban API", () => {
     ivOtherUser = await createUser({ displayName: "Other IV Member" });
     nonParticipantUser = await createUser({ displayName: "IS Web Member" });
 
-    ivProgramId = (await createIVProgram("Intentional Ventures Track C Test")).id;
+    ivProgramId = (await createIVProgram("IV Ventures Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: ivAdminUser, programId: ivProgramId },

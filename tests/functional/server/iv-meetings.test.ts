@@ -15,7 +15,7 @@ import { ivDocuments, ivEntities, ivEntityMembers, ivProfileExtensions, profileP
 import { authAs, cleanup, createUser, jsonInit } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
-describe("Track D: IV Meetings, Sessions & Decision Logs API", () => {
+describe("IV meetings, sessions & decision logs API", () => {
   let ivAdminUser: string;
   let ivHostUser: string;
   let ivOtherMemberUser: string;
@@ -30,7 +30,7 @@ describe("Track D: IV Meetings, Sessions & Decision Logs API", () => {
     ivOtherMemberUser = await createUser({ displayName: "IV Other Member" });
     nonParticipantUser = await createUser({ displayName: "IS Member" });
 
-    ivProgramId = (await createIVProgram("Intentional Ventures Track D Test")).id;
+    ivProgramId = (await createIVProgram("IV Meetings Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: ivAdminUser, programId: ivProgramId },

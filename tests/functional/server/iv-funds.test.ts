@@ -15,7 +15,7 @@ import { ivEntities, ivEntityMembers, ivEntityVersions, profilePrograms } from "
 import { authAs, cleanup, createUser, jsonInit } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
-describe("IV Track B: Funds domain & proposals API", () => {
+describe("IV funds & proposals API", () => {
   let fundHostUser: string;
   let ventureOwnerUser: string;
   let coHostUser: string;
@@ -30,7 +30,7 @@ describe("IV Track B: Funds domain & proposals API", () => {
     coHostUser = await createUser({ displayName: "Fund Co-Host" });
     nonParticipantUser = await createUser({ displayName: "Non-IV IS Member" });
 
-    ivProgramId = (await createIVProgram("Intentional Ventures Track B Test")).id;
+    ivProgramId = (await createIVProgram("IV Funds Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: fundHostUser, programId: ivProgramId },
