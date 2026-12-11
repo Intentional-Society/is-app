@@ -1,19 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockedProgramRef: { current: { id: string; slug: string; name: string } | null } = { current: null };
-
 vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-vi.mock("@/server/iv/access", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/iv/access")>();
-  return {
-    ...actual,
-    resolveIVProgram: vi.fn(async () => mockedProgramRef.current),
-  };
-});
+vi.mock(import("@/server/iv/access"), { spy: true });
 
 import app from "@/server/api";
 import { db } from "@/server/db";
@@ -27,7 +19,8 @@ import {
   relations,
 } from "@/server/schema";
 
-import { authAs, cleanup, createProgram, createUser } from "./helpers";
+import { authAs, cleanup, createUser } from "./helpers";
+import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("Intentional Ventures (IV) Track A — Portal, Dashboard & Network Map", () => {
   let ivAdminUser: string;
@@ -36,7 +29,6 @@ describe("Intentional Ventures (IV) Track A — Portal, Dashboard & Network Map"
   let hiddenIvMember: string;
   let nonParticipantUser: string;
   let ivProgramId: string;
-  let ivProgramSlug: string;
 
   const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
@@ -47,12 +39,7 @@ describe("Intentional Ventures (IV) Track A — Portal, Dashboard & Network Map"
     hiddenIvMember = await createUser({ displayName: "Hidden IVer", slug: uniqueSlug("iv-hidden"), hidden: true });
     nonParticipantUser = await createUser({ displayName: "Outside IS Member", slug: uniqueSlug("is-outside") });
 
-    ivProgramSlug = uniqueSlug("iv-track-a");
-    ivProgramId = await createProgram({
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Track A Test",
-    });
-    mockedProgramRef.current = { id: ivProgramId, slug: ivProgramSlug, name: "Intentional Ventures Track A Test" };
+    ivProgramId = (await createIVProgram("Intentional Ventures Track A Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: ivAdminUser, programId: ivProgramId },
@@ -69,7 +56,7 @@ describe("Intentional Ventures (IV) Track A — Portal, Dashboard & Network Map"
   });
 
   afterEach(async () => {
-    mockedProgramRef.current = null;
+    resetIVProgram();
     await cleanup();
   });
 

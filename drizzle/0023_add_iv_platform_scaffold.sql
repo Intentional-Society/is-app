@@ -1,18 +1,3 @@
-CREATE TABLE "iv_comments" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"program_id" uuid NOT NULL,
-	"target_type" text NOT NULL,
-	"target_id" uuid NOT NULL,
-	"parent_comment_id" uuid,
-	"author_id" uuid NOT NULL,
-	"body" text NOT NULL,
-	"archived_at" timestamp with time zone,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "iv_comments_target_type" CHECK ("iv_comments"."target_type" IN ('entity', 'session', 'document', 'decision'))
-);
---> statement-breakpoint
-ALTER TABLE "iv_comments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iv_decisions" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"program_id" uuid NOT NULL,
@@ -166,9 +151,7 @@ CREATE TABLE "iv_transactions" (
 );
 --> statement-breakpoint
 ALTER TABLE "iv_transactions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-ALTER TABLE "iv_comments" ADD CONSTRAINT "iv_comments_program_id_programs_id_fk" FOREIGN KEY ("program_id") REFERENCES "public"."programs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "iv_comments" ADD CONSTRAINT "iv_comments_parent_comment_id_iv_comments_id_fk" FOREIGN KEY ("parent_comment_id") REFERENCES "public"."iv_comments"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "iv_comments" ADD CONSTRAINT "iv_comments_author_id_profiles_id_fk" FOREIGN KEY ("author_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "comments" ADD COLUMN "parent_comment_id" uuid;--> statement-breakpoint
 ALTER TABLE "iv_decisions" ADD CONSTRAINT "iv_decisions_program_id_programs_id_fk" FOREIGN KEY ("program_id") REFERENCES "public"."programs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "iv_decisions" ADD CONSTRAINT "iv_decisions_session_id_iv_sessions_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."iv_sessions"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "iv_decisions" ADD CONSTRAINT "iv_decisions_created_by_profiles_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
@@ -193,7 +176,6 @@ ALTER TABLE "iv_transactions" ADD CONSTRAINT "iv_transactions_source_profile_id_
 ALTER TABLE "iv_transactions" ADD CONSTRAINT "iv_transactions_source_entity_id_iv_entities_id_fk" FOREIGN KEY ("source_entity_id") REFERENCES "public"."iv_entities"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "iv_transactions" ADD CONSTRAINT "iv_transactions_target_entity_id_iv_entities_id_fk" FOREIGN KEY ("target_entity_id") REFERENCES "public"."iv_entities"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "iv_transactions" ADD CONSTRAINT "iv_transactions_created_by_profiles_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "iv_comments_target_idx" ON "iv_comments" USING btree ("program_id","target_type","target_id","created_at");--> statement-breakpoint
 CREATE INDEX "iv_decisions_program_decided_idx" ON "iv_decisions" USING btree ("program_id","decided_at");--> statement-breakpoint
 CREATE INDEX "iv_decisions_session_idx" ON "iv_decisions" USING btree ("session_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "iv_documents_program_slug_uidx" ON "iv_documents" USING btree ("program_id","slug");--> statement-breakpoint
@@ -208,4 +190,5 @@ CREATE INDEX "iv_entity_versions_entity_created_idx" ON "iv_entity_versions" USI
 CREATE INDEX "iv_profile_extensions_program_idx" ON "iv_profile_extensions" USING btree ("program_id");--> statement-breakpoint
 CREATE INDEX "iv_sessions_program_starts_idx" ON "iv_sessions" USING btree ("program_id","starts_at");--> statement-breakpoint
 CREATE INDEX "iv_transactions_program_occurred_idx" ON "iv_transactions" USING btree ("program_id","occurred_at");--> statement-breakpoint
-CREATE INDEX "iv_transactions_target_idx" ON "iv_transactions" USING btree ("target_entity_id");
+CREATE INDEX "iv_transactions_target_idx" ON "iv_transactions" USING btree ("target_entity_id");--> statement-breakpoint
+ALTER TABLE "comments" ADD CONSTRAINT "comments_parent_comment_id_comments_id_fk" FOREIGN KEY ("parent_comment_id") REFERENCES "public"."comments"("id") ON DELETE cascade ON UPDATE no action;

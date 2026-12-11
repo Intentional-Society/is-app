@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
@@ -8,7 +8,7 @@ import { type ApiVariables, isUuid } from "../auth-middleware";
 import { attachAvatarUrls } from "../avatars";
 import { db } from "../db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
-import { profiles } from "../schema";
+import { comments, profiles } from "../schema";
 import {
   canViewDocument,
   canViewEntity,
@@ -17,10 +17,22 @@ import {
   resolveIVProgram,
   resolveIVViewer,
 } from "./access";
-import { ivComments, ivDecisions, ivDocuments, ivEntities, ivSessions } from "./schema";
+import { ivDecisions, ivDocuments, ivEntities, ivSessions } from "./schema";
 
 const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
 const MAX_COMMENT_LENGTH = 4000;
+
+// IV comments live in the shared `comments` table, whose commentable_type is
+// the target's table name.
+const COMMENTABLE_TYPE = {
+  entity: "iv_entities",
+  session: "iv_sessions",
+  document: "iv_documents",
+  decision: "iv_decisions",
+} as const satisfies Record<IVCommentTargetType, string>;
+
+const targetTypeOf = (commentableType: string): IVCommentTargetType | undefined =>
+  IV_COMMENT_TARGETS.find((t) => COMMENTABLE_TYPE[t] === commentableType);
 
 const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
   validator("json", (body, c) => {
@@ -146,12 +158,10 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
 
     const rows = await db
       .select({
-        id: ivComments.id,
-        targetType: ivComments.targetType,
-        targetId: ivComments.targetId,
-        parentCommentId: ivComments.parentCommentId,
-        body: ivComments.body,
-        createdAt: ivComments.createdAt,
+        id: comments.id,
+        parentCommentId: comments.parentCommentId,
+        body: comments.body,
+        createdAt: comments.createdAt,
         authorId: profiles.id,
         authorDisplayName: profiles.displayName,
         authorSlug: profiles.slug,
@@ -159,26 +169,21 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
         hidden: profiles.hidden,
         deactivatedAt: profiles.deactivatedAt,
       })
-      .from(ivComments)
-      .innerJoin(profiles, eq(profiles.id, ivComments.authorId))
+      .from(comments)
+      .innerJoin(profiles, eq(profiles.id, comments.authorId))
       .where(
-        and(
-          eq(ivComments.programId, viewer.programId),
-          eq(ivComments.targetType, targetTypeParam),
-          eq(ivComments.targetId, targetIdParam),
-          isNull(ivComments.archivedAt),
-        ),
+        and(eq(comments.commentableType, COMMENTABLE_TYPE[targetTypeParam]), eq(comments.commentableId, targetIdParam)),
       )
-      .orderBy(asc(ivComments.createdAt))
+      .orderBy(asc(comments.createdAt))
       .limit(200);
 
     const visibleRows = viewer.isIVAdmin ? rows : rows.filter((r) => !r.hidden && r.deactivatedAt === null);
 
     const withAvatars = await attachAvatarUrls(visibleRows);
-    const comments: IVCommentItem[] = withAvatars.map((r) => ({
+    const items: IVCommentItem[] = withAvatars.map((r) => ({
       id: r.id,
-      targetType: r.targetType as IVCommentTargetType,
-      targetId: r.targetId,
+      targetType: targetTypeParam,
+      targetId: targetIdParam,
       parentCommentId: r.parentCommentId,
       body: r.body,
       createdAt: r.createdAt.toISOString(),
@@ -192,7 +197,7 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
     }));
 
     return c.json({
-      comments,
+      comments: items,
       canComment: viewer.isParticipant || viewer.isIVAdmin,
     });
   })
@@ -213,30 +218,28 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
 
     if (data.parentCommentId) {
       const [parent] = await db
-        .select({ id: ivComments.id })
-        .from(ivComments)
+        .select({ id: comments.id })
+        .from(comments)
         .where(
           and(
-            eq(ivComments.id, data.parentCommentId),
-            eq(ivComments.targetType, data.targetType),
-            eq(ivComments.targetId, data.targetId),
-            isNull(ivComments.archivedAt),
+            eq(comments.id, data.parentCommentId),
+            eq(comments.commentableType, COMMENTABLE_TYPE[data.targetType]),
+            eq(comments.commentableId, data.targetId),
           ),
         );
       if (!parent) return c.json({ error: "parent comment not found" }, 404);
     }
 
     const [created] = await db
-      .insert(ivComments)
+      .insert(comments)
       .values({
-        programId: viewer.programId,
-        targetType: data.targetType,
-        targetId: data.targetId,
+        commentableType: COMMENTABLE_TYPE[data.targetType],
+        commentableId: data.targetId,
         parentCommentId: data.parentCommentId ?? null,
         authorId: viewer.userId,
         body: data.body,
       })
-      .returning({ id: ivComments.id });
+      .returning({ id: comments.id });
 
     return c.json({ id: created.id }, 201);
   })
@@ -249,15 +252,26 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
     if (!viewer.programId || !viewer.userId) return c.json({ error: "not_found" as const }, 404);
 
     const [existing] = await db
-      .select()
-      .from(ivComments)
-      .where(and(eq(ivComments.id, id), eq(ivComments.programId, viewer.programId), isNull(ivComments.archivedAt)));
-    if (!existing) return c.json({ error: "not_found" as const }, 404);
+      .select({
+        id: comments.id,
+        commentableType: comments.commentableType,
+        commentableId: comments.commentableId,
+        authorId: comments.authorId,
+      })
+      .from(comments)
+      .where(eq(comments.id, id));
+    // Scoped through the target, which belongs to the IV program; a comment on
+    // anything else (a wish) is not found here.
+    const targetType = existing && targetTypeOf(existing.commentableType);
+    if (!existing || !targetType || !(await canAccessCommentTarget(viewer, targetType, existing.commentableId))) {
+      return c.json({ error: "not_found" as const }, 404);
+    }
 
     if (!viewer.isIVAdmin && existing.authorId !== viewer.userId) {
       return c.json({ error: "forbidden" as const }, 403);
     }
 
-    await db.update(ivComments).set({ archivedAt: sql`now()` }).where(eq(ivComments.id, existing.id));
+    // Replies go with it (parent_comment_id cascades).
+    await db.delete(comments).where(eq(comments.id, existing.id));
     return c.json({ ok: true });
   });

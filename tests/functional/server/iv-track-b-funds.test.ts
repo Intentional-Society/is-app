@@ -2,28 +2,18 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const activeProgramRef: { current: { id: string; slug: string; name: string } | null } = {
-  current: null,
-};
-
 vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-vi.mock(import("@/server/iv/access"), async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    resolveIVProgram: vi.fn(async () => activeProgramRef.current ?? actual.resolveIVProgram()),
-  };
-});
+vi.mock(import("@/server/iv/access"), { spy: true });
 
-import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 import app from "@/server/api";
 import { db } from "@/server/db";
-import { ivEntities, ivEntityMembers, ivEntityVersions, profilePrograms, programFeatures } from "@/server/schema";
+import { ivEntities, ivEntityMembers, ivEntityVersions, profilePrograms } from "@/server/schema";
 
-import { authAs, cleanup, createProgram, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("IV Track B: Funds domain & proposals API", () => {
   let fundHostUser: string;
@@ -40,21 +30,7 @@ describe("IV Track B: Funds domain & proposals API", () => {
     coHostUser = await createUser({ displayName: "Fund Co-Host" });
     nonParticipantUser = await createUser({ displayName: "Non-IV IS Member" });
 
-    const ivProgramSlug = uniqueSlug("iv-funds-test");
-    ivProgramId = await createProgram({
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Track B Test",
-    });
-    activeProgramRef.current = {
-      id: ivProgramId,
-      slug: ivProgramSlug,
-      name: "Intentional Ventures Track B Test",
-    };
-
-    await db.insert(programFeatures).values({
-      programId: ivProgramId,
-      featureKey: INTENTIONAL_VENTURES_FEATURE,
-    });
+    ivProgramId = (await createIVProgram("Intentional Ventures Track B Test")).id;
 
     await db.insert(profilePrograms).values([
       { profileId: fundHostUser, programId: ivProgramId },
@@ -64,7 +40,7 @@ describe("IV Track B: Funds domain & proposals API", () => {
   });
 
   afterEach(async () => {
-    activeProgramRef.current = null;
+    resetIVProgram();
     await cleanup();
   });
 

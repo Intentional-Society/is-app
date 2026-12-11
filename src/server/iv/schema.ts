@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import {
-  type AnyPgColumn,
   boolean,
   check,
   index,
@@ -285,34 +284,5 @@ export const ivTransactions = pgTable(
       "iv_transactions_type",
       sql`${table.transactionType} IN ('inflow_donation', 'conceptual_allocation', 'disbursement', 'return_unspent', 'physical_transfer')`,
     ),
-  ],
-).enableRLS();
-
-export const ivComments = pgTable(
-  "iv_comments",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    programId: uuid("program_id")
-      .notNull()
-      .references(() => programs.id, { onDelete: "cascade" }),
-    targetType: text("target_type").notNull(),
-    targetId: uuid("target_id").notNull(),
-    parentCommentId: uuid("parent_comment_id").references((): AnyPgColumn => ivComments.id, {
-      onDelete: "cascade",
-    }),
-    authorId: uuid("author_id")
-      .notNull()
-      .references(() => profiles.id, { onDelete: "cascade" }),
-    body: text("body").notNull(),
-    archivedAt: timestamp("archived_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    index("iv_comments_target_idx").on(table.programId, table.targetType, table.targetId, table.createdAt),
-    check("iv_comments_target_type", sql`${table.targetType} IN ('entity', 'session', 'document', 'decision')`),
   ],
 ).enableRLS();

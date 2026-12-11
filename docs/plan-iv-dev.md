@@ -93,7 +93,7 @@ npm run build
 
 - Guided "Create Fund" (`POST /api/iv/funds`) and "Create Venture" (`POST /api/iv/ventures`) wizards seeding default `widgets` & `bodyMarkdown`.
 - Inline `MarkdownEditor` + interactive `KanbanWidget` + widget config editing with `iv_entity_versions` snapshot & restore (`GET/POST .../versions`).
-- Fund/Venture membership management (`iv_entity_members`), Funding Proposal links (`iv_entity_relations`), and threaded `iv_comments`.
+- Fund/Venture membership management (`iv_entity_members`), Funding Proposal links (`iv_entity_relations`), and threaded comments in the shared `comments` table.
 - Personal dashboard widget ordering & preview (`PATCH /api/iv/portal/dashboard`), `?view=public` toggle, and filtered `/iv/network` + `NetworkMiniMapWidget`.
 
 ### Phase 2: Sessions, Decision Logs & Learning Commons Ingestion (Tracks D, E — Complete)
