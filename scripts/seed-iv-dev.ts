@@ -45,6 +45,11 @@ const TX_4_ID = "00000000-0000-0000-0000-000000005004";
 const REL_1_ID = "00000000-0000-0000-0000-000000006001";
 const REL_2_ID = "00000000-0000-0000-0000-000000006002";
 
+// Seed times are spread over the past six weeks so the activity feed reads as a
+// plausible history rather than one instant (docs/design-iv-activity-feed.md).
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
+
 export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted: number; skipped: number }> {
   let inserted = 0;
   let total = 0;
@@ -103,6 +108,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
         applicationInstructions: "Tag a Venture in `proposal` stage and share your thesis in comments.",
       },
       createdBy: ARIA_ID,
+      createdAt: daysAgo(40),
     },
     {
       id: FUND_SEED_ID,
@@ -123,6 +129,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
         totalDisbursed: 0,
       },
       createdBy: MARCUS_ID,
+      createdAt: daysAgo(34),
     },
     {
       id: VENTURE_ATLAS_ID,
@@ -143,6 +150,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
         revenueGenerating: false,
       },
       createdBy: LEILA_ID,
+      createdAt: daysAgo(30),
     },
     {
       id: VENTURE_LAB_ID,
@@ -163,6 +171,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
         revenueGenerating: false,
       },
       createdBy: MARCUS_ID,
+      createdAt: daysAgo(21),
     },
     {
       id: VENTURE_COHOUSING_ID,
@@ -181,6 +190,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
         revenueGenerating: true,
       },
       createdBy: SOREN_ID,
+      createdAt: daysAgo(18),
     },
   ];
   total += entityRows.length;
@@ -188,13 +198,13 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
     .length;
 
   const memberRows = [
-    { entityId: FUND_STORY_ID, profileId: ARIA_ID, role: "owner" },
-    { entityId: FUND_STORY_ID, profileId: LEILA_ID, role: "co_host" },
-    { entityId: FUND_SEED_ID, profileId: MARCUS_ID, role: "owner" },
-    { entityId: VENTURE_ATLAS_ID, profileId: LEILA_ID, role: "owner" },
-    { entityId: VENTURE_ATLAS_ID, profileId: PRIYA_ID, role: "contributor" },
-    { entityId: VENTURE_LAB_ID, profileId: MARCUS_ID, role: "owner" },
-    { entityId: VENTURE_COHOUSING_ID, profileId: SOREN_ID, role: "owner" },
+    { entityId: FUND_STORY_ID, profileId: ARIA_ID, role: "owner", joinedAt: daysAgo(40) },
+    { entityId: FUND_STORY_ID, profileId: LEILA_ID, role: "co_host", joinedAt: daysAgo(39) },
+    { entityId: FUND_SEED_ID, profileId: MARCUS_ID, role: "owner", joinedAt: daysAgo(34) },
+    { entityId: VENTURE_ATLAS_ID, profileId: LEILA_ID, role: "owner", joinedAt: daysAgo(30) },
+    { entityId: VENTURE_ATLAS_ID, profileId: PRIYA_ID, role: "contributor", joinedAt: daysAgo(26) },
+    { entityId: VENTURE_LAB_ID, profileId: MARCUS_ID, role: "owner", joinedAt: daysAgo(21) },
+    { entityId: VENTURE_COHOUSING_ID, profileId: SOREN_ID, role: "owner", joinedAt: daysAgo(18) },
   ];
   total += memberRows.length;
   inserted += (
@@ -247,6 +257,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       visibility: "public",
       hostId: ARIA_ID,
       taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
+      createdAt: daysAgo(2),
     },
     {
       id: SESSION_2_ID,
@@ -259,6 +270,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       minutesMarkdown: "## Key Notes\n\nReviewed Commons Atlas progress and confirmed tranche 1 disbursement.",
       hostId: LEILA_ID,
       taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
+      createdAt: daysAgo(14),
     },
   ];
   total += sessionRows.length;
@@ -276,6 +288,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       participantIds: [ARIA_ID, LEILA_ID, PRIYA_ID],
       visibility: "iv_internal",
       createdBy: ARIA_ID,
+      decidedAt: daysAgo(10),
     },
     {
       id: DECISION_2_ID,
@@ -286,6 +299,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       participantIds: [ARIA_ID, MARCUS_ID],
       visibility: "iv_internal",
       createdBy: ARIA_ID,
+      decidedAt: daysAgo(25),
     },
     {
       id: DECISION_3_ID,
@@ -297,6 +311,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       participantIds: [ARIA_ID, LEILA_ID],
       visibility: "public",
       createdBy: ARIA_ID,
+      decidedAt: daysAgo(3),
     },
   ];
   total += decisionRows.length;
@@ -317,6 +332,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       allowedEntityIds: [],
       taggedEntityIds: [VENTURE_ATLAS_ID],
       uploadedBy: LEILA_ID,
+      createdAt: daysAgo(12),
     },
     {
       id: DOC_MINUTES_ID,
@@ -331,6 +347,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
       sessionId: SESSION_2_ID,
       uploadedBy: ARIA_ID,
+      createdAt: daysAgo(9),
     },
     {
       id: DOC_RESTRICTED_ID,
@@ -344,6 +361,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       allowedEntityIds: [FUND_STORY_ID],
       taggedEntityIds: [FUND_STORY_ID],
       uploadedBy: ARIA_ID,
+      createdAt: daysAgo(8),
     },
   ];
   total += docRows.length;
@@ -362,6 +380,8 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       stewardId: ARIA_ID,
       sourceProfileId: ARIA_ID,
       notes: "Initial anchor contribution to IV Treasury.",
+      createdBy: ARIA_ID,
+      occurredAt: daysAgo(38),
     },
     {
       id: TX_2_ID,
@@ -374,6 +394,8 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       stewardId: ARIA_ID,
       targetEntityId: FUND_STORY_ID,
       notes: "Conceptual earmark to Story & Culture Fund.",
+      createdBy: ARIA_ID,
+      occurredAt: daysAgo(37),
     },
     {
       id: TX_3_ID,
@@ -386,6 +408,8 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       stewardId: MARCUS_ID,
       targetEntityId: FUND_SEED_ID,
       notes: "Conceptual earmark to Regenerative Seed Pool.",
+      createdBy: MARCUS_ID,
+      occurredAt: daysAgo(33),
     },
     {
       id: TX_4_ID,
@@ -399,6 +423,8 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       sourceEntityId: FUND_STORY_ID,
       targetEntityId: VENTURE_ATLAS_ID,
       notes: "Tranche 1 physical disbursement to Commons Atlas.",
+      createdBy: ARIA_ID,
+      occurredAt: daysAgo(9),
     },
   ];
   total += txRows.length;
