@@ -115,6 +115,7 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 - `docs/design-emails.md` — auth email template authoring and prod sync
 - `docs/design-profile-pictures.md` — avatar uploads, storage bucket, signed URLs
 - `docs/design-programs.md` — programs and participants, plus program features (registry, attachment, access rule)
+- `docs/design-profile-fields/design-profile-fields.md` — program profile fields: leader-defined questions, per-field permissions, program leader role (draft spec with mockups)
 - `docs/feature-message-box.md` — the message box program feature: tables, who can read/post/delete, the prompt, routes
 - `docs/design-relations.md` — the relationship web (schema, flows, rationale)
 - `docs/design-buttondown.md` — Buttondown sync (program tag mirror, cron, write policy)
@@ -131,6 +132,7 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 - `docs/design-skill-evals-harness.md` — the eval harness as built: module map and data flow, the safety/trust-boundary model, why it is shaped this way, the decision ledger, known gaps (with `spec-skill-evals-manifest.md` — the eval conversion manifest, pinned by the contract test)
 - `docs/setup-dev-machine.md` — system prerequisites (Node.js, Docker, etc.)
 - `docs/devjournal.md` — development decision log (most recent first)
+- `docs/dev-notes/` — developers' working notes: per-person folders and `shared/` (see its README)
 
 <!-- BEGIN:nextjs-agent-rules -->
 

@@ -1,0 +1,309 @@
+# Design — Program profile fields
+
+Status: draft for approval (2026-12-12).
+
+## Intent
+
+A program needs to know things about its participants that the IS Web profile doesn't hold: an IV participant's venture stage or investment thesis, another program's dietary needs or availability. Today each such question would be a code change.
+
+Program profile fields let a program's leaders, or a site admin, define their own profile questions for that program. Participants answer them on their IS Web profile, and each field says who may view, edit and clear its answers. Intentional Ventures (IV) is the first program to use it; nothing in it is IV-specific.
+
+Answers must be queryable with plain SQL ("which IV participants are at seed stage?" is a join), so every answer is a typed row, never JSON.
+
+## Goals
+
+- Leaders and site admins define profile fields for a program: text, long text, single choice, multi choice.
+- Participants answer them from their own profile.
+- Every field carries its own permission grid: **View / Edit / Delete** × **Admin / Program Leaders / Program Members / Everyone / User** (15 checkboxes).
+- Programs can have any number of leaders.
+- Answers live in normalized tables and can be queried and joined in SQL.
+
+## Non-goals
+
+- A general survey or form builder (one-off forms, repeated submissions, anonymous responses). These are profile fields: one current answer per person per field.
+- A drag-and-drop canvas, conditional logic, field validation beyond type and required, or field types other than the four above.
+- Fields shown to signed-out visitors. The app is behind sign-in.
+- Changing IV's `iv_profile_extensions` or `iv_role`.
+
+## Anti-goals
+
+These would make it a failure even if it works:
+
+- Answers stored as JSON or JSONB.
+- A leader able to read or change another program's fields or answers, or reach any `/admin` tool.
+- A permission rule that only the UI enforces. Every API read and write checks it on the server.
+
+## Roles
+
+Two levels, kept distinct:
+
+| Role           | Stored as                                | Scope                               | Set by                                      |
+| -------------- | ---------------------------------------- | ----------------------------------- | ------------------------------------------- |
+| Site admin     | `profiles.is_admin` (existing)           | Whole app                           | Site admins (existing)                      |
+| Program leader | `profile_programs.role = 'leader'` (new) | One program; any number per program | Site admins only, on `/admin/programs/[id]` |
+
+A leader is also a participant: the role lives on their `profile_programs` row. Leaving the program (`left_at` set) ends both: the leave path resets `role` to `participant`, so rejoining through self-serve Join (which clears `left_at` on the same row, `src/server/programs.ts`) never restores leadership. Only a site admin makes someone a leader again.
+
+## Approaches considered
+
+Where to store answers:
+
+1. **Normalized tables with typed value columns (chosen).** One row per answer, one per selected choice. SQL-queryable, the database enforces types and valid choices.
+2. **JSONB column on `iv_profile_extensions`.** Rejected: not queryable the way the owner wants, and IV-specific.
+3. **A third-party form library (SurveyJS, react-jsonschema-form, Form.io) or hosted tool (Tally, Typeform).** Rejected: they store definitions and answers as JSON or outside our database, and SurveyJS Creator needs a paid licence. The storage model is the hard part and none provides it. Built in-house on Drizzle, Hono and the existing UI components; no new dependency.
+
+Where leaders manage fields:
+
+- **A. `/programs/[slug]/manage`, open to that program's leaders and site admins (chosen).** One page, one access check.
+- **B. Open `/admin/programs/[id]` to leaders.** Rejected: `/admin` sits behind the all-or-nothing `requireAdmin`; per-program exceptions on every admin route are an easy way to leak access.
+- **C. Separate admin and leader pages.** Rejected: two copies of the same editor.
+
+## Data model
+
+All changes are additive and follow expand-contract (`docs/strategy-committing.md`): dispatch `prod:db:expand` before the PR merges. Each new table enables RLS with no policies, like every other table.
+
+### `profile_programs.role` (new column)
+
+```ts
+role: text("role").notNull().default("participant"),
+// check: role IN ('participant', 'leader')
+```
+
+### `profile_fields`
+
+| Column                     | Type                              | Notes                                                       |
+| -------------------------- | --------------------------------- | ----------------------------------------------------------- |
+| `id`                       | uuid PK                           |                                                             |
+| `program_id`               | uuid FK → `programs.id`, cascade  |                                                             |
+| `label`                    | text not null                     | The question as shown                                       |
+| `help_text`                | text                              | Optional hint under the label                               |
+| `type`                     | text not null                     | check: `text`, `long_text`, `single_choice`, `multi_choice` |
+| `required`                 | boolean not null default false    |                                                             |
+| `position`                 | integer not null                  | Display order within the program                            |
+| `retired_at`               | timestamptz                       | Set instead of deleting once a field has answers            |
+| `created_by`               | uuid FK → `profiles.id`, set null |                                                             |
+| `created_at`, `updated_at` | timestamptz                       |                                                             |
+
+Index on `(program_id, position)`.
+
+### `profile_field_options`
+
+| Column       | Type                                   | Notes |
+| ------------ | -------------------------------------- | ----- |
+| `id`         | uuid PK                                |       |
+| `field_id`   | uuid FK → `profile_fields.id`, cascade |       |
+| `label`      | text not null                          |       |
+| `position`   | integer not null                       |       |
+| `retired_at` | timestamptz                            |       |
+
+Unique `(id, field_id)`, the target of the composite FK below.
+
+### `profile_field_values`
+
+One row per text answer; one row per selected option for choice fields.
+
+| Column       | Type                                   | Notes                                     |
+| ------------ | -------------------------------------- | ----------------------------------------- |
+| `id`         | uuid PK                                |                                           |
+| `field_id`   | uuid FK → `profile_fields.id`, cascade |                                           |
+| `profile_id` | uuid FK → `profiles.id`, cascade       | Whose answer it is                        |
+| `value_text` | text                                   | For `text` and `long_text`                |
+| `option_id`  | uuid                                   | For choice fields                         |
+| `updated_by` | uuid FK → `profiles.id`, set null      | Who last wrote it (self, leader or admin) |
+| `updated_at` | timestamptz                            |                                           |
+
+Constraints:
+
+- check: exactly one of `value_text`, `option_id` is non-null.
+- FK `(option_id, field_id)` → `profile_field_options(id, field_id)`: an answer can only pick an option of its own field.
+- Partial unique `(field_id, profile_id) WHERE option_id IS NULL`: one text answer per person per field.
+- Unique `(field_id, profile_id, option_id)`: a choice is selected at most once.
+- Index on `(profile_id)` for profile reads.
+
+Which value column a row uses, and that a `single_choice` answer has at most one row, are enforced by the API, which knows the field's type.
+
+### `profile_field_permissions`
+
+One row per checked box.
+
+| Column     | Type                                   | Notes                                                  |
+| ---------- | -------------------------------------- | ------------------------------------------------------ |
+| `field_id` | uuid FK → `profile_fields.id`, cascade |                                                        |
+| `action`   | text                                   | check: `view`, `edit`, `delete`                        |
+| `audience` | text                                   | check: `admin`, `leader`, `member`, `everyone`, `self` |
+
+PK `(field_id, action, audience)`.
+
+### Example queries
+
+```sql
+-- IV participants whose "Venture stage" is "Seed"
+SELECT p.display_name
+FROM profile_field_values v
+JOIN profile_fields f ON f.id = v.field_id
+JOIN profile_field_options o ON o.id = v.option_id
+JOIN profiles p ON p.id = v.profile_id
+JOIN programs pr ON pr.id = f.program_id
+WHERE pr.slug = 'intentional-ventures' AND f.label = 'Venture stage' AND o.label = 'Seed';
+
+-- Who can view field X
+SELECT audience FROM profile_field_permissions WHERE field_id = $1 AND action = 'view';
+```
+
+## Permissions
+
+### Audiences
+
+For a viewer looking at a subject's answer to a field of program P, the viewer belongs to:
+
+- **everyone** — always (every signed-in member).
+- **self** — viewer is the subject.
+- **member** — viewer has an active `profile_programs` row for P (`left_at IS NULL`, P not archived). Leaders count as members.
+- **leader** — viewer's active row for P has `role = 'leader'`.
+- **admin** — viewer's `profiles.is_admin` is true, and the viewer is not an E2E-capped account (`isE2EAccount`).
+
+An action is allowed when any of the viewer's audiences has that action checked. Admins get no implicit bypass on answers: the Admin column decides, which matches the existing program-feature rule that admins get no bypass.
+
+### Actions
+
+- **View** — see the answer.
+- **Edit** — create or change the answer.
+- **Delete** — clear the answer (delete its value rows). Deleting the field itself is a management action, not part of the grid.
+
+The grid editor auto-checks View when Edit or Delete is checked for the same audience; the server still checks each action on its own.
+
+### Whose answers show
+
+A subject's answers for P are shown only while the subject is an active participant of P. When someone leaves, their answers stay in the database (queryable in SQL) and reappear if they rejoin. There is no export screen in this version.
+
+Hidden members (`profiles.hidden`) stay invisible to non-admins, as everywhere else.
+
+### Defaults for a new field
+
+|        | Admin | Leaders | Members | Everyone | User |
+| ------ | ----- | ------- | ------- | -------- | ---- |
+| View   | ✓     | ✓       | ✓       |          | ✓    |
+| Edit   | ✓     |         |         |          | ✓    |
+| Delete | ✓     |         |         |          | ✓    |
+
+Everyone in the program can read; the person and admins can change.
+
+### Managing fields
+
+`canManageProgram(userId, programId)` is true for site admins (not E2E-capped) and for active leaders of that program. It gates every field, option and permission write and the manage page. Leaders may set any of the 15 checkboxes on their program's fields, including the Admin column.
+
+One server module owns these rules (`src/server/profile-fields.ts`), and every route goes through it, so UI and API can't disagree.
+
+## Field lifecycle
+
+- **Create, rename, edit help text, toggle required, reorder:** any time.
+- **Change type:** only while the field has no answers.
+- **Delete:** a hard delete while the field has no answers; once it has any, **retire** instead (`retired_at`). Retired fields are hidden from profiles and the answer form, keep their answers, and can be restored from the manage page.
+- **Options:** add, rename and reorder any time; an option with answers is retired, not deleted. Renaming an option relabels existing answers, which is intended.
+- **Required:** marks the field and prompts the participant on `/me`; it never blocks joining a program or saving other fields.
+
+## Pages
+
+### `/programs/[slug]/manage` (new)
+
+For the program's leaders and site admins; anyone else gets the existing "not found" treatment. Linked from the program page for those who can manage, and from `/admin/programs/[id]`.
+
+A **Profile fields** section:
+
+```
+Profile fields                                   [+ Add field]
+  ≡ Venture stage        single choice   required   [Edit] [Retire]
+  ≡ Investment thesis    long text                  [Edit] [Retire]
+  Retired (1) ▸
+
+Edit field
+  Label [Venture stage        ]  Help text [               ]
+  Type  (single choice ▾)        [x] Required
+  Options  ≡ Idea  ≡ Seed  ≡ Growth   [+ option]
+  Permissions      Admin  Leaders  Members  Everyone  User
+     View           [x]    [x]      [x]      [ ]      [x]
+     Edit           [x]    [ ]      [ ]      [ ]      [x]
+     Delete         [x]    [ ]      [ ]      [ ]      [x]
+```
+
+The page is built so other leader tools can be added as sections later.
+
+### `/admin/programs/[id]` (existing)
+
+The roster gains a **Leader** toggle per participant (site admins only), and a link to the manage page.
+
+### `/me` (existing)
+
+A new **Program profiles** tab beside Profile and Settings, with a section per active program that has fields the user may view or edit: their answers, editable where the grid gives **User** edit, required fields flagged, and a banner when a required field is unanswered. Each field shows a short note of who can read it, derived from its View row.
+
+### `/members/[id]` (existing)
+
+A section per program the viewer and subject share (or that the viewer can see through Everyone or Admin), listing the fields the viewer may view. Where the viewer has Edit or Delete on someone else's answer (a leader, say), an inline edit control.
+
+## API
+
+Under the existing Hono app (`src/server/api.ts`), all behind `requireAuth`, with handlers in `src/server/profile-fields.ts`:
+
+| Route                                                                | Who               | Purpose                                                       |
+| -------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------- |
+| `GET /api/programs/:id/profile-fields`                               | managers          | All fields, options and grids, including retired              |
+| `POST /api/programs/:id/profile-fields`                              | managers          | Create a field (with options and grid)                        |
+| `PATCH /api/programs/:id/profile-fields/:fieldId`                    | managers          | Edit, reorder, retire/restore                                 |
+| `DELETE /api/programs/:id/profile-fields/:fieldId`                   | managers          | Hard delete (409 if it has answers)                           |
+| `PUT /api/programs/:id/profile-fields/:fieldId/permissions`          | managers          | Replace the grid                                              |
+| `POST/PATCH/DELETE …/:fieldId/options[/:optionId]`                   | managers          | Option add, rename, reorder, retire                           |
+| `GET /api/members/:profileId/profile-fields`                         | any member        | The subject's answers the viewer may view, grouped by program |
+| `PUT /api/programs/:id/profile-fields/:fieldId/values/:profileId`    | per grid (Edit)   | Set an answer (text, option id, or option id list)            |
+| `DELETE /api/programs/:id/profile-fields/:fieldId/values/:profileId` | per grid (Delete) | Clear an answer                                               |
+| `PATCH /api/admin/programs/:id/participants/:profileId`              | site admins       | Set `role`                                                    |
+
+A forbidden action returns `403`; a missing, archived or other-program field returns `404`. Clients call these through `apiClient`.
+
+Replacing a multi-choice answer is a delete plus inserts. Write it as one SQL statement (a data-modifying CTE) rather than a multi-statement transaction; see `docs/strategy-db-transactions.md` for why.
+
+## Seed and tests
+
+- `scripts/seed-dev.json` / `seed-dev.ts`: make Aria Chen a leader of Intentional Ventures and give IV a few sample fields of each type with answers, so the feature is visible after `npm run seed:dev`.
+- Functional tests: the audience resolver (each audience, leaders as members, left participants, archived programs, E2E-capped admins, hidden members), each route's allow/deny, the field lifecycle rules, and the database constraints.
+- E2E runs against Vercel previews that share the production database, and no E2E account is a leader or has a program to configure (the E2E admin is capped to read-only routes). So leader and field-management flows are covered by functional tests against the local database only, and this feature adds no E2E spec that writes program data. A later E2E (a seeded test program plus a leader account in `src/server/test-reset.ts`) is a separate decision for the team.
+
+## Mockups
+
+Static mockups, not app code. Source: `mockups.html` in this folder; each PNG is one `<section>` of it rendered at 1280 px wide by `render-mockups.cjs` (run `node docs/design-profile-fields/render-mockups.cjs` from the repo root). Yellow notes are annotations, not UI.
+
+**Manage page — field list and field editor** (`/programs/[slug]/manage`, leaders and site admins)
+
+![Manage page](manage.png)
+
+**Permission grid — View auto-ticked when Edit or Delete is ticked**
+
+![Permission grid](grid.png)
+
+**`/me` — Program profiles tab** (the participant answers)
+
+![Program profiles tab on /me](me.png)
+
+**`/members/[id]` — program answers on someone's profile** (viewed by an IV leader)
+
+![Member profile with program answers](member.png)
+
+**`/admin/programs/[id]` — leader toggle and link to the manage page** (site admins)
+
+![Admin roster with leader toggle](admin.png)
+
+## Open questions for the owner
+
+1. **Edit vs Delete on partial clears.** Can someone with Edit but not Delete empty a text answer or untick every choice? Proposed: Edit may change an answer but not leave it empty; emptying it needs Delete. This decides the `PUT` checks and their tests.
+2. **IV's existing admins.** Should holders of `iv_role = 'admin'` become leaders of the IV program by a one-time data copy when this ships, or should site admins pick IV's leaders by hand? Proposed: one-time copy, keeping IV-specific code out of `canManageProgram`.
+
+## Docs to update
+
+`docs/design-programs.md` (the leader role), `AGENTS.md` key docs (this file), and a `docs/devjournal.md` entry proposed in chat for approval.
+
+## Left to the builder
+
+- Component structure, query keys and caching for the new sections.
+- Reorder interaction (drag handle or up/down buttons).
+- Exact copy and empty states.
+- Whether option and permission writes are separate routes or folded into the field `PATCH`.
+- Migration file naming and the order of PRs (the `role` column can ship first on its own).

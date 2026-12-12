@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<!-- Static mockups for design-profile-fields.md. Not app code.
+     Regenerate the PNGs: node docs/design-profile-fields/render-mockups.cjs -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Profile fields mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gudea:wght@400;700&family=Ovo&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --background: oklch(0.965 0.007 165);
+    --foreground: oklch(0.18 0.012 250);
+    --card: oklch(1 0 0);
+    --primary: oklch(0.45 0.08 205);
+    --primary-foreground: oklch(0.985 0.002 165);
+    --secondary: oklch(0.93 0.007 165);
+    --muted: oklch(0.93 0.005 220);
+    --muted-foreground: oklch(0.5 0.018 220);
+    --accent: oklch(0.895 0.03 220);
+    --border: oklch(0.86 0.045 205);
+    --amber: oklch(0.6 0.13 70);
+    --red: oklch(0.55 0.17 25);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #888; font-family: Gudea, sans-serif; color: var(--foreground); }
+  .screen { width: 1280px; background: var(--background); padding-bottom: 48px; margin-bottom: 40px; position: relative; }
+  .top { display: flex; align-items: flex-start; padding: 18px 24px; gap: 16px; }
+  .top .home { font-size: 20px; margin-top: 4px; }
+  .top h1 { font-size: 28px; margin: 0; font-weight: 700; }
+  .top .sub { font-family: Ovo, serif; color: var(--muted-foreground); font-size: 15px; margin-top: 2px; }
+  .top .right { margin-left: auto; color: var(--muted-foreground); font-size: 17px; display: flex; gap: 24px; margin-top: 6px; }
+  .col { width: 504px; margin: 0 auto; }
+  .wide { width: 880px; margin: 0 auto; }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); margin: 8px 0 24px; }
+  .tabs span { padding: 10px 18px; font-size: 17px; color: var(--muted-foreground); }
+  .tabs span.on { color: var(--foreground); font-weight: 700; border-bottom: 2px solid var(--primary); }
+  .lbl { display: block; font-size: 17px; margin: 18px 0 8px; }
+  .hint { color: var(--muted-foreground); font-size: 15px; }
+  .req { color: var(--red); margin-left: 4px; }
+  input[type=text], textarea, select, .input { width: 100%; font: inherit; font-size: 17px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); }
+  textarea { font-family: Ovo, serif; min-height: 96px; line-height: 1.6; resize: none; }
+  .btn { display: inline-block; font: inherit; font-size: 16px; padding: 7px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); }
+  .btn.primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--muted-foreground); }
+  .btn.sm { font-size: 14px; padding: 4px 10px; }
+  .btn.full { width: 100%; text-align: center; }
+  .section-h { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); margin: 26px 0 6px; }
+  .serif { font-family: Ovo, serif; font-size: 17px; line-height: 1.6; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+  .divider { border-top: 1px solid var(--border); margin: 32px 0 8px; }
+  .pill { display: inline-block; font-size: 13px; padding: 2px 9px; border-radius: 999px; background: var(--secondary); color: oklch(0.3 0.025 220); border: 1px solid var(--border); }
+  .pill.lead { background: var(--accent); }
+  .pill.warn { background: oklch(0.95 0.05 80); border-color: oklch(0.85 0.08 80); color: oklch(0.4 0.08 70); }
+  .radio, .check { display: flex; align-items: center; gap: 10px; font-size: 17px; margin: 6px 0; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--primary); display: inline-flex; align-items: center; justify-content: center; background: var(--card); }
+  .dot.on::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
+  .box { width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid var(--primary); display: inline-flex; align-items: center; justify-content: center; background: var(--card); font-size: 13px; color: var(--primary-foreground); }
+  .box.on { background: var(--primary); }
+  .box.on::after { content: "✓"; }
+  .box.auto { background: var(--accent); border-style: dashed; color: var(--primary); }
+  .box.auto::after { content: "✓"; }
+  table { border-collapse: collapse; width: 100%; }
+  .roster td { padding: 10px 8px; border-bottom: 1px solid var(--muted); font-size: 16px; vertical-align: middle; }
+  .roster th { text-align: left; font-weight: 400; color: var(--muted-foreground); font-size: 14px; padding: 6px 8px; }
+  .grid th, .grid td { padding: 9px 10px; text-align: center; font-size: 15px; }
+  .grid th { color: var(--muted-foreground); font-weight: 400; }
+  .grid tr + tr td { border-top: 1px solid var(--muted); }
+  .grid .rowh { text-align: left; font-size: 16px; color: var(--foreground); }
+  .fields-list .row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--muted); }
+  .fields-list .row:last-child { border-bottom: none; }
+  .fields-list .row.sel { background: oklch(0.95 0.02 205); border-radius: 10px; }
+  .handle { color: var(--muted-foreground); font-size: 18px; cursor: grab; }
+  .fname { font-size: 17px; flex: 1; }
+  .ftype { font-size: 14px; color: var(--muted-foreground); width: 96px; text-align: right; }
+  .opt { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .opt .input { flex: 1; padding: 6px 10px; font-size: 16px; }
+  .note { position: absolute; background: oklch(0.97 0.06 95); border: 1px solid oklch(0.8 0.1 90); border-radius: 8px; padding: 8px 12px; font-size: 14px; width: 220px; line-height: 1.4; color: oklch(0.3 0.04 80); box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+  .note b { display: block; margin-bottom: 2px; }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--muted); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: oklch(0.45 0.02 220); }
+  .toggle { width: 38px; height: 22px; border-radius: 999px; background: var(--muted); border: 1px solid var(--border); position: relative; display: inline-block; vertical-align: middle; }
+  .toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--card); border: 1px solid var(--border); }
+  .toggle.on { background: var(--primary); border-color: var(--primary); }
+  .toggle.on::after { left: 18px; }
+  .kv dt { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); margin-top: 18px; }
+  .kv dd { margin: 4px 0 0; }
+  .edit-link { font-size: 14px; color: var(--muted-foreground); text-decoration: underline; margin-left: 8px; text-transform: none; letter-spacing: 0; }
+  .banner { background: oklch(0.95 0.05 80); border: 1px solid oklch(0.85 0.08 80); border-radius: 10px; padding: 10px 14px; font-size: 15px; color: oklch(0.38 0.08 70); margin-bottom: 14px; }
+  .chips span { display: inline-block; font-family: Ovo, serif; font-size: 16px; padding: 2px 10px; border-radius: 999px; background: var(--secondary); border: 1px solid var(--border); margin: 0 6px 6px 0; }
+</style>
+</head>
+<body>
+
+<!-- 1. Manage page: field list + field editor -->
+<section class="screen" id="manage">
+  <div class="top">
+    <span class="home">⌂</span>
+    <div><h1>Intentional Ventures</h1><div class="sub">Manage program</div></div>
+    <div class="right"><span>← Program page</span><span>☰</span></div>
+  </div>
+  <div class="wide">
+    <div class="tabs"><span class="on">Profile fields</span><span>(more leader tools later)</span></div>
+    <div style="display:flex; gap:28px; align-items:flex-start;">
+      <div style="width:340px;">
+        <div style="display:flex; align-items:center; margin-bottom:10px;">
+          <span class="lbl" style="margin:0; flex:1;">Fields (4)</span>
+          <span class="btn sm primary">+ Add field</span>
+        </div>
+        <div class="card fields-list" style="padding:6px;">
+          <div class="row sel"><span class="handle">≡</span><span class="fname">Venture stage <span class="req">*</span></span><span class="ftype">Single choice</span></div>
+          <div class="row"><span class="handle">≡</span><span class="fname">Investment thesis</span><span class="ftype">Long text</span></div>
+          <div class="row"><span class="handle">≡</span><span class="fname">Sectors</span><span class="ftype">Multi choice</span></div>
+          <div class="row"><span class="handle">≡</span><span class="fname">LinkedIn</span><span class="ftype">Text</span></div>
+        </div>
+        <div class="hint" style="margin-top:10px;">▸ Retired (1): <i>Cohort</i></div>
+      </div>
+      <div class="card" style="flex:1;">
+        <div style="display:flex; align-items:center;"><b style="font-size:19px; flex:1;">Edit field</b><span class="btn sm ghost">Retire</span></div>
+        <div class="lbl">Label</div><input type="text" value="Venture stage">
+        <div class="lbl">Help text <span class="hint">(optional)</span></div><input type="text" value="Where is your main venture today?">
+        <div style="display:flex; gap:16px; align-items:flex-end;">
+          <div style="flex:1;"><div class="lbl">Type</div><div class="input">Single choice ▾</div></div>
+          <div class="check" style="margin-bottom:9px;"><span class="box on"></span>Required</div>
+        </div>
+        <div class="lbl">Options</div>
+        <div class="opt"><span class="handle">≡</span><div class="input">Idea</div><span class="btn sm ghost" style="width:86px;">✕</span></div>
+        <div class="opt"><span class="handle">≡</span><div class="input">Seed</div><span class="hint" style="width:86px;">12 answers</span></div>
+        <div class="opt"><span class="handle">≡</span><div class="input">Growth</div><span class="hint" style="width:86px;">3 answers</span></div>
+        <span class="btn sm" style="margin-top:4px;">+ Add option</span>
+
+        <div class="lbl" style="margin-top:24px;">Who can…</div>
+        <table class="grid">
+          <tr><th class="rowh"></th><th>Admin</th><th>Leaders</th><th>Members</th><th>Everyone</th><th>The person</th></tr>
+          <tr><td class="rowh">View</td><td><span class="box on"></span></td><td><span class="box on"></span></td><td><span class="box on"></span></td><td><span class="box"></span></td><td><span class="box on"></span></td></tr>
+          <tr><td class="rowh">Edit</td><td><span class="box on"></span></td><td><span class="box"></span></td><td><span class="box"></span></td><td><span class="box"></span></td><td><span class="box on"></span></td></tr>
+          <tr><td class="rowh">Delete</td><td><span class="box on"></span></td><td><span class="box"></span></td><td><span class="box"></span></td><td><span class="box"></span></td><td><span class="box on"></span></td></tr>
+        </table>
+        <div class="hint" style="margin-top:8px;">Members = active participants of this program (leaders included). Everyone = any signed-in IS member.</div>
+        <div style="display:flex; gap:10px; margin-top:20px;"><span class="btn primary">Save field</span><span class="btn ghost">Cancel</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="note" style="left:24px; top:330px;"><b>Drag to reorder</b>The order here is the order on profiles and on the answer form.</div>
+  <div class="note" style="left:1050px; top:470px;"><b>Answered options</b>Can be renamed but not deleted; they are retired instead, keeping the answers.</div>
+  <div class="note" style="left:1050px; top:700px;"><b>Defaults</b>A new field starts like this: the program can read, the person and admins can change.</div>
+</section>
+
+<!-- 2. Permission grid: auto-checked View -->
+<section class="screen" id="grid" style="padding-top:28px;">
+  <div class="wide">
+    <div class="card">
+      <b style="font-size:19px;">Who can… <span class="hint" style="font-weight:400;">(field: Investment thesis)</span></b>
+      <table class="grid" style="margin-top:12px;">
+        <tr><th class="rowh"></th><th>Admin</th><th>Leaders</th><th>Members</th><th>Everyone</th><th>The person</th></tr>
+        <tr><td class="rowh">View</td><td><span class="box on"></span></td><td><span class="box auto"></span></td><td><span class="box"></span></td><td><span class="box"></span></td><td><span class="box on"></span></td></tr>
+        <tr><td class="rowh">Edit</td><td><span class="box on"></span></td><td><span class="box on"></span></td><td><span class="box"></span></td><td><span class="box"></span></td><td><span class="box on"></span></td></tr>
+        <tr><td class="rowh">Delete</td><td><span class="box on"></span></td><td><span class="box"></span></td><td><span class="box"></span></td><td><span class="box"></span></td><td><span class="box on"></span></td></tr>
+      </table>
+      <div class="hint" style="margin-top:10px;"><span class="box auto" style="vertical-align:middle;"></span>&nbsp; View was ticked for you because Leaders can Edit. Untick Edit first to remove it.</div>
+    </div>
+  </div>
+  <div class="note" style="left:1040px; top:40px;"><b>Private field example</b>Leaders can read and fix it; other members can't see it.</div>
+</section>
+
+<!-- 3. /me: Program profile tab -->
+<section class="screen" id="me">
+  <div class="top">
+    <span class="home">⌂</span><h1>My page</h1>
+    <div class="right"><span>← Home</span><span>☰</span></div>
+  </div>
+  <div class="col">
+    <div class="tabs"><span>Profile</span><span class="on">Program profiles</span><span>Settings</span></div>
+    <div class="banner">Intentional Ventures has 1 required question you haven't answered.</div>
+    <div class="section-h" style="margin-top:6px;">Intentional Ventures <span class="pill" style="text-transform:none; letter-spacing:0; margin-left:6px;">Visible to this program</span></div>
+
+    <div class="lbl">Venture stage <span class="req">*</span></div>
+    <div class="hint" style="margin:-4px 0 6px;">Where is your main venture today?</div>
+    <div class="radio"><span class="dot"></span>Idea</div>
+    <div class="radio"><span class="dot on"></span>Seed</div>
+    <div class="radio"><span class="dot"></span>Growth</div>
+
+    <div class="lbl">Investment thesis <span class="pill warn" style="margin-left:6px;">Only you, leaders and admins</span></div>
+    <textarea>Regenerative food systems in mid-sized cities, where the community already owns land.</textarea>
+
+    <div class="lbl">Sectors <span class="hint">(choose any)</span></div>
+    <div class="check"><span class="box on"></span>Food &amp; agriculture</div>
+    <div class="check"><span class="box"></span>Housing</div>
+    <div class="check"><span class="box on"></span>Education</div>
+
+    <div class="lbl">LinkedIn <span class="req">*</span></div>
+    <input type="text" value="" placeholder="">
+
+    <div style="display:flex; gap:10px; margin-top:22px; align-items:center;"><span class="btn full">Save Intentional Ventures answers</span></div>
+    <div class="hint" style="margin-top:8px; text-align:center;">Clear an answer with its ✕ (shown only when you may delete it).</div>
+
+    <div class="divider"></div>
+    <div class="section-h">Book Club</div>
+    <div class="hint serif" style="font-size:15px;">This program has no profile questions.</div>
+  </div>
+  <div class="note" style="left:930px; top:260px;"><b>One section per program</b>Only programs you're active in, only fields you may view. Read-only where you can't edit.</div>
+  <div class="note" style="left:930px; top:430px;"><b>Who sees it</b>Each field shows who can read it, taken from its View row.</div>
+</section>
+
+<!-- 4. Member profile: program fields section -->
+<section class="screen" id="member">
+  <div class="top">
+    <span class="home">⌂</span>
+    <div><h1>Leila Haddad</h1><div class="sub">Member since 2026</div></div>
+    <div class="right"><span>← My page</span><span>☰</span></div>
+  </div>
+  <div class="col">
+    <dl class="kv">
+      <dt>Bio</dt><dd class="serif">Builder of small, durable things. Currently growing a food co-op network in the Midwest.</dd>
+      <dt>Location</dt><dd class="serif">Columbus, OH</dd>
+    </dl>
+    <div class="divider"></div>
+    <div class="section-h" style="font-size:15px; color:var(--foreground);">Intentional Ventures <span class="pill lead" style="text-transform:none; letter-spacing:0; margin-left:6px;">Leader</span></div>
+    <dl class="kv">
+      <dt>Venture stage <span class="edit-link">Edit</span></dt><dd class="serif">Seed</dd>
+      <dt>Investment thesis <span class="edit-link">Edit</span></dt><dd class="serif">Cooperative ownership of food processing, so small farms keep more of the margin.</dd>
+      <dt>Sectors</dt><dd class="chips"><span>Food &amp; agriculture</span><span>Education</span></dd>
+      <dt>LinkedIn</dt><dd class="serif hint">—</dd>
+    </dl>
+  </div>
+  <div class="note" style="left:930px; top:330px;"><b>Shared programs only</b>You see this section because you're both in Intentional Ventures. A member outside it sees nothing here.</div>
+  <div class="note" style="left:930px; top:470px;"><b>"Edit" for leaders</b>Shown because you're an IV leader and those fields give Leaders edit.</div>
+</section>
+
+<!-- 5. Admin roster: leader toggle -->
+<section class="screen" id="admin">
+  <div class="top">
+    <span class="home">⌂</span>
+    <div><h1>Admin · Intentional Ventures</h1><div class="sub">Program settings</div></div>
+    <div class="right"><span>← Programs</span><span>☰</span></div>
+  </div>
+  <div class="wide">
+    <div class="card" style="margin-bottom:18px; display:flex; align-items:center;">
+      <div style="flex:1;"><b style="font-size:18px;">Profile fields</b><div class="hint">4 fields · managed by this program's leaders and site admins</div></div>
+      <span class="btn">Open manage page →</span>
+    </div>
+    <div class="card">
+      <b style="font-size:18px;">Participants (6)</b>
+      <table class="roster" style="margin-top:10px;">
+        <tr><th class="rowh"></th><th>Name</th><th>Joined</th><th>Leader</th><th></th></tr>
+        <tr><td><span class="avatar">AC</span></td><td>Aria Chen</td><td class="hint">Jun 2026</td><td><span class="toggle on"></span></td><td><span class="btn sm ghost">Remove</span></td></tr>
+        <tr><td><span class="avatar">LH</span></td><td>Leila Haddad</td><td class="hint">Jul 2026</td><td><span class="toggle on"></span></td><td><span class="btn sm ghost">Remove</span></td></tr>
+        <tr><td><span class="avatar">MO</span></td><td>Marcus Okafor</td><td class="hint">Jul 2026</td><td><span class="toggle"></span></td><td><span class="btn sm ghost">Remove</span></td></tr>
+        <tr><td><span class="avatar">SR</span></td><td>Sam Rivera</td><td class="hint">Aug 2026</td><td><span class="toggle"></span></td><td><span class="btn sm ghost">Remove</span></td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="note" style="left:1040px; top:250px;"><b>Site admins only</b>Leaders can't promote each other. Any number of leaders. Leaving the program ends leadership.</div>
+</section>
+
+</body>
+</html>
