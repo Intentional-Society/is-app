@@ -33,10 +33,12 @@ import { db } from "./db";
 import {
   checkInvite,
   createInvite,
+  createMultiUseInvite,
   deleteInvite,
   getInvitesForCreator,
   listAllInvitesForAdmin,
   parseInviteBody,
+  parseMultiUseInviteBody,
   revokeInvite,
 } from "./invites";
 import { isIvParticipant } from "./iv";
@@ -333,10 +335,18 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
     return c.json({ ok: true });
   })
   .get("/invites", async (c) => c.json({ invites: await listAllInvitesForAdmin() }))
-  // A hard delete; invite_hints cascade.
+  // Multi-use invites are admin-only, so they're created here.
+  .post("/invites", jsonBody(parseMultiUseInviteBody), async (c) => {
+    const { note, expiresAt } = c.req.valid("json");
+    return c.json(
+      await createMultiUseInvite({ createdBy: c.get("user").id, note, expiresAt: new Date(expiresAt) }),
+      201,
+    );
+  })
+  // A hard delete of an unused invite; invite_hints cascade.
   .delete("/invites/:id", uuidParams("id"), async (c) => {
     const result = await deleteInvite(c.req.param("id"));
-    if ("error" in result) return c.json(result, 404);
+    if ("error" in result) return c.json(result, ({ not_found: 404, in_use: 409 } as const)[result.error]);
     return c.json({ ok: true });
   });
 

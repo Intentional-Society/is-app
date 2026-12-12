@@ -3,9 +3,9 @@ import { captureException as Sentry_captureException } from "@sentry/nextjs";
 import { serverApiClient } from "@/lib/api-server";
 import { flushSentry } from "@/lib/sentry-flush";
 
-import { RedeemedNamesHint } from "./redeemed-names-hint";
+import { JoinedNamesHint } from "./joined-names-hint";
 
-type RedeemedName = { id: string; name: string | null };
+type JoinedName = { id: string; name: string | null };
 
 const pct = (n: number, total: number): string => (total > 0 ? `${Math.round((n / total) * 100)}%` : "—");
 
@@ -32,9 +32,10 @@ export async function SystemMetrics() {
     const { metrics } = await res.json();
     const { members, invites } = metrics;
 
-    const inviteRows: { label: string; value: number; redeemedNames?: RedeemedName[] }[] = [
-      { label: "Created", value: invites.created },
-      { label: "Redeemed", value: invites.redeemed, redeemedNames: invites.redeemedNames },
+    // Joined counts people, both invite kinds; the rest count single-use codes.
+    const inviteRows: { label: string; value: number; joinedNames?: JoinedName[] }[] = [
+      { label: "Joined by invite", value: invites.joinedNames.length, joinedNames: invites.joinedNames },
+      { label: "Codes created", value: invites.created },
       { label: "Pending", value: invites.pending },
       { label: "Expired", value: invites.expired },
       { label: "Revoked", value: invites.revoked },
@@ -102,7 +103,7 @@ export async function SystemMetrics() {
                 <dt className="text-muted-foreground">{row.label}</dt>
                 <dd className="tabular-nums">
                   {row.value}
-                  {row.redeemedNames ? <RedeemedNamesHint names={row.redeemedNames} /> : null}
+                  {row.joinedNames ? <JoinedNamesHint names={row.joinedNames} /> : null}
                 </dd>
               </div>
             ))}

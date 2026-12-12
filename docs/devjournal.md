@@ -6,6 +6,10 @@ Each entry: **Date** | **Author** | **Title**, followed by at most 360 character
 
 ---
 
+## 2026-12-12 | James (with Opus 5.5) | Multi-use invites
+
+Admins can create one shareable invite link with a required, adjustable expiry (default one week). Every invited signup now records its invite in `profiles.referred_by_invite`, and a used invite can't be deleted, only revoked. Deleting a member no longer reopens their invite. See `docs/design-invites.md`.
+
 ## 2026-11-29 | James (with Opus 5.5) | /shipit can run without prompts
 
 The `gh pr merge` ask rule is now a PreToolUse hook that prompts by default. Create the gitignored `.claude/skip-merge-confirm.local` and typing `/shipit` becomes the approval, unless a doubt check hits. A typed `no-confirm` on `/shipit`, `/pr` or `/commit` skips the commit and PR description approvals, so `/shipit no-confirm` merges unattended.

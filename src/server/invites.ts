@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { and, count, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { INVITE_CODE_LENGTH, MIN_NOTE_LENGTH } from "@/lib/invite-limits";
@@ -16,6 +16,12 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 const MAX_ACTIVE_INVITES_PER_USER = 50;
 const INVITE_LIFETIME_DAYS = 30;
+const CODE_ATTEMPTS = 3;
+
+const isCodeCollision = (err: unknown): boolean => {
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.includes("invites_code_unique") || msg.includes("duplicate");
+};
 
 export type InviteStatus = "active" | "redeemed" | "revoked" | "expired";
 
@@ -61,18 +67,38 @@ export const parseInviteBody = (
   return { note, relationValue, hints: obj.hints };
 };
 
-// Unredeemed, unrevoked and unexpired: the invite can still be redeemed.
+// A POST /api/admin/invites body: a multi-use invite. expiresAt is any future
+// ISO time, returned normalized; the form defaults it to a week out. A string,
+// not a Date, since the RPC client's input type follows this return type.
+export const parseMultiUseInviteBody = (body: unknown): Parsed<{ note: string; expiresAt: string }> => {
+  const obj = asObject(body);
+  if (!obj) return NOT_AN_OBJECT;
+  if ("relationValue" in obj || "hints" in obj) {
+    return { error: "multi-use invites take no relationValue or hints" };
+  }
+  if (typeof obj.note !== "string") return { error: "note must be a string" };
+  const note = obj.note.trim();
+  if (note.length < MIN_NOTE_LENGTH) return { error: `note must be at least ${MIN_NOTE_LENGTH} characters` };
+  const expiresAt = typeof obj.expiresAt === "string" ? new Date(obj.expiresAt) : null;
+  if (!expiresAt || Number.isNaN(expiresAt.getTime())) return { error: "expiresAt must be an ISO date-time" };
+  if (expiresAt.getTime() <= Date.now()) return { error: "expiresAt must be in the future" };
+  return { note, expiresAt: expiresAt.toISOString() };
+};
+
+// Unredeemed, unrevoked and unexpired: the invite can still be redeemed. A
+// multi-use invite is never redeemed, so this covers both kinds.
 export const isActiveInvite = and(
   isNull(invites.redeemedAt),
   isNull(invites.revokedAt),
   gt(invites.expiresAt, sql`now()`),
 );
 
+// Multi-use invites don't count against the per-member cap.
 export const countActiveInvitesForCreator = async (createdBy: string): Promise<number> => {
   const [row] = await db
     .select({ c: count() })
     .from(invites)
-    .where(and(eq(invites.createdBy, createdBy), isActiveInvite));
+    .where(and(eq(invites.createdBy, createdBy), eq(invites.multiUse, false), isActiveInvite));
   return row?.c ?? 0;
 };
 
@@ -107,7 +133,7 @@ export const createInvite = async (params: {
   // db.transaction, which the pooler can silently discard
   // (docs/strategy-db-transactions.md). A code collision fails the whole
   // statement, leaving no orphan hints, and retries.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
     const code = generateInviteCode();
     try {
       const [row] = (await db.execute(sql`
@@ -148,15 +174,33 @@ export const createInvite = async (params: {
         hintCount: hintCheck.ids.length,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (!msg.includes("invites_code_unique") && !msg.includes("duplicate")) {
-        throw err;
-      }
+      if (!isCodeCollision(err)) throw err;
     }
   }
   throw new Error("createInvite: exhausted code-generation retries");
 };
 
+// Admin-only, enforced by the route.
+export const createMultiUseInvite = async (params: {
+  createdBy: string;
+  note: string;
+  expiresAt: Date;
+}): Promise<{ code: string; note: string; expiresAt: Date }> => {
+  for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
+    try {
+      const [row] = await db
+        .insert(invites)
+        .values({ code: generateInviteCode(), multiUse: true, ...params })
+        .returning({ code: invites.code, note: invites.note, expiresAt: invites.expiresAt });
+      return row;
+    } catch (err) {
+      if (!isCodeCollision(err)) throw err;
+    }
+  }
+  throw new Error("createMultiUseInvite: exhausted code-generation retries");
+};
+
+// The member's own /invites page lists single-use invites only.
 export const getInvitesForCreator = async (createdBy: string): Promise<InviteForCreator[]> => {
   const rows = await db
     .select({
@@ -168,7 +212,7 @@ export const getInvitesForCreator = async (createdBy: string): Promise<InviteFor
       revokedAt: invites.revokedAt,
     })
     .from(invites)
-    .where(eq(invites.createdBy, createdBy))
+    .where(and(eq(invites.createdBy, createdBy), eq(invites.multiUse, false)))
     .orderBy(desc(invites.createdAt));
 
   return rows.map((r) => ({ ...r, status: deriveStatus(r) }));
@@ -203,17 +247,47 @@ export const revokeInvite = async (params: {
 
 export type RedeemInviteResult = { ok: true; inviterId: string | null } | { error: "invalid" };
 
-// Returns the inviter id for referredBy. One guarded UPDATE, so row locking
-// gives concurrent callers exactly one success.
+// Single-use only. Returns the inviter id for referredBy. One guarded UPDATE,
+// so row locking gives concurrent callers exactly one success.
 export const redeemInvite = async (params: { code: string; userId: string }): Promise<RedeemInviteResult> => {
   const rows = await db
     .update(invites)
     .set({ redeemedBy: params.userId, redeemedAt: sql`now()` })
-    .where(and(eq(invites.code, params.code), isActiveInvite))
+    .where(and(eq(invites.code, params.code), eq(invites.multiUse, false), isActiveInvite))
     .returning({ inviterId: invites.createdBy });
 
   if (rows.length === 0) return { error: "invalid" };
   return { ok: true, inviterId: rows[0].inviterId };
+};
+
+// Null for an unknown code.
+export const isMultiUseCode = async (code: string): Promise<boolean | null> => {
+  const [row] = await db.select({ multiUse: invites.multiUse }).from(invites).where(eq(invites.code, code));
+  return row ? row.multiUse : null;
+};
+
+// Signs a member up with a multi-use invite: one statement, so no
+// db.transaction over the pooler (docs/strategy-db-transactions.md). The
+// invite row is untouched. An existing profile keeps its referral columns.
+// Null when the invite isn't an active multi-use one.
+export const redeemMultiUseInvite = async (params: {
+  code: string;
+  userId: string;
+  displayName: string | null;
+}): Promise<{ created: boolean } | null> => {
+  const rows = (await db.execute(sql`
+    INSERT INTO profiles (id, display_name, referred_by_invite)
+    SELECT ${params.userId}, ${params.displayName}, i.id
+    FROM invites i
+    WHERE i.code = ${params.code}
+      AND i.multi_use
+      AND i.revoked_at IS NULL
+      AND i.expires_at > now()
+    ON CONFLICT (id) DO UPDATE
+      SET display_name = coalesce(profiles.display_name, excluded.display_name)
+    RETURNING (xmax = 0) AS created
+  `)) as unknown as { created: boolean }[];
+  return rows.length > 0 ? { created: rows[0].created } : null;
 };
 
 export type CheckInviteResult =
@@ -239,11 +313,14 @@ export type AdminInviteRow = {
   id: string;
   code: string;
   note: string;
+  multiUse: boolean;
   status: InviteStatus;
   createdAt: string;
   expiresAt: string;
   creatorName: string | null;
   redeemerName: string | null;
+  // Multi-use only: the members who signed up with it, oldest first.
+  referredNames: (string | null)[];
 };
 
 // Every invite, newest first. Left joins, since deleting a profile nulls
@@ -251,37 +328,62 @@ export type AdminInviteRow = {
 export const listAllInvitesForAdmin = async (): Promise<AdminInviteRow[]> => {
   const creator = alias(profiles, "creator");
   const redeemer = alias(profiles, "redeemer");
-  const rows = await db
-    .select({
-      id: invites.id,
-      code: invites.code,
-      note: invites.note,
-      createdAt: invites.createdAt,
-      expiresAt: invites.expiresAt,
-      redeemedAt: invites.redeemedAt,
-      revokedAt: invites.revokedAt,
-      creatorName: creator.displayName,
-      redeemerName: redeemer.displayName,
-    })
-    .from(invites)
-    .leftJoin(creator, eq(creator.id, invites.createdBy))
-    .leftJoin(redeemer, eq(redeemer.id, invites.redeemedBy))
-    .orderBy(desc(invites.createdAt));
+  const [rows, referrals] = await Promise.all([
+    db
+      .select({
+        id: invites.id,
+        code: invites.code,
+        note: invites.note,
+        multiUse: invites.multiUse,
+        createdAt: invites.createdAt,
+        expiresAt: invites.expiresAt,
+        redeemedAt: invites.redeemedAt,
+        revokedAt: invites.revokedAt,
+        creatorName: creator.displayName,
+        redeemerName: redeemer.displayName,
+      })
+      .from(invites)
+      .leftJoin(creator, eq(creator.id, invites.createdBy))
+      .leftJoin(redeemer, eq(redeemer.id, invites.redeemedBy))
+      .orderBy(desc(invites.createdAt)),
+    db
+      .select({ inviteId: invites.id, name: profiles.displayName })
+      .from(profiles)
+      .innerJoin(invites, eq(invites.id, profiles.referredByInvite))
+      .where(eq(invites.multiUse, true))
+      .orderBy(asc(profiles.createdAt)),
+  ]);
+
+  const namesByInvite = new Map<string, (string | null)[]>();
+  for (const r of referrals) {
+    const names = namesByInvite.get(r.inviteId) ?? [];
+    names.push(r.name);
+    namesByInvite.set(r.inviteId, names);
+  }
 
   return rows.map((r) => ({
     id: r.id,
     code: r.code,
     note: r.note,
+    multiUse: r.multiUse,
     status: deriveStatus(r),
     createdAt: r.createdAt.toISOString(),
     expiresAt: r.expiresAt.toISOString(),
     creatorName: r.creatorName,
     redeemerName: r.redeemerName,
+    referredNames: namesByInvite.get(r.id) ?? [],
   }));
 };
 
-// A hard delete; invite_hints cascade.
-export const deleteInvite = async (id: string): Promise<{ ok: true } | { error: "not_found" }> => {
+// A hard delete of an unused invite; invite_hints cascade. The RESTRICT key on
+// profiles.referred_by_invite backs the in_use check.
+export const deleteInvite = async (id: string): Promise<{ ok: true } | { error: "not_found" | "in_use" }> => {
+  const [row] = await db.select({ redeemedAt: invites.redeemedAt }).from(invites).where(eq(invites.id, id));
+  if (!row) return { error: "not_found" };
+  if (row.redeemedAt) return { error: "in_use" };
+  const [ref] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.referredByInvite, id)).limit(1);
+  if (ref) return { error: "in_use" };
+
   const deleted = await db.delete(invites).where(eq(invites.id, id)).returning({ id: invites.id });
   if (deleted.length === 0) return { error: "not_found" };
   return { ok: true };

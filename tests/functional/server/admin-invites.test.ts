@@ -8,9 +8,9 @@ vi.mock("@supabase/ssr", () => ({
 
 import app from "@/server/api";
 import { db } from "@/server/db";
-import { inviteHints, invites } from "@/server/schema";
+import { inviteHints, invites, profiles } from "@/server/schema";
 
-import { authAs, cleanup, createUser } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit } from "./helpers";
 
 type AdminInvite = {
   id: string;
@@ -28,7 +28,9 @@ describe("Admin invites API", () => {
   let redeemer: string;
 
   // cleanup() deletes the creator's invites, and their hints cascade.
-  const seedInvite = async (opts: { note?: string; redeemedBy?: string; redeemedAt?: Date } = {}): Promise<string> => {
+  const seedInvite = async (
+    opts: { note?: string; redeemedBy?: string; redeemedAt?: Date; multiUse?: boolean } = {},
+  ): Promise<string> => {
     const id = randomUUID();
     await db.insert(invites).values({
       id,
@@ -38,6 +40,7 @@ describe("Admin invites API", () => {
       expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       redeemedBy: opts.redeemedBy ?? null,
       redeemedAt: opts.redeemedAt ?? null,
+      multiUse: opts.multiUse ?? false,
     });
     return id;
   };
@@ -109,6 +112,90 @@ describe("Admin invites API", () => {
       authAs(nonAdmin);
       expect((await del(id)).status).toBe(404);
       expect(await inviteRows(id)).toHaveLength(1);
+    });
+
+    it("refuses a redeemed single-use invite with 409", async () => {
+      const id = await seedInvite({ redeemedBy: redeemer, redeemedAt: new Date() });
+      authAs(admin);
+      const res = await del(id);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: "in_use" });
+      expect(await inviteRows(id)).toHaveLength(1);
+    });
+
+    it("refuses a used multi-use invite with 409, and the database backs it", async () => {
+      const id = await seedInvite({ multiUse: true });
+      await db.update(profiles).set({ referredByInvite: id }).where(eq(profiles.id, redeemer));
+
+      authAs(admin);
+      expect((await del(id)).status).toBe(409);
+      await expect(db.delete(invites).where(eq(invites.id, id))).rejects.toThrow();
+      expect(await inviteRows(id)).toHaveLength(1);
+    });
+
+    it("deletes an unused multi-use invite", async () => {
+      const id = await seedInvite({ multiUse: true });
+      authAs(admin);
+      expect((await del(id)).status).toBe(200);
+      expect(await inviteRows(id)).toHaveLength(0);
+    });
+  });
+
+  describe("POST /api/admin/invites (multi-use)", () => {
+    const post = (body: unknown) => app.request("/api/admin/invites", jsonInit("POST", body));
+    const inAWeek = () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    it("creates a multi-use invite with the given expiry", async () => {
+      const expiresAt = inAWeek();
+      authAs(admin);
+      const res = await post({ note: "Friends at the convening", expiresAt });
+      expect(res.status).toBe(201);
+      const body = (await res.json()) as { code: string; note: string; expiresAt: string };
+      expect(body.code).toMatch(/^[A-HJ-NP-Z2-9]{10}$/);
+      expect(new Date(body.expiresAt).toISOString()).toBe(expiresAt);
+
+      const [row] = await db.select().from(invites).where(eq(invites.code, body.code));
+      expect(row).toMatchObject({ multiUse: true, createdBy: admin, note: "Friends at the convening" });
+    });
+
+    it("allows a far-off expiry", async () => {
+      authAs(admin);
+      const expiresAt = new Date(Date.now() + 5 * 365 * 24 * 60 * 60 * 1000).toISOString();
+      expect((await post({ note: "A long-lived link", expiresAt })).status).toBe(201);
+    });
+
+    it.each([
+      ["a missing expiresAt", { note: "Friends at the convening" }],
+      ["a past expiresAt", { note: "Friends at the convening", expiresAt: new Date(Date.now() - 1000).toISOString() }],
+      ["an unparseable expiresAt", { note: "Friends at the convening", expiresAt: "next week" }],
+      ["a short note", { note: "hi", expiresAt: inAWeek() }],
+      ["a relationValue", { note: "Friends at the convening", expiresAt: inAWeek(), relationValue: 3 }],
+      ["hints", { note: "Friends at the convening", expiresAt: inAWeek(), hints: [] }],
+    ])("rejects %s with 400", async (_label, body) => {
+      authAs(admin);
+      expect((await post(body)).status).toBe(400);
+    });
+
+    it("returns 404 for a non-admin", async () => {
+      authAs(nonAdmin);
+      expect((await post({ note: "Friends at the convening", expiresAt: inAWeek() })).status).toBe(404);
+    });
+  });
+
+  describe("GET /api/admin/invites (multi-use)", () => {
+    it("lists a multi-use invite as active with the names of members who used it", async () => {
+      const id = await seedInvite({ note: "Convening", multiUse: true });
+      await db.update(profiles).set({ referredByInvite: id }).where(eq(profiles.id, redeemer));
+
+      authAs(admin);
+      const body = (await (await app.request("/api/admin/invites")).json()) as {
+        invites: (AdminInvite & { multiUse: boolean; referredNames: (string | null)[] })[];
+      };
+      expect(body.invites.find((i) => i.id === id)).toMatchObject({
+        multiUse: true,
+        status: "active",
+        referredNames: ["Riley Redeemer"],
+      });
     });
   });
 });

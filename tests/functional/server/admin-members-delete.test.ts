@@ -103,18 +103,19 @@ describe("DELETE /api/admin/members/:id", () => {
     await db.delete(invites).where(eq(invites.id, inviteId));
   });
 
-  it("deletes a member who redeemed an invite (redemption-pair check)", async () => {
-    // #454: the cascade alone would half-null the redemption pair and abort the
-    // delete. Most members joined by invite.
+  it("deletes a member who redeemed an invite, which stays used", async () => {
+    // #454: most members joined by invite, so the redemption mustn't block the delete.
     const inviter = await createUser({ displayName: "Inviter" });
     const target = await createUser({ displayName: "Redeemer" });
     const inviteId = await seedInvite({ createdBy: inviter, redeemedBy: target, redeemedAt: new Date() });
+    await db.update(profiles).set({ referredByInvite: inviteId }).where(eq(profiles.id, target));
 
     expect((await del(target)).status).toBe(200);
     expect(await profileExists(target)).toBe(false);
-    // The invite survives with its redemption cleared (pair stays consistent)
-    // and its creator intact.
-    expect(await inviteRow(inviteId)).toMatchObject({ redeemedBy: null, redeemedAt: null, createdBy: inviter });
+    // The invite survives, still redeemed, with its creator intact.
+    const invite = await inviteRow(inviteId);
+    expect(invite).toMatchObject({ redeemedBy: null, createdBy: inviter });
+    expect(invite.redeemedAt).not.toBeNull();
   });
 
   it("refuses self-delete with 403", async () => {
