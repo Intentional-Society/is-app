@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutList, Shuffle, TreePine } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -32,7 +32,7 @@ import { apiClient } from "@/lib/api";
 import type { DiscoverWish, Wish } from "@/lib/api-types";
 import { WISH_ACTIVE_LIMIT, type WishStatus } from "@/lib/wishes";
 
-import { discoverWishesQueryKey, HYDRATED_STALE_TIME, wishesQueryKey } from "./query-keys";
+import { discoverWishesQueryKey, HYDRATED_STALE_TIME, wishesQueryKey, wishMutationKey } from "./query-keys";
 import { emerge, WishCard, WishStatusBadge } from "./wish-card";
 import { WishDetailDialog } from "./wish-detail-dialog";
 import { WISH_POSITIONS, WishingTree } from "./wishing-tree";
@@ -344,10 +344,18 @@ function DeleteButton({
   );
 }
 
+// A wish with a status change or delete still running; its dialog stays shut,
+// so the request can't be sent twice. The dialog's own controls can't see it
+// once a close has unmounted them.
+const isWishBusy = (queryClient: QueryClient, wishId: string) =>
+  queryClient.isMutating({ mutationKey: wishMutationKey(wishId) }) > 0;
+
 // The author's controls in a wish's dialog: edit, the status changes the
 // wish's status allows, and delete. It lives inside the dialog, so closing
 // the dialog resets it. onStatusStart and onStatusError bracket an archive
-// or fulfil, for a card that animates out while the request runs.
+// or fulfil of an active wish, for a card that animates out of the active
+// list while the request runs. A past wish stays in its list, so it doesn't
+// animate.
 function WishManagePanel({
   wish,
   onStatusStart,
@@ -365,6 +373,7 @@ function WishManagePanel({
   const [editing, setEditing] = useState(false);
 
   const statusMutation = useMutation({
+    mutationKey: wishMutationKey(wish.id),
     mutationFn: async (status: WishStatus) => {
       const res = await apiClient.api.wishes[":id"].$patch({ param: { id: wish.id }, json: { status } });
       if (!res.ok) {
@@ -384,6 +393,7 @@ function WishManagePanel({
   });
 
   const deleteMutation = useMutation({
+    mutationKey: wishMutationKey(wish.id),
     mutationFn: async () => {
       const res = await apiClient.api.wishes[":id"].$delete({ param: { id: wish.id } });
       if (!res.ok) throw new Error("Couldn't delete wish");
@@ -398,7 +408,7 @@ function WishManagePanel({
 
   const busy = statusMutation.isPending || deleteMutation.isPending;
   const setStatus = (status: WishStatus) => {
-    if (status !== "active") onStatusStart?.(status);
+    if (wish.status === "active" && status !== "active") onStatusStart?.(status);
     statusMutation.mutate(status);
   };
   const statusButton = (status: WishStatus, label: string) => (
@@ -448,8 +458,8 @@ function WishItem({
 }) {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
-  // Set when an archive or fulfil starts. Left set on success: the card
-  // unmounts when the list refetches, and clearing it first pops it back.
+  // Set when an active wish's archive or fulfil starts. Left set on success:
+  // the card unmounts when the list refetches, and clearing it first pops it back.
   const [leaving, setLeaving] = useState<"fulfilled" | "default" | null>(null);
 
   const animStyle: CSSProperties = leaving
@@ -465,7 +475,7 @@ function WishItem({
         style={animStyle}
         meta={<WishStatusBadge status={wish.status} />}
         onOpen={() => {
-          if (!leaving) setDialogOpen(true);
+          if (!leaving && !isWishBusy(queryClient, wish.id)) setDialogOpen(true);
         }}
       />
       <WishDetailDialog
@@ -571,7 +581,13 @@ function WishTree({
 
   return (
     <>
-      <WishingTree wishes={wishes} bare onWishClick={(item) => setSelectedId(item.id)} />
+      <WishingTree
+        wishes={wishes}
+        bare
+        onWishClick={(item) => {
+          if (!isWishBusy(queryClient, item.id)) setSelectedId(item.id);
+        }}
+      />
 
       {overflow.length > 0 && (
         <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">

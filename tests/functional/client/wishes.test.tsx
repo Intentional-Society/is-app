@@ -275,6 +275,46 @@ describe("WishesContent", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(`${WISH_ACTIVE_LIMIT}-wish limit`);
     expect(wishPatch).toHaveBeenCalledWith({ param: { id: past.id }, json: { status: "active" } });
   });
+
+  // A past wish stays in its list, so it must not play the fade-out an
+  // active wish plays on its way to the past list.
+  it("keeps an archived wish visible and openable after fulfilling it", async () => {
+    const archived = wish({ title: "Old dream", status: "archived" });
+    wishesGet
+      .mockResolvedValueOnce(reply({ wishes: [archived] }))
+      .mockResolvedValue(reply({ wishes: [{ ...archived, status: "fulfilled" }] }));
+    wishPatch.mockResolvedValue(reply({ wish: { ...archived, status: "fulfilled" } }));
+    renderWithQuery(<WishesContent currentUserId={ME} />);
+
+    const card = await screen.findByRole("button", { name: "Old dream — open details" });
+    fireEvent.click(card);
+    fireEvent.click(await screen.findByRole("button", { name: "Fulfill" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(card.closest("li")).toHaveTextContent("Fulfilled ✓"));
+    expect(card.closest("li")?.getAttribute("style")).not.toContain("wish-fulfill");
+
+    fireEvent.click(card);
+    expect(await screen.findByRole("dialog")).toBeVisible();
+  });
+
+  it("won't reopen a wish while its delete is still running", async () => {
+    const target = wish({ title: "Slow goodbye" });
+    vi.mocked(api.wishes[":id"].$delete).mockReturnValue(new Promise(() => {}));
+    renderMine([target]);
+    await showList();
+
+    const card = screen.getByRole("button", { name: "Slow goodbye — open details" });
+    fireEvent.click(card);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete anyway" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Deleting…" })).toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(card);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
 
 describe("MemberWishesList", () => {
