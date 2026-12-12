@@ -7,7 +7,7 @@ import { invites, profilePrograms, profiles, programs, relations } from "./schem
 // A funnel over state the app already records. The DB keeps last-touched, not
 // history, so sign-in figures are snapshots, not retention curves.
 //
-// Member-facing (/metrics): the only people named are members who redeemed an
+// Member-facing (/metrics): the only people named are members who joined by
 // invite. Anything about people who haven't joined stays admin-only.
 export type SystemMetrics = {
   members: {
@@ -28,14 +28,14 @@ export type SystemMetrics = {
     signedIn30d: number;
   };
   invites: {
+    // People: members who joined with an invite of either kind, newest first,
+    // shown behind the Joined row's "?". Hidden members are excluded.
+    joinedNames: { id: string; name: string | null }[];
+    // Codes: single-use invites created, then the un-redeemed ones by state.
     created: number;
-    redeemed: number;
     pending: number;
     expired: number;
     revoked: number;
-    // Members who joined by invite, newest first, shown behind the Redeemed
-    // row's "?". Hidden redeemers are excluded.
-    redeemedNames: { id: string; name: string | null }[];
   };
 };
 
@@ -47,9 +47,13 @@ const notDeactivated = isNull(profiles.deactivatedAt);
 // member who belongs to nothing else doesn't count as "in a program".
 const WEEKLY_WEB_SLUG = "weekly-web-updates";
 
+// Single-use invites only: a multi-use invite is never redeemed, and its
+// signups count in joinedNames.
 const inviteCount = async (cond?: SQL): Promise<number> => {
-  const query = db.select({ c: count() }).from(invites);
-  const [row] = cond ? await query.where(cond) : await query;
+  const [row] = await db
+    .select({ c: count() })
+    .from(invites)
+    .where(and(eq(invites.multiUse, false), cond));
   return row?.c ?? 0;
 };
 
@@ -57,7 +61,7 @@ const countWhere = (cond: SQL) => sql<number>`count(*) filter (where ${cond})`.m
 const activeWhere = (cond: SQL) => countWhere(sql`${profiles.deactivatedAt} is null and ${cond}`);
 
 export const getSystemMetrics = async (): Promise<SystemMetrics> => {
-  const [memberAgg, builtWeb, joinedProgram, signins, invCreated, redeemedNames, invPending, invExpired, invRevoked] =
+  const [memberAgg, builtWeb, joinedProgram, signins, joinedNames, invCreated, invPending, invExpired, invRevoked] =
     await Promise.all([
       // One scan over profiles, a count(*) FILTER per figure.
       db
@@ -102,15 +106,13 @@ export const getSystemMetrics = async (): Promise<SystemMetrics> => {
           WHERE p.hidden = false AND p.deactivated_at IS NULL
         `)
         .then((rows) => (rows as unknown as { in7: number; in30: number }[])[0]),
-      inviteCount(),
-      // redeemed: the profiles join excludes hidden test accounts.
       db
-        .select({ id: invites.id, name: profiles.displayName })
-        .from(invites)
-        .innerJoin(profiles, eq(profiles.id, invites.redeemedBy))
-        .where(and(isNotNull(invites.redeemedAt), visible))
-        .orderBy(desc(invites.redeemedAt)),
-      // Partitions the un-redeemed invites; counts only.
+        .select({ id: profiles.id, name: profiles.displayName })
+        .from(profiles)
+        .where(and(isNotNull(profiles.referredByInvite), visible))
+        .orderBy(desc(profiles.createdAt)),
+      inviteCount(),
+      // The un-redeemed invites; counts only.
       inviteCount(isActiveInvite),
       inviteCount(and(isNull(invites.redeemedAt), isNull(invites.revokedAt), lte(invites.expiresAt, sql`now()`))),
       inviteCount(and(isNull(invites.redeemedAt), isNotNull(invites.revokedAt))),
@@ -125,12 +127,11 @@ export const getSystemMetrics = async (): Promise<SystemMetrics> => {
       signedIn30d: signins?.in30 ?? 0,
     },
     invites: {
+      joinedNames,
       created: invCreated,
-      redeemed: redeemedNames.length,
       pending: invPending,
       expired: invExpired,
       revoked: invRevoked,
-      redeemedNames,
     },
   };
 };

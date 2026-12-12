@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/server", () => ({
 import { GET, POST } from "@/app/auth/callback/route";
 import { createClient } from "@/lib/supabase/server";
 import { db } from "@/server/db";
-import { createInvite } from "@/server/invites";
+import { createInvite, createMultiUseInvite } from "@/server/invites";
 import { invites, profilePrograms, profiles } from "@/server/schema";
 
 import { deleteUserAndProfile, ensureWeeklyProgram, insertAuthUser } from "./helpers";
@@ -206,8 +206,12 @@ describe("POST /auth/callback (invited sign-in, invite field)", () => {
 
     expectRedirect(await POST(invitePost(code)), 303, "/");
 
-    expect((await profileRows(newUserId))[0]).toMatchObject({ referredBy: inviterId, displayName: "New Member" });
     const [inviteRow] = await db.select().from(invites).where(eq(invites.code, code));
+    expect((await profileRows(newUserId))[0]).toMatchObject({
+      referredBy: inviterId,
+      referredByInvite: inviteRow.id,
+      displayName: "New Member",
+    });
     expect(inviteRow.redeemedBy).toBe(newUserId);
     expect(inviteRow.redeemedAt).not.toBeNull();
   });
@@ -235,5 +239,79 @@ describe("POST /auth/callback (invited sign-in, invite field)", () => {
 
     expectRedirect(await POST(invitePost(code)), 303, "/");
     expect((await membershipsOf(newUserId)).map((r) => r.programId)).toEqual([weeklyProgramId]);
+  });
+});
+
+describe("POST /auth/callback (multi-use invite)", () => {
+  let adminId: string;
+  let userA: string;
+  let userB: string;
+  let weeklyProgramId: string;
+
+  beforeEach(async () => {
+    adminId = randomUUID();
+    userA = randomUUID();
+    userB = randomUUID();
+    for (const id of [adminId, userA, userB]) await insertAuthUser(id);
+    await db.insert(profiles).values({ id: adminId, displayName: "Admin", isAdmin: true });
+    weeklyProgramId = await ensureWeeklyProgram();
+  });
+
+  afterEach(async () => {
+    await deleteUserAndProfile(userA);
+    await deleteUserAndProfile(userB);
+    await deleteUserAndProfile(adminId);
+  });
+
+  const invitePost = (inviteCode: string) => makePost({ token_hash: "hash", type: "email", invite: inviteCode });
+  const seedMultiUse = async (expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)) => {
+    const r = await createMultiUseInvite({ createdBy: adminId, note: "friends at the convening", expiresAt });
+    const [row] = await db.select().from(invites).where(eq(invites.code, r.code));
+    return row;
+  };
+
+  it("lets several members sign up with one code, leaving the invite untouched", async () => {
+    const invite = await seedMultiUse();
+
+    for (const userId of [userA, userB]) {
+      mockSupabase(userId);
+      expectRedirect(await POST(invitePost(invite.code)), 303, "/");
+      expect((await profileRows(userId))[0]).toMatchObject({
+        referredByInvite: invite.id,
+        referredBy: null,
+        displayName: "New Member",
+      });
+      expect((await membershipsOf(userId)).map((r) => r.programId)).toEqual([weeklyProgramId]);
+    }
+
+    const [after] = await db.select().from(invites).where(eq(invites.id, invite.id));
+    expect(after).toMatchObject({ redeemedBy: null, redeemedAt: null, revokedAt: null });
+  });
+
+  it("leaves an existing member's referral columns unchanged", async () => {
+    const invite = await seedMultiUse();
+    await db.insert(profiles).values({ id: userA, displayName: "Returning", referredBy: adminId });
+    mockSupabase(userA);
+
+    expectRedirect(await POST(invitePost(invite.code)), 303, "/");
+    expect((await profileRows(userA))[0]).toMatchObject({
+      displayName: "Returning",
+      referredBy: adminId,
+      referredByInvite: null,
+    });
+    expect(await membershipsOf(userA)).toHaveLength(0);
+  });
+
+  it.each([
+    ["revoked", { revokedAt: new Date() }],
+    ["expired", { createdAt: new Date(Date.now() - 2000), expiresAt: new Date(Date.now() - 1000) }],
+  ])("signs out with invite_invalid when the code is %s", async (_label, set) => {
+    const invite = await seedMultiUse();
+    await db.update(invites).set(set).where(eq(invites.id, invite.id));
+    const { signOut } = mockSupabase(userA);
+
+    expectRedirect(await POST(invitePost(invite.code)), 303, "/signin?error=invite_invalid");
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(await profileRows(userA)).toHaveLength(0);
   });
 });

@@ -6,7 +6,7 @@ import { log } from "next-axiom";
 import { flushSentry } from "@/lib/sentry-flush";
 import { createClient } from "@/lib/supabase/server";
 import { db } from "@/server/db";
-import { isActiveInvite } from "@/server/invites";
+import { isActiveInvite, isMultiUseCode, redeemMultiUseInvite } from "@/server/invites";
 import { upsertProfile } from "@/server/profiles";
 import { autoSubscribeNewMember } from "@/server/programs";
 import { materializeInviteRelations } from "@/server/relations";
@@ -141,58 +141,17 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
     return redirect("/");
   }
 
-  // Invited sign-in: the profile insert and the redemption land together. The
-  // profile must exist first (redeemed_by references it); an invite spent since
-  // the signup check rolls both back. The guarded UPDATE's row lock gives
-  // concurrent redeemers exactly one winner.
   const displayName = (data.user.user_metadata?.displayName as string | undefined) ?? null;
-
   const userId = data.user.id;
-  let result: { wasNewProfile: boolean };
+  let result: { wasNewProfile: boolean; multiUse: boolean };
   try {
-    result = await db.transaction(async (tx) => {
-      // `xmax = 0` marks a true insert, so an existing member redeeming a later
-      // invite isn't auto-subscribed again.
-      const inserted = await tx
-        .insert(profiles)
-        .values({ id: userId, displayName })
-        .onConflictDoUpdate({
-          target: profiles.id,
-          set: {
-            displayName: sql`coalesce(${profiles.displayName}, excluded.display_name)`,
-          },
-        })
-        .returning({ id: profiles.id, created: sql<boolean>`xmax = 0` });
-
-      const wasNewProfile = inserted[0]?.created === true;
-
-      const rows = await tx
-        .update(invites)
-        .set({ redeemedBy: userId, redeemedAt: sql`now()` })
-        .where(and(eq(invites.code, invite), isActiveInvite))
-        .returning({
-          inviteId: invites.id,
-          inviterId: invites.createdBy,
-          relationValue: invites.relationValue,
-        });
-
-      if (rows.length === 0) throw new InviteInvalid();
-
-      const { inviteId, inviterId, relationValue } = rows[0];
-
-      await tx.update(profiles).set({ referredBy: inviterId }).where(eq(profiles.id, userId));
-
-      // The invite's relation and hints become relations rows in the same
-      // transaction, so a failure rolls back the redemption too.
-      await materializeInviteRelations(tx, {
-        inviteId,
-        inviterId,
-        redeemerId: userId,
-        relationValue,
-      });
-
-      return { wasNewProfile };
-    });
+    if (await isMultiUseCode(invite)) {
+      const joined = await redeemMultiUseInvite({ code: invite, userId, displayName });
+      if (!joined) throw new InviteInvalid();
+      result = { wasNewProfile: joined.created, multiUse: true };
+    } else {
+      result = { ...(await redeemSingleUse({ code: invite, userId, displayName })), multiUse: false };
+    }
   } catch (err) {
     if (err instanceof InviteInvalid) {
       await supabase.auth.signOut();
@@ -215,27 +174,85 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
     return redirect("/signin?error=profile_error");
   }
 
-  // #149 alarm: the pooler can report success while the writes vanish, which
-  // no catch sees. A post-commit read checks the redemption persisted. Alarm
-  // only, since the session is valid either way.
-  const [readBack] = await db.select({ redeemedBy: invites.redeemedBy }).from(invites).where(eq(invites.code, invite));
-  if (readBack?.redeemedBy !== userId) {
-    Sentry_captureMessage("invite redemption lost after commit (#149-class silent discard)", {
-      level: "error",
-      tags: { feature: "auth-callback", path: "invite-redemption-readback" },
-      extra: { inviteCode: invite, userId, redeemedBy: readBack?.redeemedBy ?? null },
-    });
-    log.error("invite redemption read-back mismatch", {
-      inviteCode: invite,
-      userId,
-      redeemedBy: readBack?.redeemedBy ?? null,
-    });
-    await log.flush();
-  }
+  // The multi-use path is one statement, so only the transaction needs the alarm.
+  if (!result.multiUse) await alarmIfRedemptionLost(invite, userId);
 
   // Outside the transaction, so a failure can't undo the redemption.
   if (result.wasNewProfile) await tryAutoSubscribe(userId);
   return redirect("/");
 }
+
+// Single-use: the profile insert and the redemption land together. The profile
+// must exist first (redeemed_by references it); an invite spent since the
+// signup check rolls both back. The guarded UPDATE's row lock gives concurrent
+// redeemers exactly one winner.
+const redeemSingleUse = (params: {
+  code: string;
+  userId: string;
+  displayName: string | null;
+}): Promise<{ wasNewProfile: boolean }> =>
+  db.transaction(async (tx) => {
+    const { code, userId, displayName } = params;
+    // `xmax = 0` marks a true insert, so an existing member redeeming a later
+    // invite isn't auto-subscribed again.
+    const inserted = await tx
+      .insert(profiles)
+      .values({ id: userId, displayName })
+      .onConflictDoUpdate({
+        target: profiles.id,
+        set: {
+          displayName: sql`coalesce(${profiles.displayName}, excluded.display_name)`,
+        },
+      })
+      .returning({ id: profiles.id, created: sql<boolean>`xmax = 0` });
+
+    const wasNewProfile = inserted[0]?.created === true;
+
+    const rows = await tx
+      .update(invites)
+      .set({ redeemedBy: userId, redeemedAt: sql`now()` })
+      .where(and(eq(invites.code, code), eq(invites.multiUse, false), isActiveInvite))
+      .returning({
+        inviteId: invites.id,
+        inviterId: invites.createdBy,
+        relationValue: invites.relationValue,
+      });
+
+    if (rows.length === 0) throw new InviteInvalid();
+
+    const { inviteId, inviterId, relationValue } = rows[0];
+
+    await tx.update(profiles).set({ referredBy: inviterId, referredByInvite: inviteId }).where(eq(profiles.id, userId));
+
+    // The invite's relation and hints become relations rows in the same
+    // transaction, so a failure rolls back the redemption too.
+    await materializeInviteRelations(tx, {
+      inviteId,
+      inviterId,
+      redeemerId: userId,
+      relationValue,
+    });
+
+    return { wasNewProfile };
+  });
+
+// #149 alarm: the pooler can report success while a transaction's writes
+// vanish, which no catch sees. A post-commit read checks the redemption
+// persisted. Alarm only, since the session is valid either way.
+const alarmIfRedemptionLost = async (code: string, userId: string): Promise<void> => {
+  const [readBack] = await db.select({ redeemedBy: invites.redeemedBy }).from(invites).where(eq(invites.code, code));
+  if (readBack?.redeemedBy === userId) return;
+  Sentry_captureMessage("invite redemption lost after commit (#149-class silent discard)", {
+    level: "error",
+    tags: { feature: "auth-callback", path: "invite-redemption-readback" },
+    extra: { inviteCode: code, userId, redeemedBy: readBack?.redeemedBy ?? null },
+  });
+  log.error("invite redemption read-back mismatch", {
+    inviteCode: code,
+    userId,
+    redeemedBy: readBack?.redeemedBy ?? null,
+  });
+  await log.flush();
+};
 
 class InviteInvalid extends Error {}

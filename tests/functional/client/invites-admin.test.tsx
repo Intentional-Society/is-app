@@ -11,6 +11,7 @@ vi.mock("@/lib/api", () => ({
           ":id": { $delete: vi.fn() },
         },
       },
+      invites: { ":code": { revoke: { $post: vi.fn() } } },
     },
   },
 }));
@@ -20,15 +21,19 @@ import { apiClient } from "@/lib/api";
 
 const $list = vi.mocked(apiClient.api.admin.invites.$get);
 const $delete = vi.mocked(apiClient.api.admin.invites[":id"].$delete);
+const $revoke = vi.mocked(apiClient.api.invites[":code"].revoke.$post);
 
 const invite = {
   id: "i1",
   note: "For Ada",
   code: "abc123",
   status: "open",
+  multiUse: false,
   createdAt: "2026-11-01T18:00:00.000Z",
+  expiresAt: "2026-12-01T18:00:00.000Z",
   creatorName: "Grace",
   redeemerName: null,
+  referredNames: [],
 };
 
 const renderAdmin = () => {
@@ -176,5 +181,37 @@ describe("InvitesAdmin delete confirmation", () => {
     $list.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
     renderAdmin();
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load invites.");
+  });
+});
+
+describe("InvitesAdmin multi-use and used invites", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const list = (invites: unknown[]) => $list.mockResolvedValue({ ok: true, json: async () => ({ invites }) } as never);
+
+  it("offers no Delete for a redeemed single-use invite", async () => {
+    list([{ ...invite, status: "redeemed", redeemerName: "Ada" }]);
+    renderAdmin();
+    expect(await screen.findByText(/redeemed by Ada/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("shows a used multi-use invite's joiners, with Copy link and Revoke but no Delete", async () => {
+    list([{ ...invite, multiUse: true, status: "active", referredNames: ["Ada", null] }]);
+    renderAdmin();
+    expect(await screen.findByText(/2 joined/)).toBeInTheDocument();
+    expect(screen.getByText("Ada, (unnamed)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("revokes a multi-use invite on confirm", async () => {
+    list([{ ...invite, multiUse: true, status: "active" }]);
+    $revoke.mockResolvedValue({ ok: true, json: async () => ({}) } as never);
+    renderAdmin();
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    expect($revoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect($revoke).toHaveBeenCalledWith({ param: { code: "abc123" } }));
   });
 });

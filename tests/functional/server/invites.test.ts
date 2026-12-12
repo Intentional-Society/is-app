@@ -14,6 +14,7 @@ import {
   checkInvite,
   countActiveInvitesForCreator,
   createInvite,
+  createMultiUseInvite,
   getInvitesForCreator,
   redeemInvite,
   revokeInvite,
@@ -58,6 +59,20 @@ describe("invites module", () => {
       limit: 50,
     });
     expect(await countActiveInvitesForCreator(creatorId)).toBe(50);
+  });
+
+  it("keeps multi-use invites off the creator's list and cap, and out of the single-use redeem", async () => {
+    const inAWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const { code } = await createMultiUseInvite({
+      createdBy: creatorId,
+      note: "friends at the convening",
+      expiresAt: inAWeek,
+    });
+
+    expect(await checkInvite(code)).toEqual({ valid: true, note: "friends at the convening" });
+    expect(await getInvitesForCreator(creatorId)).toEqual([]);
+    expect(await countActiveInvitesForCreator(creatorId)).toBe(0);
+    expect(await redeemInvite({ code, userId: creatorId })).toEqual({ error: "invalid" });
   });
 
   it("redeeming an invite frees the slot so the creator can mint another", async () => {

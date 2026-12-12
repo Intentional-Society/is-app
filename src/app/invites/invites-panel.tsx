@@ -1,127 +1,88 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
+import { ConfirmButton } from "@/components/confirm-button";
+import { CopyInviteLinkButton } from "@/components/copy-invite-link-button";
 import { ErrorText } from "@/components/error-text";
+import { InviteStatusBadge } from "@/components/invite-status-badge";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
 import { RelationValueButton } from "@/components/relation-value-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
-import type { MyInvite as InviteRow, Me, MemberSummary } from "@/lib/api-types";
+import type { Me, MemberSummary, MyInvite } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
 import { HINTS_PER_INVITE_LIMIT, MIN_NOTE_LENGTH } from "@/lib/invite-limits";
+import { readJson } from "@/lib/read-json";
 import { RELATION_VALUE_VISIBILITY_NOTE, RELATION_VALUES, type RelationValue } from "@/lib/relation-value";
+import { useIdSet } from "@/lib/use-id-set";
 
-type PanelState = { kind: "idle" } | { kind: "creating" } | { kind: "error"; message: string };
+const QUERY_KEY = ["invites", "mine"] as const;
 
 type HintMember = Pick<MemberSummary, "id" | "displayName">;
+type CreateBody = { note: string; relationValue: RelationValue | null; hints: string[] };
+
+const fetchMine = async (): Promise<MyInvite[]> =>
+  (await readJson(await apiClient.api.invites.mine.$get(), "invites/mine")).invites;
 
 export function InvitesPanel({ me }: { me: Me }) {
-  const [rows, setRows] = useState<InviteRow[] | null>(null);
+  const queryClient = useQueryClient();
   const [note, setNote] = useState("");
   const [relationValue, setRelationValue] = useState<RelationValue | null>(null);
   const [hints, setHints] = useState<HintMember[]>([]);
-  const [state, setState] = useState<PanelState>({ kind: "idle" });
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  // Invites whose last revoke failed; the row shows the message until retried.
+  const [failedIds, setFailed] = useIdSet();
 
-  const reload = useCallback(async () => {
-    try {
-      const res = await apiClient.api.invites.mine.$get();
-      if (!res.ok) {
-        setState({
-          kind: "error",
-          message: `Couldn't load invites (${res.status}).`,
-        });
-        return;
-      }
-      setRows((await res.json()).invites);
-    } catch {
-      setState({ kind: "error", message: "Network error loading invites." });
-    }
-  }, []);
+  const invitesQuery = useQuery({ queryKey: QUERY_KEY, queryFn: fetchMine });
+  const refetch = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
 
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  const create = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = note.trim();
-    if (trimmed.length < MIN_NOTE_LENGTH) {
-      setState({
-        kind: "error",
-        message: `Please write at least ${MIN_NOTE_LENGTH} characters about who you're inviting.`,
-      });
-      return;
-    }
-    setState({ kind: "creating" });
-    try {
-      const res = await apiClient.api.invites.$post({
-        json: {
-          note: trimmed,
-          relationValue,
-          hints: hints.map((h) => h.id),
-        },
-      });
+  const createMutation = useMutation<void, Error, CreateBody>({
+    mutationFn: async (json) => {
+      const res = await apiClient.api.invites.$post({ json });
       if (res.status === 429) {
         const body = (await res.json().catch(() => ({}))) as { limit?: number };
-        const message = body.limit
-          ? `You already have ${body.limit} active invites. Revoke one first.`
-          : "You already have the maximum number of active invites. Revoke one first.";
-        setState({ kind: "error", message });
-        return;
+        throw new Error(
+          body.limit
+            ? `You already have ${body.limit} active invites. Revoke one first.`
+            : "You already have the maximum number of active invites. Revoke one first.",
+        );
       }
-      if (!res.ok) {
-        setState({
-          kind: "error",
-          message: `Couldn't create invite (${res.status}).`,
-        });
-        return;
-      }
+      if (!res.ok) throw new Error(`Couldn't create invite (${res.status}).`);
+    },
+    onSuccess: () => {
       setNote("");
       setRelationValue(null);
       setHints([]);
-      setState({ kind: "idle" });
-      await reload();
-    } catch {
-      setState({ kind: "error", message: "Network error creating invite." });
-    }
-  };
+      return refetch();
+    },
+  });
 
-  const revoke = async (code: string) => {
-    if (!confirmRevoke()) return;
-    try {
-      const res = await apiClient.api.invites[":code"].revoke.$post({
-        param: { code },
-      });
-      if (!res.ok) {
-        setState({
-          kind: "error",
-          message: `Couldn't revoke invite (${res.status}).`,
-        });
-        return;
-      }
-      await reload();
-    } catch {
-      setState({ kind: "error", message: "Network error revoking invite." });
-    }
-  };
+  const revokeMutation = useMutation<void, Error, string>({
+    mutationFn: async (code) => {
+      const res = await apiClient.api.invites[":code"].revoke.$post({ param: { code } });
+      if (!res.ok) throw new Error(`revoke failed (${res.status})`);
+    },
+    // After a failure too, which usually means the row is stale. Not awaited on
+    // failure, so the error shows at once.
+    onSettled: (_data, error) => {
+      const pending = refetch();
+      return error ? undefined : pending;
+    },
+  });
 
-  const copy = async (code: string) => {
-    try {
-      const link = `${window.location.origin}/signup?code=${code}`;
-      await navigator.clipboard.writeText(link);
-      setCopiedCode(code);
-      setTimeout(() => {
-        setCopiedCode((c) => (c === code ? null : c));
-      }, 2000);
-    } catch {
-      // Clipboard API is available in all supported browsers. If a
-      // user manages to hit this, the code is still visible on the
-      // page — they can select and copy by hand.
+  const create = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = note.trim();
+    if (trimmed.length < MIN_NOTE_LENGTH) {
+      setFormError(`Please write at least ${MIN_NOTE_LENGTH} characters about who you're inviting.`);
+      return;
     }
+    setFormError(null);
+    createMutation.mutate({ note: trimmed, relationValue, hints: hints.map((h) => h.id) });
   };
 
   const addHint = (m: MemberSummary) => {
@@ -134,8 +95,9 @@ export function InvitesPanel({ me }: { me: Me }) {
     setHints((prev) => prev.filter((h) => h.id !== id));
   };
 
-  const submitting = state.kind === "creating";
+  const submitting = createMutation.isPending;
   const excludeFromHints = [me.id, ...hints.map((h) => h.id)];
+  const createError = formError ?? (createMutation.isError ? createMutation.error.message : null);
 
   return (
     <section
@@ -188,18 +150,23 @@ export function InvitesPanel({ me }: { me: Me }) {
         <Button type="submit" disabled={submitting} className="self-start">
           {submitting ? "Creating…" : "Create invite"}
         </Button>
-        <ErrorText className="text-base">{state.kind === "error" && state.message}</ErrorText>
+        <ErrorText className="text-base">{createError}</ErrorText>
       </form>
 
-      <div>
-        <h3 className="mb-2 text-base font-semibold text-muted-foreground">My Invites</h3>
-        {rows === null ? (
+      <div className="flex flex-col gap-2">
+        <h3 className="text-base font-semibold text-muted-foreground">My Invites</h3>
+        <ErrorText>
+          {invitesQuery.isError && invitesQuery.data && "Couldn't refresh invites; the list may be out of date."}
+        </ErrorText>
+        {invitesQuery.isPending ? (
           <p className="text-base text-muted-foreground">Loading…</p>
-        ) : rows.length === 0 ? (
+        ) : invitesQuery.data === undefined ? (
+          <ErrorText>Couldn't load invites.</ErrorText>
+        ) : invitesQuery.data.length === 0 ? (
           <p className="text-base text-muted-foreground">No invites yet.</p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {rows.map((row) => (
+            {invitesQuery.data.map((row) => (
               <li
                 key={row.code}
                 className="flex items-start justify-between gap-3 rounded-xl bg-popover p-3 text-base ring-1 ring-foreground/10"
@@ -207,9 +174,12 @@ export function InvitesPanel({ me }: { me: Me }) {
                 <div className="flex min-w-0 flex-col gap-1">
                   <p className="text-foreground">{row.note}</p>
                   <div className="flex items-center gap-3">
-                    <StatusBadge status={row.status} />
+                    <InviteStatusBadge status={row.status} />
                     <span className="text-sm text-muted-foreground">Expires {formatDate(row.expiresAt)}</span>
                   </div>
+                  <ErrorText className="text-xs">
+                    {failedIds.has(row.code) && "Couldn't revoke this invite. Try again."}
+                  </ErrorText>
                 </div>
                 <div className="flex flex-col items-end gap-2">
                   <div className="whitespace-nowrap text-base">
@@ -218,12 +188,25 @@ export function InvitesPanel({ me }: { me: Me }) {
                   </div>
                   {row.status === "active" && (
                     <div className="flex gap-2">
-                      <Button size="xs" onClick={() => copy(row.code)}>
-                        {copiedCode === row.code ? "Copied" : "Copy invite link"}
-                      </Button>
-                      <Button variant="destructive" size="xs" onClick={() => revoke(row.code)}>
-                        Revoke
-                      </Button>
+                      <CopyInviteLinkButton code={row.code} size="xs" />
+                      <ConfirmButton
+                        label="Revoke"
+                        confirmLabel="Confirm"
+                        pendingLabel="Revoking…"
+                        // Held while the list refetches, so a row whose revoke failed
+                        // because it was out of date isn't offered again before fresh data lands.
+                        pending={invitesQuery.isFetching}
+                        onConfirm={() => {
+                          setFailed(row.code, false);
+                          return revokeMutation.mutateAsync(row.code).then(
+                            () => undefined,
+                            () => setFailed(row.code, true),
+                          );
+                        }}
+                        size="xs"
+                        triggerVariant="destructive"
+                        cancelVariant="ghost"
+                      />
                     </div>
                   )}
                 </div>
@@ -274,20 +257,4 @@ function RelationValuePicker({
       </fieldset>
     </div>
   );
-}
-
-function StatusBadge({ status }: { status: InviteRow["status"] }) {
-  const tone: Record<InviteRow["status"], string> = {
-    active: "text-success",
-    redeemed: "text-primary",
-    revoked: "text-muted-foreground",
-    expired: "text-muted-foreground",
-  };
-  return <span className={`text-sm font-semibold uppercase tracking-wide ${tone[status]}`}>{status}</span>;
-}
-
-function confirmRevoke(): boolean {
-  // Intentionally a simple browser confirm — a real modal isn't worth
-  // the weight for a low-frequency destructive action in a small app.
-  return window.confirm("Revoke this invite? The link will stop working immediately.");
 }

@@ -8,12 +8,12 @@ vi.mock("@supabase/ssr", () => ({
 
 import app from "@/server/api";
 import { db } from "@/server/db";
-import { invites, profilePrograms, relations } from "@/server/schema";
+import { invites, profilePrograms, profiles, relations } from "@/server/schema";
 import type { SystemMetrics } from "@/server/system-metrics";
 
 import { authAs, cleanup, createProgram, createUser } from "./helpers";
 
-const INVITE_COUNT_KEYS = ["created", "redeemed", "pending", "expired", "revoked"] as const;
+const INVITE_COUNT_KEYS = ["created", "pending", "expired", "revoked"] as const;
 
 const fetchMetrics = async (): Promise<SystemMetrics> => {
   const res = await app.request("/api/metrics");
@@ -47,7 +47,7 @@ describe("GET /api/metrics", () => {
     const m = await fetchMetrics();
     for (const v of Object.values(m.members)) expect(typeof v).toBe("number");
     for (const k of INVITE_COUNT_KEYS) expect(typeof m.invites[k]).toBe("number");
-    expect(Array.isArray(m.invites.redeemedNames)).toBe(true);
+    expect(Array.isArray(m.invites.joinedNames)).toBe(true);
   });
 
   it("counts a seeded member's progress in the right buckets", async () => {
@@ -66,10 +66,13 @@ describe("GET /api/metrics", () => {
     await db.insert(relations).values({ relatorId: member, relateeId: relatee, value: 3, isHint: false });
 
     const invitePending = randomUUID();
+    const inviteRedeemed = randomUUID();
+    const inviteMultiUse = randomUUID();
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
     await db.insert(invites).values([
       // cleanup() removes this one with its redeemer.
       {
+        id: inviteRedeemed,
         code: `r-${randomUUID()}`,
         note: "redeemed invite",
         expiresAt: tomorrow,
@@ -77,7 +80,18 @@ describe("GET /api/metrics", () => {
         redeemedAt: new Date(),
       },
       { id: invitePending, code: `p-${invitePending}`, note: "pending invite", expiresAt: tomorrow },
+      // cleanup() removes this one with its creator.
+      {
+        id: inviteMultiUse,
+        code: `m-${inviteMultiUse}`,
+        note: "convening",
+        expiresAt: tomorrow,
+        multiUse: true,
+        createdBy: admin,
+      },
     ]);
+    await db.update(profiles).set({ referredByInvite: inviteRedeemed }).where(eq(profiles.id, member));
+    const convener = await createUser({ displayName: "Convening Joiner", referredByInvite: inviteMultiUse });
 
     authAs(admin);
     const m = await fetchMetrics();
@@ -97,9 +111,9 @@ describe("GET /api/metrics", () => {
       expect(m.members[bucket], bucket).toBeGreaterThanOrEqual(1);
     }
     expect(m.invites.created).toBeGreaterThanOrEqual(2);
-    expect(m.invites.redeemed).toBeGreaterThanOrEqual(1);
     expect(m.invites.pending).toBeGreaterThanOrEqual(1);
-    // Redeemed lists the joining member's display name (visible members only).
-    expect(m.invites.redeemedNames.some((r) => r.name === "Redeemer One")).toBe(true);
+    // Joined names members from both invite kinds (visible members only).
+    const joinedIds = m.invites.joinedNames.map((r) => r.id);
+    expect(joinedIds).toEqual(expect.arrayContaining([member, convener]));
   });
 });

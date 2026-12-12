@@ -24,8 +24,8 @@ test.describe("invites — authed member flow", () => {
     await expect(codeLocator).toHaveText(/^[A-HJ-NP-Z2-9]{10}$/);
     await expect(page.getByText("active", { exact: false })).toBeVisible();
 
-    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Revoke" }).click();
+    await page.getByRole("button", { name: "Confirm" }).click();
 
     await expect(page.getByText("revoked", { exact: false })).toBeVisible();
     await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);

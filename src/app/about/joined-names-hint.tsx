@@ -3,18 +3,18 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 // Lists the members who joined by invite; nothing when there are none.
-export function RedeemedNamesHint({ names }: { names: { id: string; name: string | null }[] }) {
+export function JoinedNamesHint({ names }: { names: { id: string; name: string | null }[] }) {
   if (names.length === 0) return null;
   return (
     <Popover>
       <PopoverTrigger
-        aria-label="Show members who redeemed an invite"
+        aria-label="Show members who joined by invite"
         className="ml-1.5 inline-flex size-4 items-center justify-center rounded-full text-[10px] font-medium text-muted-foreground ring-1 ring-foreground/20 hover:bg-muted hover:text-foreground"
       >
         ?
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 gap-1.5">
-        <p className="text-xs font-medium text-muted-foreground">Redeemed · {names.length}</p>
+        <p className="text-xs font-medium text-muted-foreground">Joined · {names.length}</p>
         <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
           {names.map((n) => (
             <li key={n.id} className="text-sm text-foreground">

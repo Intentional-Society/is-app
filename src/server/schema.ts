@@ -39,6 +39,11 @@ export const profiles = pgTable("profiles", {
     onDelete: "set null",
   }),
   referredByLegacy: text("referred_by_legacy"),
+  // The invite this member signed up with, either kind. RESTRICT keeps a used
+  // invite from being deleted (docs/design-invites.md).
+  referredByInvite: uuid("referred_by_invite").references((): AnyPgColumn => invites.id, {
+    onDelete: "restrict",
+  }),
   // A Storage object path (#131); the SQL column keeps its old name.
   avatarPath: text("avatar_url"),
   emergencyContact: text("emergency_contact"),
@@ -112,6 +117,9 @@ export const invites = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     code: text("code").notNull().unique(),
+    // Admin-created and shareable: redeeming leaves the row untouched, and
+    // profiles.referred_by_invite records who used it.
+    multiUse: boolean("multi_use").notNull().default(false),
     createdBy: uuid("created_by").references(() => profiles.id, {
       onDelete: "set null",
     }),
@@ -128,6 +136,10 @@ export const invites = pgTable(
   },
   (table) => [
     check("invites_redemption_pair", sql`(${table.redeemedBy} IS NULL) = (${table.redeemedAt} IS NULL)`),
+    check(
+      "invites_multi_use_shape",
+      sql`NOT ${table.multiUse} OR (${table.redeemedAt} IS NULL AND ${table.relationValue} IS NULL)`,
+    ),
     check("invites_expires_after_created", sql`${table.expiresAt} > ${table.createdAt}`),
     check(
       "invites_creator_value_range",
