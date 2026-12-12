@@ -39,6 +39,7 @@ Status: as built; multi-use invites added 2026-12-12. Authors: James and Claude.
 ## Single-use
 
 - Any member creates one at `/invites`; each member may hold at most 50 active.
+- `/invites` lists the member's own single-use invites; an active one offers Copy link and a two-step Revoke.
 - It expires 30 days after creation.
 - It may carry a `creator_value` and hints (`invite_hints`), which redemption materializes into `relations` rows (`docs/design-relations.md`).
 - Redemption is one guarded `UPDATE … WHERE active AND NOT multi_use` that sets `redeemed_by` and `redeemed_at`. The row lock gives concurrent redeemers exactly one winner. In the same transaction, the callback inserts the profile, sets both referral columns and materializes the relations. A post-commit read of `redeemed_by` alarms if the pooler silently discarded the transaction (`docs/strategy-db-transactions.md`).

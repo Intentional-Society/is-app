@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ConfirmButton } from "@/components/confirm-button";
+import { CopyInviteLinkButton } from "@/components/copy-invite-link-button";
 import { ErrorText } from "@/components/error-text";
-import { Button } from "@/components/ui/button";
+import { InviteStatusBadge } from "@/components/invite-status-badge";
 import { apiClient } from "@/lib/api";
 import type { AdminInvite } from "@/lib/api-types";
 import { formatDate, formatDateTime } from "@/lib/format-date";
@@ -55,7 +56,6 @@ export function InvitesAdmin() {
       else next.delete(id);
       return next;
     });
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const invitesQuery = useQuery({ queryKey: QUERY_KEY, queryFn: fetchInvites });
   const refetch = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
 
@@ -94,16 +94,6 @@ export function InvitesAdmin() {
     />
   );
 
-  const copy = async (inv: AdminInvite) => {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/signup?code=${inv.code}`);
-      setCopiedId(inv.id);
-      setTimeout(() => setCopiedId((c) => (c === inv.id ? null : c)), 2000);
-    } catch {
-      // The code is on the page to copy by hand.
-    }
-  };
-
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
       <MultiUseInviteForm onCreated={refetch} />
@@ -135,7 +125,7 @@ export function InvitesAdmin() {
                     <div className="flex items-center gap-2">
                       <span className="min-w-0 break-words font-medium">{inv.note}</span>
                       {inv.multiUse && <Badge>multi-use</Badge>}
-                      <Badge>{inv.status}</Badge>
+                      <InviteStatusBadge status={inv.status} />
                     </div>
                     <span className="text-xs text-muted-foreground">
                       {meta.join(" · ")} · <span className="font-mono">{inv.code}</span>
@@ -152,9 +142,7 @@ export function InvitesAdmin() {
                   <div className="flex shrink-0 items-center gap-1">
                     {inv.multiUse && inv.status === "active" && (
                       <>
-                        <Button size="sm" onClick={() => copy(inv)}>
-                          {copiedId === inv.id ? "Copied!" : "Copy link"}
-                        </Button>
+                        <CopyInviteLinkButton code={inv.code} />
                         {actionButton(inv, "revoke")}
                       </>
                     )}
