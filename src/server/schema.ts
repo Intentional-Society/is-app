@@ -135,9 +135,7 @@ export const invites = pgTable(
     relationValue: integer("creator_value"),
   },
   (table) => [
-    // Deleting the redeemer nulls redeemed_by and keeps redeemed_at, so the
-    // invite stays used.
-    check("invites_redeemer_has_time", sql`${table.redeemedBy} IS NULL OR ${table.redeemedAt} IS NOT NULL`),
+    check("invites_redemption_pair", sql`(${table.redeemedBy} IS NULL) = (${table.redeemedAt} IS NULL)`),
     check(
       "invites_multi_use_shape",
       sql`NOT ${table.multiUse} OR (${table.redeemedAt} IS NULL AND ${table.relationValue} IS NULL)`,

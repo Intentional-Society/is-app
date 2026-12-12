@@ -1,5 +1,5 @@
 {
-  "id": "4d31965b-9fd3-4230-853e-9183a02caf78",
+  "id": "257e3d73-1384-4615-add2-0f4e2d86ef1f",
   "prevId": "b1772276-8ae5-428a-a64e-1354953b2ef1",
   "version": "7",
   "dialect": "postgresql",
@@ -304,9 +304,9 @@
       },
       "policies": {},
       "checkConstraints": {
-        "invites_redeemer_has_time": {
-          "name": "invites_redeemer_has_time",
-          "value": "\"invites\".\"redeemed_by\" IS NULL OR \"invites\".\"redeemed_at\" IS NOT NULL"
+        "invites_redemption_pair": {
+          "name": "invites_redemption_pair",
+          "value": "(\"invites\".\"redeemed_by\" IS NULL) = (\"invites\".\"redeemed_at\" IS NULL)"
         },
         "invites_multi_use_shape": {
           "name": "invites_multi_use_shape",
