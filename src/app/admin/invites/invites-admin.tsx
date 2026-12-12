@@ -112,9 +112,8 @@ export function InvitesAdmin() {
             {invitesQuery.data.map((inv) => {
               const meta = [
                 inv.creatorName ? `from ${inv.creatorName}` : "from (unknown)",
-                // A redeemed invite always has a redeemer (DB-enforced); (unnamed)
-                // covers one who never set a display name.
-                inv.status === "redeemed" ? `redeemed by ${inv.redeemerName ?? "(unnamed)"}` : null,
+                // A redeemed invite's redeemer may since have been deleted.
+                inv.status === "redeemed" ? `redeemed by ${inv.redeemerName ?? "(deleted or unnamed)"}` : null,
                 inv.multiUse ? `${inv.referredNames.length} joined` : null,
                 formatDate(inv.createdAt),
                 inv.status === "active" ? `expires ${formatDateTime(inv.expiresAt)}` : null,
