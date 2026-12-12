@@ -11,16 +11,16 @@ Status: as built; multi-use invites added 2026-12-12. Authors: James and Claude.
 
 **Schema.** One `invites` table for both kinds:
 
-| Column                       | Meaning                                                                                                                                                        |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `code`                       | 10 characters from a 32-character alphabet without I, O, 0 and 1. Unique.                                                                                      |
-| `multi_use`                  | `false` for single-use, `true` for multi-use.                                                                                                                  |
-| `created_by`                 | The creating member; set null if their profile is deleted.                                                                                                     |
-| `note`                       | Required, at least 5 characters. Shown on the signup page under "This invitation is for…".                                                                     |
-| `expires_at`                 | Required for both kinds. Must be later than `created_at`.                                                                                                      |
-| `revoked_at`                 | Set = revoked.                                                                                                                                                 |
-| `redeemed_by`, `redeemed_at` | Single-use only. Both set or both null (`invites_redemption_pair`). Deleting the redeemer clears both, so the invite becomes unredeemed again (see Known gap). |
-| `creator_value`              | Single-use only: the inviter's relation value (1–4) to the invitee.                                                                                            |
+| Column                       | Meaning                                                                                                                                                                |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `code`                       | 10 characters from a 32-character alphabet without I, O, 0 and 1. Unique.                                                                                              |
+| `multi_use`                  | `false` for single-use, `true` for multi-use.                                                                                                                          |
+| `created_by`                 | The creating member; set null if their profile is deleted.                                                                                                             |
+| `note`                       | Required, at least 5 characters. Shown on the signup page under "This invitation is for…".                                                                             |
+| `expires_at`                 | Required for both kinds. Must be later than `created_at`.                                                                                                              |
+| `revoked_at`                 | Set = revoked.                                                                                                                                                         |
+| `redeemed_by`, `redeemed_at` | Single-use only. A redeemer implies a time (`invites_redeemer_has_time`). Deleting the redeemer nulls `redeemed_by` and keeps `redeemed_at`, so the invite stays used. |
+| `creator_value`              | Single-use only: the inviter's relation value (1–4) to the invitee.                                                                                                    |
 
 **Referral.** Every invited signup sets `profiles.referred_by_invite`, a foreign key to `invites.id` with `ON DELETE RESTRICT`. `profiles.referred_by`, the inviter's profile id, stays as a separate column for easy querying: single-use signups set it and multi-use signups leave it null. The migration backfills `referred_by_invite` for existing redemptions from `invites.redeemed_by`, taking the latest `redeemed_at` per profile.
 
@@ -28,9 +28,9 @@ Status: as built; multi-use invites added 2026-12-12. Authors: James and Claude.
 
 **Revoke.** Revoking stops further redemptions. It is idempotent, and an invite's creator or an admin can revoke it.
 
-**Delete.** Only an admin can delete, and only an unused invite: a single-use invite with no `redeemed_at`, or a multi-use invite no profile references. `deleteInvite` returns `in_use` (409) for any other invite, and the `RESTRICT` key backs that check in the database. To stop a used invite, revoke it.
+**Delete.** Only an admin can delete, and only an unused invite: a single-use invite with no `redeemed_at`, or a multi-use invite no profile references. `deleteInvite` returns `in_use` (409) for any other invite. The `RESTRICT` key backs that check in the database, and a redemption that lands between the check and the delete also answers `in_use`. To stop a used invite, revoke it.
 
-**Admin list.** `/admin/invites` lists every invite, newest first, with its creator, status and code. Delete appears only on unused invites.
+**Admin list.** `/admin/invites` lists every invite, newest first, with its creator, status and code. Delete appears only on unused invites. A redeemed invite whose redeemer was deleted shows "redeemed by (deleted or unnamed)".
 
 **Metrics.** The Invites panel on `/about` leads with "Joined by invite": visible members with `referred_by_invite` set, from either kind, with their names behind a "?". The rows below it count single-use codes: created, then the un-redeemed ones as pending, expired or revoked.
 
@@ -55,7 +55,3 @@ Status: as built; multi-use invites added 2026-12-12. Authors: James and Claude.
 - Statuses: active, revoked or expired. A multi-use invite never becomes "redeemed", and the `invites_multi_use_shape` check keeps `redeemed_at` and `creator_value` null.
 - In the `/admin/invites` list, a multi-use row carries a "multi-use" badge, the count and names of the members who joined with it, and its expiry. While active it offers Copy link and a two-step Revoke.
 - Multi-use invites don't appear on the creator's `/invites` page, don't count against the 50-invite cap, and aren't among the single-use code counts on `/about`; their members count in "Joined by invite".
-
-## Known gap
-
-Deleting a member clears the redemption on the single-use invite they redeemed (`deleteMemberAccount`), because `invites_redemption_pair` won't let `redeemed_by` go null while `redeemed_at` stays set. If that invite hasn't expired, it becomes redeemable again. Keeping it used means replacing the pair check with `redeemed_by IS NULL OR redeemed_at IS NOT NULL` and dropping the clear. The constraint drop is contract DDL, which the expand workflow refuses, so it ships as its own PR through the merge-to-main path.

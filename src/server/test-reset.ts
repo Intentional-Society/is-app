@@ -125,6 +125,7 @@ export const resetE2EUsers = async (
     supplementaryInfo: null,
     referredBy: null,
     referredByLegacy: null,
+    referredByInvite: null,
     avatarPath: null,
     emergencyContact: null,
     lastUpdatedWeb: null,
@@ -133,6 +134,17 @@ export const resetE2EUsers = async (
     deactivatedAt: null,
     hidden: true,
   };
+  // First, unlink any profile that signed up with one of these accounts'
+  // invites, or the RESTRICT key refuses the invite delete below.
+  await db
+    .update(profiles)
+    .set({ referredByInvite: null })
+    .where(
+      inArray(
+        profiles.referredByInvite,
+        db.select({ id: invites.id }).from(invites).where(inArray(invites.createdBy, targetIds)),
+      ),
+    );
   const [, , updates] = await Promise.all([
     db.delete(invites).where(inArray(invites.createdBy, targetIds)),
     deleteWishesByAuthors(targetIds),

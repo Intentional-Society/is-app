@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls, clearAvatar } from "./avatars";
 import { db } from "./db";
-import { invites, profiles } from "./schema";
+import { profiles } from "./schema";
 import { E2E_EMAILS } from "./test-reset";
 import { deleteWishesByAuthors } from "./wishes";
 
@@ -106,12 +106,10 @@ export const deleteMemberAccount = async (
   // so no transaction is needed over the pooler.
   await clearAvatar(targetId);
 
-  // The cascade would null redeemed_by but not redeemed_at, violating
-  // invites_redemption_pair and aborting the DELETE, so clear both first. The
-  // invite reverts to unredeemed.
-  await db.update(invites).set({ redeemedBy: null, redeemedAt: null }).where(eq(invites.redeemedBy, targetId));
-
   await deleteWishesByAuthors([targetId]);
+
+  // Nulls redeemed_by on invites they redeemed; redeemed_at stays, so those
+  // invites stay used.
   await db.delete(profiles).where(eq(profiles.id, targetId));
 
   const { error } = await supabaseAdmin.auth.admin.deleteUser(targetId);

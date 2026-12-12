@@ -384,7 +384,14 @@ export const deleteInvite = async (id: string): Promise<{ ok: true } | { error: 
   const [ref] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.referredByInvite, id)).limit(1);
   if (ref) return { error: "in_use" };
 
-  const deleted = await db.delete(invites).where(eq(invites.id, id)).returning({ id: invites.id });
-  if (deleted.length === 0) return { error: "not_found" };
-  return { ok: true };
+  try {
+    const deleted = await db.delete(invites).where(eq(invites.id, id)).returning({ id: invites.id });
+    if (deleted.length === 0) return { error: "not_found" };
+    return { ok: true };
+  } catch (err) {
+    // 23503 = foreign_key_violation: a redemption committed after the checks
+    // above, and the RESTRICT key refused the delete.
+    if ((err as { cause?: { code?: string } })?.cause?.code === "23503") return { error: "in_use" };
+    throw err;
+  }
 };

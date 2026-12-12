@@ -133,6 +133,21 @@ describe("Admin invites API", () => {
       expect(await inviteRows(id)).toHaveLength(1);
     });
 
+    it("answers 409 when a redemption lands between the checks and the delete", async () => {
+      const id = await seedInvite();
+      // The RESTRICT key's refusal, as postgres.js surfaces it through Drizzle.
+      const fkViolation = Object.assign(new Error("Failed query"), { cause: { code: "23503" } });
+      const spy = vi
+        .spyOn(db, "delete")
+        .mockImplementationOnce(() => ({ where: () => ({ returning: () => Promise.reject(fkViolation) }) }) as never);
+
+      authAs(admin);
+      const res = await del(id);
+      spy.mockRestore();
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: "in_use" });
+    });
+
     it("deletes an unused multi-use invite", async () => {
       const id = await seedInvite({ multiUse: true });
       authAs(admin);

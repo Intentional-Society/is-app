@@ -1,0 +1,2 @@
+ALTER TABLE "invites" DROP CONSTRAINT "invites_redemption_pair";--> statement-breakpoint
+ALTER TABLE "invites" ADD CONSTRAINT "invites_redeemer_has_time" CHECK ("invites"."redeemed_by" IS NULL OR "invites"."redeemed_at" IS NOT NULL);
