@@ -7,6 +7,7 @@ import { attachAvatarUrls, clearAvatar } from "./avatars";
 import { db } from "./db";
 import { invites, profiles } from "./schema";
 import { E2E_EMAILS } from "./test-reset";
+import { deleteWishesByAuthors } from "./wishes";
 
 export type AdminMember = {
   id: string;
@@ -110,24 +111,7 @@ export const deleteMemberAccount = async (
   // invite reverts to unredeemed.
   await db.update(invites).set({ redeemedBy: null, redeemedAt: null }).where(eq(invites.redeemedBy, targetId));
 
-  // Polymorphic reactions/comments have no FK to wishes, so a profile cascade
-  // (wish ON DELETE CASCADE) won't clean them up. Delete all three atomically in
-  // one statement — no orphan window — with explicit wish deletion before the
-  // profile DELETE so the lock order (wish → profile) matches updateWish/deleteWish
-  // and avoids a deadlock with concurrent wish mutations.
-  await db.execute(sql`
-    WITH del_reactions AS (
-      DELETE FROM reactions
-      WHERE reactable_type = 'wishes'
-        AND reactable_id IN (SELECT id FROM wishes WHERE author_id = ${targetId}::uuid)
-    ),
-    del_comments AS (
-      DELETE FROM comments
-      WHERE commentable_type = 'wishes'
-        AND commentable_id IN (SELECT id FROM wishes WHERE author_id = ${targetId}::uuid)
-    )
-    DELETE FROM wishes WHERE author_id = ${targetId}::uuid
-  `);
+  await deleteWishesByAuthors([targetId]);
   await db.delete(profiles).where(eq(profiles.id, targetId));
 
   const { error } = await supabaseAdmin.auth.admin.deleteUser(targetId);

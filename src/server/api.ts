@@ -8,6 +8,7 @@ import type { User } from "@supabase/supabase-js";
 import { waitUntil } from "@vercel/functions";
 import { eq, sql } from "drizzle-orm";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { log } from "next-axiom";
@@ -111,22 +112,23 @@ import { listSigninsAdmin } from "./signins-admin";
 import { getSystemMetrics } from "./system-metrics";
 import { parseResetRequest, resetE2EUsers } from "./test-reset";
 import {
-  COMMENT_BODY_MAX,
   createWish,
   createWishComment,
   deleteWish,
   deleteWishComment,
   getVisibleWish,
-  isWishReactionEmoji,
   listActiveWishesForMember,
   listAllActiveWishesForDiscover,
   listMyWishes,
   listWishComments,
   listWishReactions,
+  parseWishComment,
   parseWishCreate,
+  parseWishReaction,
   parseWishUpdate,
   toggleWishReaction,
   updateWish,
+  type Wish,
 } from "./wishes";
 
 type ApiContext = Context<{ Variables: ApiVariables }>;
@@ -154,6 +156,16 @@ const uuidParams =
     if (names.every((name) => isUuid(c.req.param(name)))) return next();
     return c.json({ error: `${names.join(" and ")} must be ${names.length > 1 ? "UUIDs" : "a UUID"}` }, 400);
   };
+
+// Loads the :id wish into c.get("wish"). A wish the viewer can't see (its
+// author is hidden or deactivated) is a 404, as are a malformed and an unknown id.
+const visibleWish = createMiddleware<{ Variables: ApiVariables & { wish: Wish } }>(async (c, next) => {
+  const id = c.req.param("id") ?? "";
+  const wish = isUuid(id) ? await getVisibleWish(id, c.get("user").id) : null;
+  if (!wish) return c.json({ error: "not_found" }, 404);
+  c.set("wish", wish);
+  await next();
+});
 
 const resync = (profileId: string, reason: ProfileResyncReason) => runProfileResyncForServer({ profileId, reason });
 
@@ -573,134 +585,71 @@ const api = new Hono<{ Variables: ApiVariables }>()
     return c.json({ profile });
   })
   .get("/intentions", async (c) => c.json({ intentions: await listCurrentIntentions() }))
-  .get("/wishes", async (c) => {
-    const user = c.get("user");
-    const wishList = await listMyWishes(user.id);
-    return c.json({ wishes: wishList });
-  })
-  .post("/wishes", async (c) => {
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: "invalid JSON" }, 400);
-    }
-    const parsed = parseWishCreate(body);
-    if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-    const user = c.get("user");
-    const result = await createWish({ authorId: user.id, ...parsed });
-    if ("error" in result) return c.json({ error: "wish_limit_reached" }, 422);
+  .get("/wishes", async (c) => c.json({ wishes: await listMyWishes(c.get("user").id) }))
+  .post("/wishes", jsonBody(parseWishCreate), async (c) => {
+    const result = await createWish({ authorId: c.get("user").id, ...c.req.valid("json") });
+    if ("error" in result) return c.json(result, 422);
     return c.json({ wish: result.wish }, 201);
   })
-  .patch(
-    "/wishes/:id",
-    validator("json", (body, c) => {
-      const parsed = parseWishUpdate(body);
-      if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-      return parsed;
-    }),
-    async (c) => {
-      const user = c.get("user");
-      const id = c.req.param("id");
-      if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
-      const data = c.req.valid("json");
-      const result = await updateWish({ id, authorId: user.id, ...data });
-      if ("error" in result) {
-        if (result.error === "wish_limit_reached") return c.json({ error: "wish_limit_reached" }, 422);
-        return c.json({ error: result.error }, 404);
-      }
-      return c.json({ wish: result.wish });
-    },
-  )
-  .delete("/wishes/:id", async (c) => {
-    const user = c.get("user");
+  .patch("/wishes/:id", jsonBody(parseWishUpdate), async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
-    const result = await deleteWish({ id, authorId: user.id });
-    if ("error" in result) return c.json({ error: result.error }, 404);
+    const result = await updateWish({ id, authorId: c.get("user").id, ...c.req.valid("json") });
+    if ("error" in result) {
+      return c.json(
+        result,
+        ({ not_found: 404, wish_limit_reached: 422, invalid_transition: 409 } as const)[result.error],
+      );
+    }
+    return c.json({ wish: result.wish });
+  })
+  .delete("/wishes/:id", async (c) => {
+    const id = c.req.param("id");
+    if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
+    const result = await deleteWish({ id, authorId: c.get("user").id });
+    if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   })
-  .get("/wishes/discover", async (c) => {
-    const user = c.get("user");
-    const result = await listAllActiveWishesForDiscover(user.id);
-    return c.json(result);
-  })
-  .get("/wishes/:id/reactions", async (c) => {
-    const id = c.req.param("id");
-    if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
-    const user = c.get("user");
-    const wish = await getVisibleWish(id, user.id);
-    if (!wish) return c.json({ error: "not_found" }, 404);
-    const result = await listWishReactions(id, user.id);
-    return c.json(result);
-  })
-  .post(
-    "/wishes/:id/reactions",
-    validator("json", (body, c) => {
-      const obj = (body ?? {}) as Record<string, unknown>;
-      if (!isWishReactionEmoji(obj.emoji)) return c.json({ error: "invalid emoji" }, 400);
-      return { emoji: obj.emoji };
-    }),
-    async (c) => {
-      const id = c.req.param("id");
-      if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
-      const user = c.get("user");
-      const wish = await getVisibleWish(id, user.id);
-      if (!wish) return c.json({ error: "not_found" }, 404);
-      if (wish.status !== "active") return c.json({ error: "not_found" }, 404);
-      if (wish.authorId === user.id) return c.json({ error: "forbidden" }, 403);
-      const result = await toggleWishReaction({ wishId: id, authorId: user.id, emoji: c.req.valid("json").emoji });
-      return c.json(result);
-    },
+  .get("/wishes/discover", async (c) => c.json(await listAllActiveWishesForDiscover(c.get("user").id)))
+  .get("/wishes/:id/reactions", visibleWish, async (c) =>
+    c.json(await listWishReactions(c.get("wish").id, c.get("user").id)),
   )
-  .get("/wishes/:id/comments", async (c) => {
-    const id = c.req.param("id");
-    if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
-    const user = c.get("user");
-    const wish = await getVisibleWish(id, user.id);
-    if (!wish) return c.json({ error: "not_found" }, 404);
-    const comments = await listWishComments(id, user.id);
-    return c.json({ comments });
+  // Toggles one reaction. Only on an active wish, and never on one's own.
+  .post("/wishes/:id/reactions", jsonBody(parseWishReaction), visibleWish, async (c) => {
+    const wish = c.get("wish");
+    const userId = c.get("user").id;
+    if (wish.status !== "active") return c.json({ error: "not_found" }, 404);
+    if (wish.authorId === userId) return c.json({ error: "forbidden" }, 403);
+    return c.json(await toggleWishReaction({ wishId: wish.id, authorId: userId, emoji: c.req.valid("json").emoji }));
   })
-  .post(
-    "/wishes/:id/comments",
-    validator("json", (body, c) => {
-      const obj = (body ?? {}) as Record<string, unknown>;
-      if (typeof obj.body !== "string" || !obj.body.trim()) return c.json({ error: "body is required" }, 400);
-      if (obj.body.trim().length > COMMENT_BODY_MAX) {
-        return c.json({ error: `comment must be ${COMMENT_BODY_MAX} characters or fewer` }, 400);
-      }
-      return { body: obj.body.trim() };
-    }),
-    async (c) => {
-      const id = c.req.param("id");
-      if (!isUuid(id)) return c.json({ error: "not_found" }, 404);
-      const user = c.get("user");
-      const wish = await getVisibleWish(id, user.id);
-      if (!wish) return c.json({ error: "not_found" }, 404);
-      if (wish.status !== "active") return c.json({ error: "not_found" }, 404);
-      const result = await createWishComment({ wishId: id, authorId: user.id, body: c.req.valid("json").body });
-      return c.json({ comment: result.comment }, 201);
-    },
+  .get("/wishes/:id/comments", visibleWish, async (c) =>
+    c.json({ comments: await listWishComments(c.get("wish").id, c.get("user").id) }),
   )
+  // Only on an active wish; past wishes keep their comments read-only.
+  .post("/wishes/:id/comments", jsonBody(parseWishComment), visibleWish, async (c) => {
+    const wish = c.get("wish");
+    if (wish.status !== "active") return c.json({ error: "not_found" }, 404);
+    const comment = await createWishComment({
+      wishId: wish.id,
+      authorId: c.get("user").id,
+      body: c.req.valid("json").body,
+    });
+    return c.json({ comment }, 201);
+  })
   .delete("/wishes/:id/comments/:commentId", async (c) => {
-    const id = c.req.param("id");
-    const commentId = c.req.param("commentId");
+    const { id, commentId } = c.req.param();
     if (!isUuid(id) || !isUuid(commentId)) return c.json({ error: "not_found" }, 404);
-    const user = c.get("user");
-    const result = await deleteWishComment({ id: commentId, authorId: user.id, wishId: id });
-    if ("error" in result) return c.json({ error: result.error }, 404);
+    const result = await deleteWishComment({ id: commentId, authorId: c.get("user").id, wishId: id });
+    if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   })
   .get("/members/:id/wishes", async (c) => {
     const memberId = c.req.param("id");
     if (!isUuid(memberId)) return c.json({ error: "not_found" }, 404);
-    // Reuse the same visibility check as GET /members/:id — returns null for hidden/deactivated.
+    // The same visibility rule as GET /members/:id: hidden and deactivated members are a 404.
     const profile = await getProfileForMember(memberId);
     if (!profile) return c.json({ error: "not_found" }, 404);
-    const user = c.get("user");
-    const wishList = await listActiveWishesForMember(profile.id, user.id);
-    return c.json({ wishes: wishList });
+    return c.json({ wishes: await listActiveWishesForMember(profile.id, c.get("user").id) });
   })
   .get("/programs", async (c) => c.json({ programs: await listPrograms(c.get("user").id) }))
   // Prefixed so it can't collide with the /:id routes.
