@@ -131,6 +131,7 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 - `docs/design-skill-evals-harness.md` — the eval harness as built: module map and data flow, the safety/trust-boundary model, why it is shaped this way, the decision ledger, known gaps (with `spec-skill-evals-manifest.md` — the eval conversion manifest, pinned by the contract test)
 - `docs/setup-dev-machine.md` — system prerequisites (Node.js, Docker, etc.)
 - `docs/devjournal.md` — development decision log (most recent first)
+- `docs/dev-notes/` — developers' working notes: per-person folders and `shared/` (see its README)
 
 <!-- BEGIN:nextjs-agent-rules -->
 
