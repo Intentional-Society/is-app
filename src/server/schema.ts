@@ -311,3 +311,75 @@ export const messageBoxMessages = pgTable(
   },
   (table) => [index("message_box_messages_program_created_idx").on(table.programId, table.createdAt)],
 ).enableRLS();
+
+// One session on the calendar (docs/design-events.md), optionally owned by a
+// program. Owning an event does not invite anyone; event_invitees does.
+// `status`: calendar sync skips 'draft'; a 'cancelled' event keeps its row
+// so sync can send the cancellation. Whether it has happened is derived
+// from ends_at.
+// `visibility`, each tier including the one before:
+// - 'invitees': people on the event's invitee list
+// - 'program':  plus the owning program's current participants
+// - 'web':      every IS Web member
+// - 'public':   as 'web' in the app; marks that people outside the IS Web
+//               were invited by other means
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    programId: uuid("program_id").references(() => programs.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    // Markdown. Carries the app link or organizer contact, since invites
+    // come from an unmonitored address.
+    description: text("description"),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    // IANA zone name (e.g. 'America/Los_Angeles') the organizer scheduled in:
+    // the wall-clock time to hold across DST changes. Validated by the app.
+    timeZone: text("time_zone").notNull(),
+    // A place or a video-call URL.
+    location: text("location"),
+    status: text("status").notNull().default("draft"),
+    visibility: text("visibility").notNull(),
+    createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("events_program_starts_idx").on(table.programId, table.startsAt),
+    check("events_ends_after_starts", sql`${table.endsAt} > ${table.startsAt}`),
+    check("events_status", sql`${table.status} IN ('draft', 'published', 'cancelled')`),
+    check("events_visibility", sql`${table.visibility} IN ('invitees', 'program', 'web', 'public')`),
+    check(
+      "events_program_visibility_has_program",
+      sql`${table.visibility} != 'program' OR ${table.programId} IS NOT NULL`,
+    ),
+  ],
+).enableRLS();
+
+// Who an event invites. Each row names one profile, or one program, which
+// stands for that program's current participants (profile_programs.left_at
+// IS NULL), so people who join later are invited too. A person invited both
+// ways is one attendee.
+export const eventInvitees = pgTable(
+  "event_invitees",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    profileId: uuid("profile_id").references(() => profiles.id, { onDelete: "cascade" }),
+    programId: uuid("program_id").references(() => programs.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // Profile- and program-first, so each also serves "events inviting me".
+    unique("event_invitees_profile_event_unique").on(table.profileId, table.eventId),
+    unique("event_invitees_program_event_unique").on(table.programId, table.eventId),
+    index("event_invitees_event_idx").on(table.eventId),
+    check("event_invitees_one_target", sql`num_nonnulls(${table.profileId}, ${table.programId}) = 1`),
+  ],
+).enableRLS();

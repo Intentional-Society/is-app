@@ -115,6 +115,7 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 - `docs/design-emails.md` — auth email template authoring and prod sync
 - `docs/design-profile-pictures.md` — avatar uploads, storage bucket, signed URLs
 - `docs/design-programs.md` — programs and participants, plus program features (registry, attachment, access rule)
+- `docs/design-events.md` — events and their invitee lists (status, visibility tiers); recurrence and RSVPs still in design
 - `docs/feature-message-box.md` — the message box program feature: tables, who can read/post/delete, the prompt, routes
 - `docs/design-invites.md` — single-use and admin-only multi-use invite codes, referral, delete rules
 - `docs/design-relations.md` — the relationship web (schema, flows, rationale)
