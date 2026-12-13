@@ -10,7 +10,7 @@ Programs meet, and the IS Web hosts events beyond any one program. This document
 
 An event is one entry on the calendar, stored as one row in `events`. It carries:
 
-- **program** (optional) — the program that owns the event. Owning an event invites no one; [invitees](#invitees) do.
+- **program** (optional) — the program that owns the event. Owning an event invites no one; [invitees](#invitees) do. A program that owns events cannot be deleted; it is archived instead, keeping its events as history.
 - **title** and **description** (markdown)
 - **start** and **end**, as absolute timestamps; the end must be after the start
 - **time zone** — the IANA zone name the organizer scheduled in (e.g. `America/Los_Angeles`). It records the wall-clock time the organizer meant, so a reschedule or a change to a zone's daylight-saving rules can recompute the timestamps. The app validates the name.

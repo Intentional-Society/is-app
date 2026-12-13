@@ -312,8 +312,9 @@ export const messageBoxMessages = pgTable(
   (table) => [index("message_box_messages_program_created_idx").on(table.programId, table.createdAt)],
 ).enableRLS();
 
-// One session on the calendar (docs/design-events.md), optionally owned by a
+// One entry on the calendar (docs/design-events.md), optionally owned by a
 // program. Owning an event does not invite anyone; event_invitees does.
+// A program that owns events can't be deleted (RESTRICT); archive it.
 // `status`: calendar sync skips 'draft'; a 'cancelled' event keeps its row
 // so sync can send the cancellation. Whether it has happened is derived
 // from ends_at.
@@ -327,7 +328,7 @@ export const events = pgTable(
   "events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    programId: uuid("program_id").references(() => programs.id, { onDelete: "cascade" }),
+    programId: uuid("program_id").references(() => programs.id, { onDelete: "restrict" }),
     title: text("title").notNull(),
     // Markdown. Carries the app link or organizer contact, since invites
     // come from an unmonitored address.

@@ -129,7 +129,7 @@ Each event in the app maps to one Google event; a series, if recurrence lands as
 
 ### Triggers
 
-- **On change:** publishing, editing or cancelling an event, a change to its invitee list, a participant joining/leaving an invited program, or an invitee's invite address changing enqueues a sync of the affected events.
+- **On change:** publishing, editing or cancelling an event, a change to its invitee list, a participant joining/leaving an invited program, an invited program or member account being deleted (which removes its invitee rows), or an invitee's invite address changing enqueues a sync of the affected events.
 - **Reconcile cron:** periodically compares every upcoming published or cancelled event against Google and repairs drift (failed writes, manual edits on the Google side).
 
 ### Writes

@@ -1,5 +1,5 @@
 {
-  "id": "c995b366-111e-408b-8eae-638983860b40",
+  "id": "d0b871bd-8e83-4c52-ae9e-3dac5c3ab1e7",
   "prevId": "26f82ad7-90a0-4bcf-88ab-27dd93020466",
   "version": "7",
   "dialect": "postgresql",
@@ -366,7 +366,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "restrict",
           "onUpdate": "no action"
         },
         "events_created_by_profiles_id_fk": {
