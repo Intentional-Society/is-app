@@ -36,6 +36,7 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@hono/node-server": "^2.1.11",
+    "@hono/vercel": "^1.0.1",
     "@mdxeditor/editor": "^4.6.3",
     "@sentry/nextjs": "^10.78.0",
     "@supabase/ssr": "^0.12.7",
