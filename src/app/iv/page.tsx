@@ -39,7 +39,7 @@ function PublicIVView({
           <h1 className="text-3xl font-bold tracking-tight">Intentional Ventures (IV)</h1>
           <p className="max-w-2xl text-base text-muted-foreground">
             A collaborative venture and funding commons inside Intentional Society — coordinating Funds, Ventures,
-            shared sessions, transparent treasury ledgers, and collective learnings.
+            shared meetings, transparent treasury ledgers, and collective learnings.
           </p>
 
           <div className="flex flex-wrap gap-3 pt-2">
@@ -140,21 +140,19 @@ function PublicIVView({
         </section>
       ) : null}
 
-      {overview.upcomingPublicSessions.length > 0 ? (
+      {overview.upcomingPublicEvents.length > 0 ? (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Upcoming Public Sessions</h2>
+          <h2 className="text-lg font-semibold">Upcoming Public Meetings</h2>
           <ul className="flex flex-col gap-2">
-            {overview.upcomingPublicSessions.map((session) => (
-              <li key={session.id} className="rounded-xl border border-border bg-card p-4">
+            {overview.upcomingPublicEvents.map((event) => (
+              <li key={event.id} className="rounded-xl border border-border bg-card p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="font-medium">{session.title}</span>
+                  <span className="font-medium">{event.title}</span>
                   <span className="text-xs text-muted-foreground">
-                    <LocalTime iso={session.startsAt} withTime />
+                    <LocalTime iso={event.startsAt} withTime />
                   </span>
                 </div>
-                {session.description ? (
-                  <p className="mt-1 text-sm text-muted-foreground">{session.description}</p>
-                ) : null}
+                {event.description ? <p className="mt-1 text-sm text-muted-foreground">{event.description}</p> : null}
               </li>
             ))}
           </ul>
@@ -240,7 +238,7 @@ export default async function IVHomePage({ searchParams }: { searchParams: Promi
           stats: portal.stats,
           entities: portal.myEntities,
           decisions: portal.recentDecisions,
-          sessions: portal.upcomingSessions,
+          events: portal.upcomingEvents,
         }}
       />
 

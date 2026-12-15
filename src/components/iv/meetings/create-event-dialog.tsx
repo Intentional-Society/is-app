@@ -17,23 +17,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
-import { IV_VISIBILITIES, type IVEntitySummary, type IVSessionSummary, type IVVisibility } from "@/lib/iv/types";
+import { EVENT_VISIBILITIES, EVENT_VISIBILITY_LABELS, type EventVisibility } from "@/lib/events";
+import type { IVEntitySummary, IVEventSummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 
-const VISIBILITY_LABELS: Record<IVVisibility, string> = {
-  iv_internal: "IV Internal",
-  is_web_public: "IS Web Public",
-  public: "Public",
-  members_only: "Entity Members Only",
-  private: "Private (Host Only)",
-};
+// The organizer's zone, recorded so the wall-clock time survives DST changes
+// (docs/design-events.md).
+const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-export function CreateSessionDialog({
+export function CreateEventDialog({
   entities,
   onCreated,
 }: {
   entities: IVEntitySummary[];
-  onCreated: (session: IVSessionSummary) => void;
+  onCreated: (event: IVEventSummary) => void;
 }) {
   const router = useRouter();
   const baseId = useId();
@@ -41,11 +38,11 @@ export function CreateSessionDialog({
   const [title, setTitle] = useState("");
   const [startsAtLocal, setStartsAtLocal] = useState("");
   const [endsAtLocal, setEndsAtLocal] = useState("");
-  const [locationOrUrl, setLocationOrUrl] = useState("");
+  const [location, setLocation] = useState("");
   const [miroBoardUrl, setMiroBoardUrl] = useState("");
   const [sharedNotesUrl, setSharedNotesUrl] = useState("");
   const [description, setDescription] = useState("");
-  const [visibility, setVisibility] = useState<IVVisibility>("iv_internal");
+  const [visibility, setVisibility] = useState<EventVisibility>("program");
   const [taggedEntityIds, setTaggedEntityIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,11 +59,11 @@ export function CreateSessionDialog({
     setTitle("");
     setStartsAtLocal("");
     setEndsAtLocal("");
-    setLocationOrUrl("");
+    setLocation("");
     setMiroBoardUrl("");
     setSharedNotesUrl("");
     setDescription("");
-    setVisibility("iv_internal");
+    setVisibility("program");
     setTaggedEntityIds([]);
     setError(null);
   }
@@ -76,7 +73,7 @@ export function CreateSessionDialog({
     setError(null);
 
     if (!title.trim()) {
-      setError("Please enter a session title.");
+      setError("Please enter a meeting title.");
       return;
     }
     if (!startsAtLocal) {
@@ -88,40 +85,41 @@ export function CreateSessionDialog({
       setError("Start date/time is invalid.");
       return;
     }
-    let endsAtIso: string | null = null;
-    if (endsAtLocal) {
-      const endsAtDate = new Date(endsAtLocal);
-      if (Number.isNaN(endsAtDate.getTime())) {
-        setError("End date/time is invalid.");
-        return;
-      }
-      endsAtIso = endsAtDate.toISOString();
+    const endsAtDate = new Date(endsAtLocal);
+    if (!endsAtLocal || Number.isNaN(endsAtDate.getTime())) {
+      setError("Please choose an end date and time.");
+      return;
+    }
+    if (endsAtDate <= startsAtDate) {
+      setError("The meeting must end after it starts.");
+      return;
     }
 
     setSubmitting(true);
     try {
       const data = await readJson(
-        await apiClient.api.iv.meetings.sessions.$post({
+        await apiClient.api.iv.meetings.events.$post({
           json: {
             title: title.trim(),
             description: description.trim() || null,
             startsAt: startsAtDate.toISOString(),
-            endsAt: endsAtIso,
-            locationOrUrl: locationOrUrl.trim() || null,
+            endsAt: endsAtDate.toISOString(),
+            timeZone: browserTimeZone(),
+            location: location.trim() || null,
             visibility,
             miroBoardUrl: miroBoardUrl.trim() || null,
             sharedNotesUrl: sharedNotesUrl.trim() || null,
             taggedEntityIds,
           },
         }),
-        "Could not schedule session.",
+        "Could not schedule meeting.",
       );
-      onCreated(data.session);
+      onCreated(data.event);
       resetForm();
       setOpen(false);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not schedule session.");
+      setError(err instanceof Error ? err.message : "Could not schedule meeting.");
     } finally {
       setSubmitting(false);
     }
@@ -135,10 +133,10 @@ export function CreateSessionDialog({
         if (!nextOpen) setError(null);
       }}
     >
-      <DialogTrigger render={<Button type="button" variant="secondary" size="sm" />}>Schedule Session</DialogTrigger>
+      <DialogTrigger render={<Button type="button" variant="secondary" size="sm" />}>Schedule Meeting</DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Schedule IV Session</DialogTitle>
+          <DialogTitle>Schedule IV Meeting</DialogTitle>
           <DialogDescription>
             Create a gathering with agenda notes, meeting links, Miro board, and tagged Funds or Ventures.
           </DialogDescription>
@@ -168,12 +166,13 @@ export function CreateSessionDialog({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${baseId}-ends`}>Ends at (optional)</Label>
+              <Label htmlFor={`${baseId}-ends`}>Ends at</Label>
               <Input
                 id={`${baseId}-ends`}
                 type="datetime-local"
                 value={endsAtLocal}
                 onChange={(e) => setEndsAtLocal(e.target.value)}
+                required
               />
             </div>
           </div>
@@ -182,8 +181,8 @@ export function CreateSessionDialog({
             <Label htmlFor={`${baseId}-location`}>Meeting Link or Location</Label>
             <Input
               id={`${baseId}-location`}
-              value={locationOrUrl}
-              onChange={(e) => setLocationOrUrl(e.target.value)}
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
               placeholder="https://meet.example.com/... or Zoom room"
             />
           </div>
@@ -218,7 +217,7 @@ export function CreateSessionDialog({
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Topics, prep reading, or goals for this session…"
+              placeholder="Topics, prep reading, or goals for this meeting…"
             />
           </div>
 
@@ -227,15 +226,18 @@ export function CreateSessionDialog({
             <select
               id={`${baseId}-visibility`}
               value={visibility}
-              onChange={(e) => setVisibility(e.target.value as IVVisibility)}
+              onChange={(e) => setVisibility(e.target.value as EventVisibility)}
               className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              {IV_VISIBILITIES.map((v) => (
+              {EVENT_VISIBILITIES.map((v) => (
                 <option key={v} value={v}>
-                  {VISIBILITY_LABELS[v]}
+                  {EVENT_VISIBILITY_LABELS[v]}
                 </option>
               ))}
             </select>
+            {visibility === "invitees" ? (
+              <p className="text-xs text-muted-foreground">IV has no invitee picker yet, so only you are invited.</p>
+            ) : null}
           </div>
 
           {taggableEntities.length > 0 ? (
@@ -269,7 +271,7 @@ export function CreateSessionDialog({
               Cancel
             </Button>
             <Button type="submit" variant="secondary" size="sm" disabled={submitting}>
-              {submitting ? "Scheduling…" : "Create Session"}
+              {submitting ? "Scheduling…" : "Create Meeting"}
             </Button>
           </DialogFooter>
         </form>

@@ -6,7 +6,7 @@ Status: v1 built 2026-12-10 on `victor/iv-dev` (from `IV-setup`). Proposed and r
 
 A running log of individual actions in Intentional Ventures, newest first. Each item names a person, says what they did, links to the thing they did it to, and carries its date: "Bo commented on Commons Atlas", "Leila added "Fund thesis draft" to the Learning Commons". Members see it as a widget at the top of the IV dashboard and as a full log at `/iv/activity`.
 
-It reads the tables that already record each action. There is no events table and no migration, and nothing writes to the feed.
+It reads the tables that already record each action. There is no activity log table and no migration, and nothing writes to the feed.
 
 ## What a member sees
 
@@ -26,7 +26,7 @@ The feed is for IV participants and IV admins. Within it, each item is shown onl
 | `entity_updated`    | `iv_entity_versions`                                  | `edited_by`   | `created_at`  | `canViewEntity`; skips each entity's first version, written at creation                      |
 | `comment_posted`    | shared `comments`, IV `commentable_type`s only        | `author_id`   | `created_at`  | the target's rule as `comments.ts` applies it                                                |
 | `document_added`    | `iv_documents`                                        | `uploaded_by` | `created_at`  | `canViewDocument`                                                                            |
-| `session_scheduled` | `iv_sessions`                                         | `host_id`     | `created_at`  | `canViewMeetingRecord`                                                                       |
+| `event_scheduled`   | the IV program's published `events`                   | `created_by`  | `created_at`  | `visibleEventIds`                                                                            |
 | `decision_recorded` | `iv_decisions`                                        | `created_by`  | `decided_at`  | `canViewMeetingRecord`                                                                       |
 | `money_moved`       | `iv_transactions`                                     | `created_by`  | `occurred_at` | every viewer (agreed in review); the linked fund or venture is named only if `canViewEntity` |
 

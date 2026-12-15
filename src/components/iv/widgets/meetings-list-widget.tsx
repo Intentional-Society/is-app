@@ -14,14 +14,14 @@ function isSafeHttpUrl(raw: string | null | undefined): raw is string {
 }
 
 export function MeetingsListWidget({ widget, context }: IVWidgetProps<"meetings_list">) {
-  const all = context.entity?.sessions ?? context.sessions ?? [];
+  const all = context.entity?.events ?? context.events ?? [];
   const maxItems = widget.config.maxItems ?? 4;
   const items = all.slice(0, maxItems);
 
   if (items.length === 0) {
     return (
       <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-        <p>No sessions linked yet.</p>
+        <p>No meetings linked yet.</p>
         <Link href="/iv/meetings" className="text-xs underline hover:text-foreground">
           Browse all IV meetings →
         </Link>
@@ -41,12 +41,12 @@ export function MeetingsListWidget({ widget, context }: IVWidgetProps<"meetings_
               </span>
             </div>
             {s.description ? <p className="text-xs text-muted-foreground">{s.description}</p> : null}
-            {s.host?.displayName || s.miroBoardUrl || s.sharedNotesUrl || s.locationOrUrl ? (
+            {s.createdBy?.displayName || s.miroBoardUrl || s.sharedNotesUrl || s.location ? (
               <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
-                {s.host?.displayName ? <span>Host: {s.host.displayName}</span> : null}
-                {isSafeHttpUrl(s.locationOrUrl) ? (
+                {s.createdBy?.displayName ? <span>Host: {s.createdBy.displayName}</span> : null}
+                {isSafeHttpUrl(s.location) ? (
                   <a
-                    href={s.locationOrUrl}
+                    href={s.location}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="underline hover:text-foreground"

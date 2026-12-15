@@ -396,7 +396,7 @@ export {
   ivEntityMembers,
   ivEntityRelations,
   ivEntityVersions,
+  ivEvents,
   ivProfileExtensions,
-  ivSessions,
   ivTransactions,
 } from "./iv/schema";

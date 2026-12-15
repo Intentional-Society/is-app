@@ -6,7 +6,7 @@ import { vi } from "vitest";
 
 import { db } from "@/server/db";
 import { createInvite } from "@/server/invites";
-import { invites, profiles, programs } from "@/server/schema";
+import { events, invites, profiles, programs } from "@/server/schema";
 
 // Fixtures shared by the server test files. A file that authenticates still
 // declares its own vi.mock("@supabase/ssr", …) — vitest hoists that call per
@@ -128,12 +128,15 @@ export const ensureWeeklyProgram = async (): Promise<string> => {
 };
 
 // For afterEach: resets the auth mock and deletes every program and user
-// the helpers above made. Deleting a program cascades its memberships,
-// features and messages.
+// the helpers above made. A program's events go first, since they block its
+// delete; deleting the program cascades its memberships, features and messages.
 export const cleanup = async () => {
   resetAuth();
   const programIds = createdPrograms.splice(0);
-  if (programIds.length > 0) await db.delete(programs).where(inArray(programs.id, programIds));
+  if (programIds.length > 0) {
+    await db.delete(events).where(inArray(events.programId, programIds));
+    await db.delete(programs).where(inArray(programs.id, programIds));
+  }
   for (const id of createdUsers.splice(0)) await deleteUserAndProfile(id);
 };
 

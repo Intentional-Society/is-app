@@ -4,7 +4,7 @@ import type { IVAtAGlanceStats, IVPortalOverview, IVPublicOverview } from "@/lib
 import { defaultDashboardWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
 
 import { db } from "../db";
-import { profilePrograms, profiles } from "../schema";
+import { events, profilePrograms, profiles } from "../schema";
 import {
   canViewDocument,
   canViewEntity,
@@ -13,7 +13,8 @@ import {
   type ResolvedIVViewer,
 } from "./access";
 import { type ComputedEntityFinancialsMap, computeEntityFinancials } from "./balances";
-import { ivDecisions, ivDocuments, ivEntities, ivEntityMembers, ivProfileExtensions, ivSessions } from "./schema";
+import { filterVisibleEvents, isIVProgramEvent, mapIVEvent, selectIVEvents } from "./meetings";
+import { ivDecisions, ivDocuments, ivEntities, ivEntityMembers, ivProfileExtensions } from "./schema";
 
 async function computeAtAGlanceWithFinancials(
   programId: string,
@@ -115,7 +116,7 @@ export async function getIVPublicOverview(program: ResolvedIVProgram | null): Pr
       },
       featuredEntities: [],
       featuredStories: [],
-      upcomingPublicSessions: [],
+      upcomingPublicEvents: [],
     };
   }
 
@@ -144,22 +145,9 @@ export async function getIVPublicOverview(program: ResolvedIVProgram | null): Pr
     .orderBy(desc(ivDocuments.createdAt))
     .limit(4);
 
-  const sessionRows = await db
-    .select({
-      session: ivSessions,
-      hostDisplayName: profiles.displayName,
-      hostSlug: profiles.slug,
-    })
-    .from(ivSessions)
-    .leftJoin(profiles, eq(profiles.id, ivSessions.hostId))
-    .where(
-      and(
-        eq(ivSessions.programId, program.id),
-        eq(ivSessions.visibility, "public"),
-        gte(ivSessions.startsAt, sql`now()`),
-      ),
-    )
-    .orderBy(ivSessions.startsAt)
+  const eventRows = await selectIVEvents()
+    .where(and(isIVProgramEvent(program.id), eq(events.visibility, "public"), gte(events.startsAt, sql`now()`)))
+    .orderBy(events.startsAt)
     .limit(4);
 
   return {
@@ -208,27 +196,12 @@ export async function getIVPublicOverview(program: ResolvedIVProgram | null): Pr
       visibility: doc.visibility as IVPublicOverview["featuredStories"][number]["visibility"],
       allowedEntityIds: doc.allowedEntityIds,
       taggedEntityIds: doc.taggedEntityIds,
-      sessionId: doc.sessionId,
+      eventId: doc.eventId,
       uploadedBy: doc.uploadedBy ? { id: doc.uploadedBy, displayName: uploaderDisplayName, slug: uploaderSlug } : null,
       createdAt: doc.createdAt.toISOString(),
       updatedAt: doc.updatedAt.toISOString(),
     })),
-    upcomingPublicSessions: sessionRows.map(({ session, hostDisplayName, hostSlug }) => ({
-      id: session.id,
-      externalEventId: session.externalEventId,
-      title: session.title,
-      description: session.description,
-      startsAt: session.startsAt.toISOString(),
-      endsAt: session.endsAt ? session.endsAt.toISOString() : null,
-      locationOrUrl: session.locationOrUrl,
-      visibility: session.visibility as IVPublicOverview["upcomingPublicSessions"][number]["visibility"],
-      miroBoardUrl: session.miroBoardUrl,
-      sharedNotesUrl: session.sharedNotesUrl,
-      minutesMarkdown: session.minutesMarkdown,
-      recordingUrl: session.recordingUrl,
-      host: session.hostId ? { id: session.hostId, displayName: hostDisplayName, slug: hostSlug } : null,
-      taggedEntityIds: session.taggedEntityIds,
-    })),
+    upcomingPublicEvents: eventRows.map(mapIVEvent),
   };
 }
 
@@ -257,7 +230,7 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
       dashboardWidgets: defaultDashboardWidgets(),
       myEntities: [],
       recentDecisions: [],
-      upcomingSessions: [],
+      upcomingEvents: [],
     };
   }
 
@@ -310,29 +283,11 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
     )
     .slice(0, 5);
 
-  const sessionRows = await db
-    .select({
-      session: ivSessions,
-      hostDisplayName: profiles.displayName,
-      hostSlug: profiles.slug,
-    })
-    .from(ivSessions)
-    .leftJoin(profiles, eq(profiles.id, ivSessions.hostId))
-    .where(and(eq(ivSessions.programId, viewer.programId), gte(ivSessions.startsAt, sql`now()`)))
-    .orderBy(ivSessions.startsAt)
+  const eventRows = await selectIVEvents()
+    .where(and(isIVProgramEvent(viewer.programId), gte(events.startsAt, sql`now()`)))
+    .orderBy(events.startsAt)
     .limit(8);
-
-  const visibleSessions = sessionRows
-    .filter(({ session }) =>
-      canViewDocument({
-        visibility: session.visibility,
-        allowedEntityIds: [],
-        uploadedBy: session.hostId,
-        viewer,
-        memberEntityIds,
-      }),
-    )
-    .slice(0, 4);
+  const visibleEvents = (await filterVisibleEvents(viewer, eventRows)).slice(0, 4);
 
   const configuredWidgets = viewer.dashboardConfig?.widgets;
   const dashboardWidgets =
@@ -378,29 +333,14 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
       summary: decision.summary,
       rationale: decision.rationale,
       decidedAt: decision.decidedAt.toISOString(),
-      sessionId: decision.sessionId,
+      eventId: decision.eventId,
       taggedEntityIds: decision.taggedEntityIds,
       visibility: decision.visibility as IVPortalOverview["recentDecisions"][number]["visibility"],
       createdBy: decision.createdBy
         ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug }
         : null,
     })),
-    upcomingSessions: visibleSessions.map(({ session, hostDisplayName, hostSlug }) => ({
-      id: session.id,
-      externalEventId: session.externalEventId,
-      title: session.title,
-      description: session.description,
-      startsAt: session.startsAt.toISOString(),
-      endsAt: session.endsAt ? session.endsAt.toISOString() : null,
-      locationOrUrl: session.locationOrUrl,
-      visibility: session.visibility as IVPortalOverview["upcomingSessions"][number]["visibility"],
-      miroBoardUrl: session.miroBoardUrl,
-      sharedNotesUrl: session.sharedNotesUrl,
-      minutesMarkdown: session.minutesMarkdown,
-      recordingUrl: session.recordingUrl,
-      host: session.hostId ? { id: session.hostId, displayName: hostDisplayName, slug: hostSlug } : null,
-      taggedEntityIds: session.taggedEntityIds,
-    })),
+    upcomingEvents: visibleEvents.map(mapIVEvent),
   };
 }
 

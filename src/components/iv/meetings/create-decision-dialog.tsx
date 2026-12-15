@@ -23,7 +23,7 @@ import {
   IV_VISIBILITIES,
   type IVDecisionSummary,
   type IVEntitySummary,
-  type IVSessionSummary,
+  type IVEventSummary,
   type IVVisibility,
 } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
@@ -38,11 +38,11 @@ const VISIBILITY_LABELS: Record<IVVisibility, string> = {
 
 export function CreateDecisionDialog({
   entities,
-  sessions,
+  events,
   onCreated,
 }: {
   entities: IVEntitySummary[];
-  sessions: IVSessionSummary[];
+  events: IVEventSummary[];
   onCreated: (decision: IVDecisionSummary) => void;
 }) {
   const router = useRouter();
@@ -51,7 +51,7 @@ export function CreateDecisionDialog({
   const [summary, setSummary] = useState("");
   const [rationale, setRationale] = useState("");
   const [decidedAtLocal, setDecidedAtLocal] = useState("");
-  const [sessionId, setSessionId] = useState("");
+  const [eventId, setEventId] = useState("");
   const [visibility, setVisibility] = useState<IVVisibility>("iv_internal");
   const [taggedEntityIds, setTaggedEntityIds] = useState<string[]>([]);
   const [participants, setParticipants] = useState<MemberSummary[]>([]);
@@ -70,7 +70,7 @@ export function CreateDecisionDialog({
     setSummary("");
     setRationale("");
     setDecidedAtLocal("");
-    setSessionId("");
+    setEventId("");
     setVisibility("iv_internal");
     setTaggedEntityIds([]);
     setParticipants([]);
@@ -104,7 +104,7 @@ export function CreateDecisionDialog({
             summary: summary.trim(),
             rationale: rationale.trim() || null,
             decidedAt: decidedAtIso,
-            sessionId: sessionId || null,
+            eventId: eventId || null,
             taggedEntityIds,
             participantIds: participants.map((p) => p.id),
             visibility,
@@ -190,17 +190,17 @@ export function CreateDecisionDialog({
             </div>
           </div>
 
-          {sessions.length > 0 ? (
+          {events.length > 0 ? (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${baseId}-session`}>Linked Session (optional)</Label>
+              <Label htmlFor={`${baseId}-event`}>Linked Meeting (optional)</Label>
               <select
-                id={`${baseId}-session`}
-                value={sessionId}
-                onChange={(e) => setSessionId(e.target.value)}
+                id={`${baseId}-event`}
+                value={eventId}
+                onChange={(e) => setEventId(e.target.value)}
                 className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <option value="">No linked session</option>
-                {sessions.map((s) => (
+                <option value="">No linked meeting</option>
+                {events.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.title}
                   </option>

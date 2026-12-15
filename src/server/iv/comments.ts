@@ -8,7 +8,7 @@ import { type ApiVariables, isUuid } from "../auth-middleware";
 import { attachAvatarUrls } from "../avatars";
 import { db } from "../db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
-import { comments, profiles } from "../schema";
+import { comments, events, profiles } from "../schema";
 import {
   canViewDocument,
   canViewEntity,
@@ -17,7 +17,8 @@ import {
   resolveIVProgram,
   resolveIVViewer,
 } from "./access";
-import { ivDecisions, ivDocuments, ivEntities, ivSessions } from "./schema";
+import { filterVisibleEvents, isIVProgramEvent, selectIVEvents } from "./meetings";
+import { ivDecisions, ivDocuments, ivEntities } from "./schema";
 
 const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
 const MAX_COMMENT_LENGTH = 4000;
@@ -26,7 +27,7 @@ const MAX_COMMENT_LENGTH = 4000;
 // the target's table name.
 export const COMMENTABLE_TYPE = {
   entity: "iv_entities",
-  session: "iv_sessions",
+  event: "events",
   document: "iv_documents",
   decision: "iv_decisions",
 } as const satisfies Record<IVCommentTargetType, string>;
@@ -71,19 +72,9 @@ async function canAccessCommentTarget(
     });
   }
 
-  if (targetType === "session") {
-    const [row] = await db
-      .select()
-      .from(ivSessions)
-      .where(and(eq(ivSessions.id, targetId), eq(ivSessions.programId, viewer.programId)));
-    if (!row) return false;
-    return canViewDocument({
-      visibility: row.visibility,
-      allowedEntityIds: [],
-      uploadedBy: row.hostId,
-      viewer,
-      memberEntityIds,
-    });
+  if (targetType === "event") {
+    const rows = await selectIVEvents().where(and(eq(events.id, targetId), isIVProgramEvent(viewer.programId)));
+    return (await filterVisibleEvents(viewer, rows)).length > 0;
   }
 
   if (targetType === "document") {

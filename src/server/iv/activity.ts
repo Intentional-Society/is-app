@@ -4,23 +4,21 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { IVActivityItem, IVActivityPage, IVActivitySource, IVPersonRef } from "@/lib/iv/types";
 
 import { db } from "../db";
-import { comments, profilePrograms, profiles } from "../schema";
-import { canViewDocument, canViewEntity, listUserEntityMemberships, type ResolvedIVViewer } from "./access";
-import { COMMENTABLE_TYPE, targetTypeOf } from "./comments";
-import { canViewMeetingRecord } from "./meetings";
+import { comments, events, profilePrograms, profiles } from "../schema";
 import {
-  ivDecisions,
-  ivDocuments,
-  ivEntities,
-  ivEntityMembers,
-  ivEntityVersions,
-  ivSessions,
-  ivTransactions,
-} from "./schema";
+  canViewDocument,
+  canViewEntity,
+  listUserEntityMemberships,
+  type ResolvedIVViewer,
+  visibleEventIds,
+} from "./access";
+import { COMMENTABLE_TYPE, targetTypeOf } from "./comments";
+import { canViewMeetingRecord, isIVProgramEvent } from "./meetings";
+import { ivDecisions, ivDocuments, ivEntities, ivEntityMembers, ivEntityVersions, ivTransactions } from "./schema";
 
 // The IV activity feed (docs/design-iv-activity-feed.md): one item per
-// individual action, read from the tables that already record it — no events
-// table, no writes. Each source shows an item only when the viewer could see
+// individual action, read from the tables that already record it — no activity
+// log table, no writes. Each source shows an item only when the viewer could see
 // the thing it points at elsewhere in IV, using the same helpers those pages use.
 //
 // Paging is newest first by (time, item id). Times compare at millisecond
@@ -368,21 +366,15 @@ async function loadCommentTargets(
     }
   }
 
-  const sessionIds = idsOf("session");
-  if (sessionIds.length > 0) {
+  const eventIds = idsOf("event");
+  if (eventIds.length > 0) {
     const rows = await db
-      .select()
-      .from(ivSessions)
-      .where(and(inArray(ivSessions.id, sessionIds), eq(ivSessions.programId, programId)));
-    for (const s of rows) {
-      const ok = canViewDocument({
-        visibility: s.visibility,
-        allowedEntityIds: [],
-        uploadedBy: s.hostId,
-        viewer,
-        memberEntityIds,
-      });
-      out.set(`session:${s.id}`, ok ? { label: s.title, href: "/iv/meetings" } : null);
+      .select({ id: events.id, title: events.title, visibility: events.visibility })
+      .from(events)
+      .where(and(inArray(events.id, eventIds), isIVProgramEvent(programId)));
+    const visible = await visibleEventIds(viewer, rows);
+    for (const e of rows) {
+      out.set(`event:${e.id}`, visible.has(e.id) ? { label: e.title, href: "/iv/meetings" } : null);
     }
   }
 
@@ -517,47 +509,39 @@ const documentAdded: SourceDef = async (ctx, bound, limit) => {
   });
 };
 
-const sessionScheduled: SourceDef = async (ctx, bound, limit) => {
-  const key = sql<string>`${ivSessions.id}::text`;
+const eventScheduled: SourceDef = async (ctx, bound, limit) => {
+  const key = sql<string>`${events.id}::text`;
   const rows = await db
     .select({
-      at: msIso(ivSessions.createdAt),
+      at: msIso(events.createdAt),
       key,
-      title: ivSessions.title,
-      startsAt: ivSessions.startsAt,
-      visibility: ivSessions.visibility,
-      taggedEntityIds: ivSessions.taggedEntityIds,
-      hostId: ivSessions.hostId,
+      id: events.id,
+      title: events.title,
+      startsAt: events.startsAt,
+      visibility: events.visibility,
       ...actorColumns,
     })
-    .from(ivSessions)
-    .leftJoin(profiles, eq(profiles.id, ivSessions.hostId))
-    .where(and(eq(ivSessions.programId, ctx.programId), olderThan(ivSessions.createdAt, key, bound)))
-    .orderBy(...newestFirst(ivSessions.createdAt, key))
+    .from(events)
+    .leftJoin(profiles, eq(profiles.id, events.createdBy))
+    .where(and(isIVProgramEvent(ctx.programId), olderThan(events.createdAt, key, bound)))
+    .orderBy(...newestFirst(events.createdAt, key))
     .limit(limit);
+  const visible = await visibleEventIds(ctx.viewer, rows);
   return rows.map((r) => {
     const actor = actorFor(r, ctx);
-    const visible =
-      actor !== undefined &&
-      canViewMeetingRecord({
-        visibility: r.visibility,
-        taggedEntityIds: r.taggedEntityIds,
-        authorId: r.hostId,
-        viewer: ctx.viewer,
-        memberEntityIds: ctx.memberEntityIds,
-      });
     return {
       at: r.at,
       key: r.key,
-      item: visible
-        ? item("session_scheduled", r.key, r.at, {
-            actor: actor ?? null,
-            verb: "scheduled",
-            target: { label: r.title, href: "/iv/meetings" },
-            detail: "for",
-            detailAt: r.startsAt.toISOString(),
-          })
-        : null,
+      item:
+        actor !== undefined && visible.has(r.id)
+          ? item("event_scheduled", r.key, r.at, {
+              actor: actor ?? null,
+              verb: "scheduled",
+              target: { label: r.title, href: "/iv/meetings" },
+              detail: "for",
+              detailAt: r.startsAt.toISOString(),
+            })
+          : null,
     };
   });
 };
@@ -672,7 +656,7 @@ const SOURCES: Record<IVActivitySource, SourceDef> = {
   entity_updated: entityUpdated,
   comment_posted: commentPosted,
   document_added: documentAdded,
-  session_scheduled: sessionScheduled,
+  event_scheduled: eventScheduled,
   decision_recorded: decisionRecorded,
   money_moved: moneyMoved,
 };

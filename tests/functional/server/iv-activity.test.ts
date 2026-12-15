@@ -21,13 +21,13 @@ import { resolveIVProgram } from "@/server/iv/access";
 import { sanitizeWidgets } from "@/server/iv/entities";
 import {
   comments,
+  events,
   ivDecisions,
   ivDocuments,
   ivEntities,
   ivEntityMembers,
   ivEntityVersions,
   ivProfileExtensions,
-  ivSessions,
   ivTransactions,
   profilePrograms,
   programFeatures,
@@ -142,12 +142,15 @@ describe("IV activity feed API", () => {
       uploadedBy: aliceUser,
       createdAt: at("2026-02-05T00:00:00.000Z"),
     });
-    await db.insert(ivSessions).values({
+    await db.insert(events).values({
       programId,
       title: "IV Assembly",
       startsAt: at("2026-03-01T17:00:00.000Z"),
-      visibility: "iv_internal",
-      hostId: adminUser,
+      endsAt: at("2026-03-01T18:00:00.000Z"),
+      timeZone: "UTC",
+      status: "published",
+      visibility: "program",
+      createdBy: adminUser,
       createdAt: at("2026-02-06T00:00:00.000Z"),
     });
     await db.insert(ivDecisions).values({
@@ -175,7 +178,7 @@ describe("IV activity feed API", () => {
     expect(items.map(line)).toEqual([
       "money_moved | Ada Admin recorded a $6,000 disbursement for Commons Atlas",
       "decision_recorded | Ada Admin recorded a decision: Fund the Atlas pilot",
-      "session_scheduled | Ada Admin scheduled IV Assembly for",
+      "event_scheduled | Ada Admin scheduled IV Assembly for",
       "document_added | Alice added Fund thesis draft to the Learning Commons",
       "comment_posted | Bob commented on Commons Atlas “Love this direction”",
       "entity_updated | Alice updated the venture page Commons Atlas",
@@ -190,7 +193,7 @@ describe("IV activity feed API", () => {
     const byId = new Map(items.map((i) => [i.source, i]));
     expect(byId.get("entity_created")?.target?.href).toBe(`/iv/ventures/${venture.slug}`);
     expect(byId.get("document_added")?.target?.href).toBe(`/iv/commons/${docSlug}`);
-    expect(byId.get("session_scheduled")?.detailAt).toBe("2026-03-01T17:00:00.000Z");
+    expect(byId.get("event_scheduled")?.detailAt).toBe("2026-03-01T17:00:00.000Z");
     expect(byId.get("money_moved")?.occurredAt).toBe("2026-02-08T00:00:00.000Z");
     expect(byId.get("member_joined")?.actor?.slug).toBeTruthy();
   });

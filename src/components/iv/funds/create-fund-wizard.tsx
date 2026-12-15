@@ -83,7 +83,7 @@ export function createDefaultFundWidget(entry: IVWidgetCatalogEntry, uniqueSuffi
         },
       };
     case "meetings_list":
-      return { id, type: "meetings_list", title: "Meetings & Sessions", config: { maxItems: 5 } };
+      return { id, type: "meetings_list", title: "Meetings", config: { maxItems: 5 } };
     case "markdown_callout":
       return { id, type: "markdown_callout", title: "Notes / Callout", config: { body: "", tone: "neutral" } };
     case "network_mini_map":

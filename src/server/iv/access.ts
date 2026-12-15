@@ -1,5 +1,5 @@
 import type { User } from "@supabase/supabase-js";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 
 import type {
   IVDashboardConfig,
@@ -12,7 +12,7 @@ import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 
 import { isE2EAccount } from "../auth-middleware";
 import { db } from "../db";
-import { profilePrograms, profiles, programFeatures, programs } from "../schema";
+import { eventInvitees, profilePrograms, profiles, programFeatures, programs } from "../schema";
 import { ivEntityMembers, ivProfileExtensions } from "./schema";
 
 export type ResolvedIVProgram = {
@@ -194,4 +194,47 @@ export function canViewDocument(opts: {
     return viewer.userId !== null && uploadedBy === viewer.userId;
   }
   return false;
+}
+
+// Which of these IV-program events the viewer may see, by the event's
+// visibility tier (docs/design-events.md). Visitors see public events only.
+export async function visibleEventIds(
+  viewer: ResolvedIVViewer,
+  rows: ReadonlyArray<{ id: string; visibility: string }>,
+): Promise<Set<string>> {
+  const visible = new Set<string>();
+  const inviteeOnly: string[] = [];
+  for (const { id, visibility } of rows) {
+    if (visibility === "public") visible.add(id);
+    else if (visibility === "web" && viewer.tier !== "visitor") visible.add(id);
+    else if (visibility === "program" && (viewer.isParticipant || viewer.isIVAdmin)) visible.add(id);
+    else if (visibility === "invitees") inviteeOnly.push(id);
+  }
+  if (inviteeOnly.length > 0 && viewer.userId) {
+    for (const id of await listInvitedEventIds(viewer.userId, inviteeOnly)) visible.add(id);
+  }
+  return visible;
+}
+
+// Events among eventIds that invite the user directly or through a program
+// they currently participate in.
+async function listInvitedEventIds(userId: string, eventIds: string[]): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ eventId: eventInvitees.eventId })
+    .from(eventInvitees)
+    .leftJoin(
+      profilePrograms,
+      and(
+        eq(profilePrograms.programId, eventInvitees.programId),
+        eq(profilePrograms.profileId, userId),
+        isNull(profilePrograms.leftAt),
+      ),
+    )
+    .where(
+      and(
+        inArray(eventInvitees.eventId, eventIds),
+        or(eq(eventInvitees.profileId, userId), isNotNull(profilePrograms.profileId)),
+      ),
+    );
+  return rows.map((r) => r.eventId);
 }
