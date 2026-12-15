@@ -26,7 +26,20 @@ declare global {
 // nothing — Supavisor emulates prepared statements on the transaction pooler
 // anyway (Supabase FAQ + supavisor#239) — and reverting would re-introduce a
 // variable for no measured gain. See docs/strategy-db-transactions.md.
-const client = globalThis.__pgClient ?? postgres(connectionString, { prepare: false });
+//
+// `max_pipeline: 1` — postgres v4 pipelines queries onto busy connections, and
+// pipelined queries hang behind Supavisor's transaction pooler before 2.10
+// (porsager/postgres#1297; the README recommends this setting for that case).
+// We can't confirm which Supavisor version hosted Supabase runs.
+// `fetch_types: false` — the pool's own type-load query bypasses
+// `max_pipeline` (v4 `src/pool.js`), so an app query could pipeline behind it
+// on every cold start. Our only array column, `keywords text[]`, is a built-in
+// type, so the type load buys nothing.
+// `query_timeout` (seconds, connection wait included) turns any remaining hang
+// into a QUERY_TIMEOUT error and a reconnect.
+const client =
+  globalThis.__pgClient ??
+  postgres(connectionString, { prepare: false, max_pipeline: 1, fetch_types: false, query_timeout: 30 });
 if (process.env.NODE_ENV !== "production") {
   globalThis.__pgClient = client;
 }
