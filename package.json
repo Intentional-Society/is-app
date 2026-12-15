@@ -36,6 +36,7 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@hono/node-server": "^2.1.11",
+    "@hono/vercel": "^1.0.1",
     "@mdxeditor/editor": "^4.6.3",
     "@sentry/nextjs": "^10.78.0",
     "@supabase/ssr": "^0.12.7",
@@ -48,7 +49,7 @@
     "cmdk": "^1.1.1",
     "d3-force": "^3.0.1",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.23",
+    "hono": "^5.0.2",
     "lucide-react": "^1.91.0",
     "next": "^16.5.1",
     "next-axiom": "^1.10.0",

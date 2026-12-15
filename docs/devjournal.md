@@ -6,6 +6,10 @@ Each entry: **Date** | **Author** | **Title**, followed by at most 360 character
 
 ---
 
+## 2026-12-15 | James (with Opus 5.5) | Hono 5
+
+Hono's runtime adapters now ship as separate `@hono/*` packages, so the API route imports `handle` from `@hono/vercel`, a new dependency. In Hono 5, `c.req.json()` returns `unknown` and `c.json(undefined)` throws.
+
 ## 2026-12-12 | James (with Opus 5.5) | Multi-use invites
 
 Admins can create one shareable invite link with a required, adjustable expiry (default one week). Every invited signup now records its invite in `profiles.referred_by_invite`, and a used invite can't be deleted, only revoked. See `docs/design-invites.md`.
