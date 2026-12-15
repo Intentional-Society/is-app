@@ -36,6 +36,10 @@ try {
 
 const client = postgres(connectionString, {
   max: 1,
+  // No pipelining and no type-load query, for the transaction pooler
+  // (see src/server/db.ts).
+  max_pipeline: 1,
+  fetch_types: false,
   // Forward postgres NOTICE/WARNING when narrating; swallow on quiet local runs.
   onnotice: verbose ? (n) => log(`pg notice: ${n.message ?? n}`) : () => {},
   // migrate() has no verbose option, so log at the driver instead: this fires
