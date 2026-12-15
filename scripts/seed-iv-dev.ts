@@ -7,10 +7,11 @@ import {
   ivEntities,
   ivEntityMembers,
   ivEntityRelations,
+  ivEvents,
   ivProfileExtensions,
-  ivSessions,
   ivTransactions,
 } from "../src/server/iv/schema.js";
+import { eventInvitees, events } from "../src/server/schema.js";
 
 const IV_PROGRAM_ID = "00000000-0000-0000-0000-0000000000a7";
 
@@ -26,8 +27,8 @@ const VENTURE_ATLAS_ID = "00000000-0000-0000-0000-000000001003";
 const VENTURE_LAB_ID = "00000000-0000-0000-0000-000000001004";
 const VENTURE_COHOUSING_ID = "00000000-0000-0000-0000-000000001005";
 
-const SESSION_1_ID = "00000000-0000-0000-0000-000000002001";
-const SESSION_2_ID = "00000000-0000-0000-0000-000000002002";
+const EVENT_1_ID = "00000000-0000-0000-0000-000000002001";
+const EVENT_2_ID = "00000000-0000-0000-0000-000000002002";
 
 const DECISION_1_ID = "00000000-0000-0000-0000-000000003001";
 const DECISION_2_ID = "00000000-0000-0000-0000-000000003002";
@@ -245,37 +246,60 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
   ).length;
 
   const now = Date.now();
-  const sessionRows = [
+  const eventRows = [
     {
-      id: SESSION_1_ID,
+      id: EVENT_1_ID,
       programId: IV_PROGRAM_ID,
       title: "IV Monthly Assembly & Treasury Check-In",
       description: "Open assembly reviewing fund balances, venture updates, and upcoming proposals.",
       startsAt: new Date(now + 7 * 24 * 60 * 60 * 1000),
       endsAt: new Date(now + 7 * 24 * 60 * 60 * 1000 + 90 * 60 * 1000),
-      locationOrUrl: "https://meet.example.org/iv-monthly",
+      timeZone: "America/Los_Angeles",
+      location: "https://meet.example.org/iv-monthly",
+      status: "published",
       visibility: "public",
-      hostId: ARIA_ID,
-      taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
+      createdBy: ARIA_ID,
       createdAt: daysAgo(2),
     },
     {
-      id: SESSION_2_ID,
+      id: EVENT_2_ID,
       programId: IV_PROGRAM_ID,
       title: "Story & Culture Fund Allocation Review",
       description: "Working session reviewing Commons Atlas milestone deliverables.",
       startsAt: new Date(now - 10 * 24 * 60 * 60 * 1000),
       endsAt: new Date(now - 10 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000),
-      visibility: "iv_internal",
-      minutesMarkdown: "## Key Notes\n\nReviewed Commons Atlas progress and confirmed tranche 1 disbursement.",
-      hostId: LEILA_ID,
-      taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
+      timeZone: "Europe/London",
+      status: "published",
+      visibility: "program",
+      createdBy: LEILA_ID,
       createdAt: daysAgo(14),
     },
   ];
-  total += sessionRows.length;
-  inserted += (await db.insert(ivSessions).values(sessionRows).onConflictDoNothing().returning({ id: ivSessions.id }))
-    .length;
+  total += eventRows.length;
+  inserted += (await db.insert(events).values(eventRows).onConflictDoNothing().returning({ id: events.id })).length;
+
+  // Each event invites its creator and the IV program.
+  await db
+    .insert(eventInvitees)
+    .values(
+      eventRows.flatMap((e) => [
+        { eventId: e.id, profileId: e.createdBy },
+        { eventId: e.id, programId: IV_PROGRAM_ID },
+      ]),
+    )
+    .onConflictDoNothing();
+
+  await db
+    .insert(ivEvents)
+    .values([
+      { eventId: EVENT_1_ID, taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID] },
+      {
+        eventId: EVENT_2_ID,
+        minutesMarkdown: "## Key Notes\n\nReviewed Commons Atlas progress and confirmed tranche 1 disbursement.",
+        taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
+      },
+    ])
+    .onConflictDoNothing();
 
   const decisionRows = [
     {
@@ -283,7 +307,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       programId: IV_PROGRAM_ID,
       summary: "Approve $12,000 allocation from Story & Culture Fund to Commons Atlas",
       rationale: "Unanimous consent from fund stewards following milestone review.",
-      sessionId: SESSION_2_ID,
+      eventId: EVENT_2_ID,
       taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
       participantIds: [ARIA_ID, LEILA_ID, PRIYA_ID],
       visibility: "iv_internal",
@@ -306,7 +330,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       programId: IV_PROGRAM_ID,
       summary: "Open monthly IV Assembly to IS Web members and public observers",
       rationale: "Supports transparent learning while keeping working fund reviews IV-internal.",
-      sessionId: SESSION_1_ID,
+      eventId: EVENT_1_ID,
       taggedEntityIds: [],
       participantIds: [ARIA_ID, LEILA_ID],
       visibility: "public",
@@ -338,14 +362,14 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       id: DOC_MINUTES_ID,
       programId: IV_PROGRAM_ID,
       slug: "story-fund-allocation-review-notes",
-      title: "Story Fund Allocation Review — Session Summary",
+      title: "Story Fund Allocation Review — Meeting Summary",
       docType: "meeting_summary",
       markdownContent:
-        "# Session Summary\n\n- Confirmed $6,000 initial disbursement to Commons Atlas.\n- Next check-in scheduled in 30 days.",
+        "# Meeting Summary\n\n- Confirmed $6,000 initial disbursement to Commons Atlas.\n- Next check-in scheduled in 30 days.",
       visibility: "iv_internal",
       allowedEntityIds: [],
       taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
-      sessionId: SESSION_2_ID,
+      eventId: EVENT_2_ID,
       uploadedBy: ARIA_ID,
       createdAt: daysAgo(9),
     },

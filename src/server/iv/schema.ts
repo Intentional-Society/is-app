@@ -16,12 +16,12 @@ import {
 import type { IVDashboardConfig, IVEntityMetadata } from "@/lib/iv/types";
 import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
-import { profiles, programs } from "../schema";
+import { events, profiles, programs } from "../schema";
 
 // Intentional Ventures ("Blue") tables (docs/architecture-iv.md).
 // Every core table carries `programId` -> `programs.id` (`ON DELETE CASCADE`)
 // so IV features can graduate into general multi-program IS Web modules
-// without table migrations. Every table enables RLS with no policies
+// without table migrations; `iv_events` reaches its program through `events`. Every table enables RLS with no policies
 // (Postgres connection bypasses RLS; PostgREST Data API stays disabled).
 
 export const ivProfileExtensions = pgTable(
@@ -155,41 +155,19 @@ export const ivEntityVersions = pgTable(
   (table) => [index("iv_entity_versions_entity_created_idx").on(table.entityId, table.createdAt)],
 ).enableRLS();
 
-export const ivSessions = pgTable(
-  "iv_sessions",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    programId: uuid("program_id")
-      .notNull()
-      .references(() => programs.id, { onDelete: "cascade" }),
-    // Adapter hook: will reference IS Web's `events` occurrence once shipped.
-    externalEventId: uuid("external_event_id"),
-    title: text("title").notNull(),
-    description: text("description"),
-    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
-    endsAt: timestamp("ends_at", { withTimezone: true }),
-    locationOrUrl: text("location_or_url"),
-    visibility: text("visibility").notNull().default("iv_internal"),
-    miroBoardUrl: text("miro_board_url"),
-    sharedNotesUrl: text("shared_notes_url"),
-    minutesMarkdown: text("minutes_markdown"),
-    recordingUrl: text("recording_url"),
-    hostId: uuid("host_id").references(() => profiles.id, { onDelete: "set null" }),
-    taggedEntityIds: uuid("tagged_entity_ids").array().notNull().default(sql`'{}'::uuid[]`),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    index("iv_sessions_program_starts_idx").on(table.programId, table.startsAt),
-    check(
-      "iv_sessions_visibility",
-      sql`${table.visibility} IN ('private', 'members_only', 'iv_internal', 'is_web_public', 'public')`,
-    ),
-  ],
-).enableRLS();
+// What IV adds to an IS Web event (docs/design-events.md). The event row holds
+// the program, title, times, location, visibility and creator; this row holds
+// the meeting record. An IV-program event made outside IV has no row here.
+export const ivEvents = pgTable("iv_events", {
+  eventId: uuid("event_id")
+    .primaryKey()
+    .references(() => events.id, { onDelete: "cascade" }),
+  miroBoardUrl: text("miro_board_url"),
+  sharedNotesUrl: text("shared_notes_url"),
+  minutesMarkdown: text("minutes_markdown"),
+  recordingUrl: text("recording_url"),
+  taggedEntityIds: uuid("tagged_entity_ids").array().notNull().default(sql`'{}'::uuid[]`),
+}).enableRLS();
 
 export const ivDecisions = pgTable(
   "iv_decisions",
@@ -201,7 +179,7 @@ export const ivDecisions = pgTable(
     summary: text("summary").notNull(),
     rationale: text("rationale"),
     decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
-    sessionId: uuid("session_id").references(() => ivSessions.id, { onDelete: "set null" }),
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
     taggedEntityIds: uuid("tagged_entity_ids").array().notNull().default(sql`'{}'::uuid[]`),
     participantIds: uuid("participant_ids").array().notNull().default(sql`'{}'::uuid[]`),
     visibility: text("visibility").notNull().default("iv_internal"),
@@ -210,7 +188,7 @@ export const ivDecisions = pgTable(
   },
   (table) => [
     index("iv_decisions_program_decided_idx").on(table.programId, table.decidedAt),
-    index("iv_decisions_session_idx").on(table.sessionId),
+    index("iv_decisions_event_idx").on(table.eventId),
     check(
       "iv_decisions_visibility",
       sql`${table.visibility} IN ('private', 'members_only', 'iv_internal', 'is_web_public', 'public')`,
@@ -234,7 +212,7 @@ export const ivDocuments = pgTable(
     visibility: text("visibility").notNull().default("iv_internal"),
     allowedEntityIds: uuid("allowed_entity_ids").array().notNull().default(sql`'{}'::uuid[]`),
     taggedEntityIds: uuid("tagged_entity_ids").array().notNull().default(sql`'{}'::uuid[]`),
-    sessionId: uuid("session_id").references(() => ivSessions.id, { onDelete: "set null" }),
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
     uploadedBy: uuid("uploaded_by").references(() => profiles.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })

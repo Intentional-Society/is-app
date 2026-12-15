@@ -8,7 +8,7 @@ import type {
   IVDecisionSummary,
   IVEntityDetail,
   IVEntitySummary,
-  IVSessionSummary,
+  IVEventSummary,
 } from "./types";
 
 export const IV_WIDGET_TYPES = [
@@ -97,7 +97,7 @@ export const IV_WIDGET_CATALOG: readonly IVWidgetCatalogEntry[] = [
   {
     type: "decision_log",
     label: "Decision Log",
-    description: "Recent tagged decisions surfaced from IV sessions and entity logs.",
+    description: "Recent tagged decisions surfaced from IV meetings and entity logs.",
     surfaces: ["fund", "venture", "dashboard"],
   },
   {
@@ -108,8 +108,8 @@ export const IV_WIDGET_CATALOG: readonly IVWidgetCatalogEntry[] = [
   },
   {
     type: "meetings_list",
-    label: "Meetings & Sessions",
-    description: "Upcoming and past sessions tagged to this space.",
+    label: "Meetings",
+    description: "Upcoming and past meetings tagged to this space.",
     surfaces: ["fund", "venture", "dashboard"],
   },
   {
@@ -138,7 +138,7 @@ export type IVWidgetRuntimeContext = {
   stats?: IVAtAGlanceStats;
   entities?: IVEntitySummary[];
   decisions?: IVDecisionSummary[];
-  sessions?: IVSessionSummary[];
+  events?: IVEventSummary[];
 };
 
 export type IVWidgetProps<TType extends IVWidgetType = IVWidgetType> = {
@@ -182,6 +182,6 @@ export const defaultDashboardWidgets = (): IVWidgetInstance[] => [
   { id: "dash-activity", type: "activity_feed", title: "Activity Feed", config: {} },
   { id: "dash-glance", type: "at_a_glance", title: "IV At-a-Glance", config: { showFinancials: true } },
   { id: "dash-decisions", type: "decision_log", title: "Recent Decisions", config: { maxItems: 5 } },
-  { id: "dash-meetings", type: "meetings_list", title: "Upcoming Sessions", config: { maxItems: 4 } },
+  { id: "dash-meetings", type: "meetings_list", title: "Upcoming Meetings", config: { maxItems: 4 } },
   { id: "dash-offers", type: "offers_needs_stub", title: "Offers & Needs", config: {} },
 ];

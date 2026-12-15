@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
+import { type EventVisibility, isEventVisibility, isValidTimeZone } from "@/lib/events";
 import { IV_VISIBILITIES, type IVVisibility } from "@/lib/iv/types";
 
 import { type ApiVariables, isUuid } from "../auth-middleware";
@@ -8,14 +9,14 @@ import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { resolveIVProgram, resolveIVViewer } from "./access";
 import {
   type CreateIVDecisionInput,
-  type CreateIVSessionInput,
+  type CreateIVEventInput,
   createIVDecision,
-  createIVSession,
-  listIVSessionsAndDecisions,
-  type PublishSessionToCommonsInput,
-  publishSessionToCommons,
-  type UpdateIVSessionInput,
-  updateIVSession,
+  createIVEvent,
+  listIVEventsAndDecisions,
+  type PublishEventToCommonsInput,
+  publishEventToCommons,
+  type UpdateIVEventInput,
+  updateIVEvent,
 } from "./meetings";
 
 const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
@@ -59,32 +60,30 @@ function parseOptionalStringOrNull(obj: Record<string, unknown>, fieldName: stri
   return val;
 }
 
-function parseCreateSession(body: unknown): Parsed<CreateIVSessionInput> {
+const isIsoDate = (value: unknown): value is string =>
+  typeof value === "string" && !Number.isNaN(new Date(value).getTime());
+
+const STRING_OR_NULL_FIELDS = [
+  "description",
+  "location",
+  "miroBoardUrl",
+  "sharedNotesUrl",
+  "minutesMarkdown",
+  "recordingUrl",
+] as const;
+
+function parseCreateEvent(body: unknown): Parsed<CreateIVEventInput> {
   const obj = asObject(body);
   if (!obj) return NOT_AN_OBJECT;
   if (typeof obj.title !== "string" || obj.title.trim() === "") {
     return { error: "title must be a non-empty string" };
   }
-  if (typeof obj.startsAt !== "string" || Number.isNaN(new Date(obj.startsAt).getTime())) {
-    return { error: "startsAt must be a valid ISO date string" };
-  }
-  if (obj.endsAt !== undefined && obj.endsAt !== null) {
-    if (typeof obj.endsAt !== "string" || Number.isNaN(new Date(obj.endsAt).getTime())) {
-      return { error: "endsAt must be a valid ISO date string or null" };
-    }
-  }
-  if (obj.visibility !== undefined && !isOneOf(IV_VISIBILITIES, obj.visibility)) {
-    return { error: "invalid visibility" };
-  }
+  if (!isIsoDate(obj.startsAt)) return { error: "startsAt must be a valid ISO date string" };
+  if (!isIsoDate(obj.endsAt)) return { error: "endsAt must be a valid ISO date string" };
+  if (!isValidTimeZone(obj.timeZone)) return { error: "timeZone must be an IANA time zone name" };
+  if (!isEventVisibility(obj.visibility)) return { error: "invalid visibility" };
 
-  for (const field of [
-    "description",
-    "locationOrUrl",
-    "miroBoardUrl",
-    "sharedNotesUrl",
-    "minutesMarkdown",
-    "recordingUrl",
-  ] as const) {
+  for (const field of STRING_OR_NULL_FIELDS) {
     const check = parseOptionalStringOrNull(obj, field);
     if (typeof check === "object" && check !== null && "error" in check) return check;
   }
@@ -100,9 +99,10 @@ function parseCreateSession(body: unknown): Parsed<CreateIVSessionInput> {
     title: obj.title,
     description: obj.description as string | null | undefined,
     startsAt: obj.startsAt,
-    endsAt: obj.endsAt as string | null | undefined,
-    locationOrUrl: obj.locationOrUrl as string | null | undefined,
-    visibility: obj.visibility as IVVisibility | undefined,
+    endsAt: obj.endsAt,
+    timeZone: obj.timeZone,
+    location: obj.location as string | null | undefined,
+    visibility: obj.visibility,
     miroBoardUrl: obj.miroBoardUrl as string | null | undefined,
     sharedNotesUrl: obj.sharedNotesUrl as string | null | undefined,
     minutesMarkdown: obj.minutesMarkdown as string | null | undefined,
@@ -111,10 +111,10 @@ function parseCreateSession(body: unknown): Parsed<CreateIVSessionInput> {
   };
 }
 
-function parseUpdateSession(body: unknown): Parsed<UpdateIVSessionInput> {
+function parseUpdateEvent(body: unknown): Parsed<UpdateIVEventInput> {
   const obj = asObject(body);
   if (!obj) return NOT_AN_OBJECT;
-  const out: UpdateIVSessionInput = {};
+  const out: UpdateIVEventInput = {};
 
   if (obj.title !== undefined) {
     if (typeof obj.title !== "string" || obj.title.trim() === "") {
@@ -123,30 +123,23 @@ function parseUpdateSession(body: unknown): Parsed<UpdateIVSessionInput> {
     out.title = obj.title;
   }
   if (obj.startsAt !== undefined) {
-    if (typeof obj.startsAt !== "string" || Number.isNaN(new Date(obj.startsAt).getTime())) {
-      return { error: "startsAt must be a valid ISO date string" };
-    }
+    if (!isIsoDate(obj.startsAt)) return { error: "startsAt must be a valid ISO date string" };
     out.startsAt = obj.startsAt;
   }
   if (obj.endsAt !== undefined) {
-    if (obj.endsAt !== null && (typeof obj.endsAt !== "string" || Number.isNaN(new Date(obj.endsAt).getTime()))) {
-      return { error: "endsAt must be a valid ISO date string or null" };
-    }
+    if (!isIsoDate(obj.endsAt)) return { error: "endsAt must be a valid ISO date string" };
     out.endsAt = obj.endsAt;
   }
+  if (obj.timeZone !== undefined) {
+    if (!isValidTimeZone(obj.timeZone)) return { error: "timeZone must be an IANA time zone name" };
+    out.timeZone = obj.timeZone;
+  }
   if (obj.visibility !== undefined) {
-    if (!isOneOf(IV_VISIBILITIES, obj.visibility)) return { error: "invalid visibility" };
-    out.visibility = obj.visibility;
+    if (!isEventVisibility(obj.visibility)) return { error: "invalid visibility" };
+    out.visibility = obj.visibility as EventVisibility;
   }
 
-  for (const field of [
-    "description",
-    "locationOrUrl",
-    "miroBoardUrl",
-    "sharedNotesUrl",
-    "minutesMarkdown",
-    "recordingUrl",
-  ] as const) {
+  for (const field of STRING_OR_NULL_FIELDS) {
     if (obj[field] !== undefined) {
       if (obj[field] !== null && typeof obj[field] !== "string") {
         return { error: `${field} must be string or null` };
@@ -164,10 +157,10 @@ function parseUpdateSession(body: unknown): Parsed<UpdateIVSessionInput> {
   return out;
 }
 
-function parsePublishToCommons(body: unknown): Parsed<PublishSessionToCommonsInput> {
+function parsePublishToCommons(body: unknown): Parsed<PublishEventToCommonsInput> {
   const obj = asObject(body);
   if (!obj) return NOT_AN_OBJECT;
-  const out: PublishSessionToCommonsInput = {};
+  const out: PublishEventToCommonsInput = {};
 
   if (obj.docType !== undefined) {
     if (!isOneOf(PUBLISH_DOC_TYPES, obj.docType)) return { error: "invalid docType" };
@@ -199,8 +192,8 @@ function parseCreateDecision(body: unknown): Parsed<CreateIVDecisionInput> {
       return { error: "decidedAt must be a valid ISO date string or null" };
     }
   }
-  if (obj.sessionId !== undefined && obj.sessionId !== null && !isUuid(obj.sessionId)) {
-    return { error: "sessionId must be a UUID or null" };
+  if (obj.eventId !== undefined && obj.eventId !== null && !isUuid(obj.eventId)) {
+    return { error: "eventId must be a UUID or null" };
   }
   if (obj.visibility !== undefined && !isOneOf(IV_VISIBILITIES, obj.visibility)) {
     return { error: "invalid visibility" };
@@ -224,7 +217,7 @@ function parseCreateDecision(body: unknown): Parsed<CreateIVDecisionInput> {
     summary: obj.summary,
     rationale: obj.rationale as string | null | undefined,
     decidedAt: obj.decidedAt as string | null | undefined,
-    sessionId: obj.sessionId as string | null | undefined,
+    eventId: obj.eventId as string | null | undefined,
     taggedEntityIds,
     participantIds,
     visibility: obj.visibility as IVVisibility | undefined,
@@ -235,40 +228,40 @@ export const meetingsRoutes = new Hono<{ Variables: ApiVariables }>()
   .get("/", async (c) => {
     const program = await resolveIVProgram();
     const viewer = await resolveIVViewer(program, c.get("user"));
-    const data = await listIVSessionsAndDecisions(viewer);
+    const data = await listIVEventsAndDecisions(viewer);
     return c.json({
       viewer: { tier: viewer.tier, isParticipant: viewer.isParticipant, isIVAdmin: viewer.isIVAdmin },
       ...data,
     });
   })
-  .post("/sessions", jsonBody(parseCreateSession), async (c) => {
+  .post("/events", jsonBody(parseCreateEvent), async (c) => {
     const program = await resolveIVProgram();
     const viewer = await resolveIVViewer(program, c.get("user"));
-    const result = await createIVSession(viewer, c.req.valid("json"));
+    const result = await createIVEvent(viewer, c.req.valid("json"));
     if ("error" in result) {
       const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
       return c.json({ error: result.error }, status);
     }
-    return c.json({ session: result.session }, 201);
+    return c.json({ event: result.event }, 201);
   })
-  .patch("/sessions/:id", jsonBody(parseUpdateSession), async (c) => {
+  .patch("/events/:id", jsonBody(parseUpdateEvent), async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
     const program = await resolveIVProgram();
     const viewer = await resolveIVViewer(program, c.get("user"));
-    const result = await updateIVSession(viewer, id, c.req.valid("json"));
+    const result = await updateIVEvent(viewer, id, c.req.valid("json"));
     if ("error" in result) {
       const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
       return c.json({ error: result.error }, status);
     }
-    return c.json({ session: result.session });
+    return c.json({ event: result.event });
   })
-  .post("/sessions/:id/publish-to-commons", optionalJsonBody(parsePublishToCommons), async (c) => {
+  .post("/events/:id/publish-to-commons", optionalJsonBody(parsePublishToCommons), async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
     const program = await resolveIVProgram();
     const viewer = await resolveIVViewer(program, c.get("user"));
-    const result = await publishSessionToCommons(viewer, id, c.req.valid("json"));
+    const result = await publishEventToCommons(viewer, id, c.req.valid("json"));
     if ("error" in result) {
       const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
       return c.json({ error: result.error }, status);

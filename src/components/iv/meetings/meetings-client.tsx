@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 
 import { CommentsThread } from "@/components/iv/comments-thread";
 import { CreateDecisionDialog } from "@/components/iv/meetings/create-decision-dialog";
-import { CreateSessionDialog } from "@/components/iv/meetings/create-session-dialog";
+import { CreateEventDialog } from "@/components/iv/meetings/create-event-dialog";
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
 import { MarkdownEditor } from "@/components/markdown-editor";
@@ -14,8 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
+import { EVENT_VISIBILITY_LABELS } from "@/lib/events";
 import { ORANGE_FEATURE_DEPENDENCIES } from "@/lib/iv/adapters";
-import type { IVDecisionSummary, IVEntitySummary, IVSessionSummary, IVViewerTier } from "@/lib/iv/types";
+import type { IVDecisionSummary, IVEntitySummary, IVEventSummary, IVViewerTier } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 
 function isSafeHttpUrl(raw: string | null | undefined): raw is string {
@@ -56,23 +57,23 @@ function EntityTagBadge({ entity }: { entity: IVEntitySummary }) {
   );
 }
 
-function SessionCard({
-  session,
+function EventCard({
+  event,
   entityById,
   canEdit,
   canPublish,
   onUpdated,
 }: {
-  session: IVSessionSummary;
+  event: IVEventSummary;
   entityById: Map<string, IVEntitySummary>;
   canEdit: boolean;
   canPublish: boolean;
-  onUpdated: (updated: IVSessionSummary) => void;
+  onUpdated: (updated: IVEventSummary) => void;
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
-  const [minutesDraft, setMinutesDraft] = useState(session.minutesMarkdown ?? "");
-  const [recordingDraft, setRecordingDraft] = useState(session.recordingUrl ?? "");
+  const [minutesDraft, setMinutesDraft] = useState(event.minutesMarkdown ?? "");
+  const [recordingDraft, setRecordingDraft] = useState(event.recordingUrl ?? "");
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
@@ -80,7 +81,7 @@ function SessionCard({
   const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
 
-  const taggedEntities = session.taggedEntityIds
+  const taggedEntities = event.taggedEntityIds
     .map((id) => entityById.get(id))
     .filter((entity): entity is IVEntitySummary => Boolean(entity));
 
@@ -90,20 +91,20 @@ function SessionCard({
     setSaving(true);
     try {
       const data = await readJson(
-        await apiClient.api.iv.meetings.sessions[":id"].$patch({
-          param: { id: session.id },
+        await apiClient.api.iv.meetings.events[":id"].$patch({
+          param: { id: event.id },
           json: {
             minutesMarkdown: minutesDraft,
             recordingUrl: recordingDraft.trim() || null,
           },
         }),
-        "Failed to save session minutes.",
+        "Failed to save meeting minutes.",
       );
-      onUpdated(data.session);
+      onUpdated(data.event);
       setSaveFeedback("Minutes saved.");
       router.refresh();
     } catch (err) {
-      setSaveFeedback(err instanceof Error ? err.message : "Failed to save session minutes.");
+      setSaveFeedback(err instanceof Error ? err.message : "Failed to save meeting minutes.");
     } finally {
       setSaving(false);
     }
@@ -114,10 +115,10 @@ function SessionCard({
     setPublishedSlug(null);
     setPublishing(true);
     try {
-      const content = canEdit ? minutesDraft : (session.minutesMarkdown ?? session.description ?? "");
+      const content = canEdit ? minutesDraft : (event.minutesMarkdown ?? event.description ?? "");
       const data = await readJson(
-        await apiClient.api.iv.meetings.sessions[":id"]["publish-to-commons"].$post({
-          param: { id: session.id },
+        await apiClient.api.iv.meetings.events[":id"]["publish-to-commons"].$post({
+          param: { id: event.id },
           json: {
             docType: publishDocType,
             markdownContent: content,
@@ -139,23 +140,16 @@ function SessionCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold">{session.title}</h3>
+            <h3 className="text-base font-semibold">{event.title}</h3>
             <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-              {session.visibility}
+              {EVENT_VISIBILITY_LABELS[event.visibility]}
             </span>
           </div>
           <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
             <span>
-              <LocalTime iso={session.startsAt} withTime />
-              {session.endsAt ? (
-                <>
-                  {" "}
-                  – <LocalTime iso={session.endsAt} withTime />
-                </>
-              ) : null}
+              <LocalTime iso={event.startsAt} withTime /> – <LocalTime iso={event.endsAt} withTime />
             </span>
-            {session.host?.displayName ? <span>Host: {session.host.displayName}</span> : null}
-            {session.externalEventId ? <span>Linked IS Event: {session.externalEventId}</span> : null}
+            {event.createdBy?.displayName ? <span>Host: {event.createdBy.displayName}</span> : null}
           </div>
         </div>
 
@@ -164,7 +158,7 @@ function SessionCard({
         </Button>
       </div>
 
-      {session.description ? <p className="text-sm text-muted-foreground">{session.description}</p> : null}
+      {event.description ? <p className="text-sm text-muted-foreground">{event.description}</p> : null}
 
       {taggedEntities.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -175,19 +169,19 @@ function SessionCard({
         </div>
       ) : null}
 
-      {!expanded && session.minutesMarkdown ? (
+      {!expanded && event.minutesMarkdown ? (
         <div className="rounded-lg border border-border bg-background p-3 text-sm">
-          <Markdown>{session.minutesMarkdown}</Markdown>
+          <Markdown>{event.minutesMarkdown}</Markdown>
         </div>
       ) : null}
 
       {expanded ? (
         <div className="flex flex-col gap-4 border-t border-border pt-4">
           <div className="flex flex-wrap gap-3 text-xs">
-            {session.locationOrUrl ? (
-              isSafeHttpUrl(session.locationOrUrl) ? (
+            {event.location ? (
+              isSafeHttpUrl(event.location) ? (
                 <a
-                  href={session.locationOrUrl}
+                  href={event.location}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="rounded-md border border-border bg-background px-2.5 py-1 font-medium hover:border-primary/40 hover:bg-accent"
@@ -196,15 +190,15 @@ function SessionCard({
                 </a>
               ) : (
                 <span className="rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground">
-                  Location: {session.locationOrUrl}
+                  Location: {event.location}
                 </span>
               )
             ) : null}
 
-            {session.miroBoardUrl ? (
-              isSafeHttpUrl(session.miroBoardUrl) ? (
+            {event.miroBoardUrl ? (
+              isSafeHttpUrl(event.miroBoardUrl) ? (
                 <a
-                  href={session.miroBoardUrl}
+                  href={event.miroBoardUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="rounded-md border border-border bg-background px-2.5 py-1 font-medium hover:border-primary/40 hover:bg-accent"
@@ -213,15 +207,15 @@ function SessionCard({
                 </a>
               ) : (
                 <span className="rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground">
-                  Miro: {session.miroBoardUrl}
+                  Miro: {event.miroBoardUrl}
                 </span>
               )
             ) : null}
 
-            {session.sharedNotesUrl ? (
-              isSafeHttpUrl(session.sharedNotesUrl) ? (
+            {event.sharedNotesUrl ? (
+              isSafeHttpUrl(event.sharedNotesUrl) ? (
                 <a
-                  href={session.sharedNotesUrl}
+                  href={event.sharedNotesUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="rounded-md border border-border bg-background px-2.5 py-1 font-medium hover:border-primary/40 hover:bg-accent"
@@ -230,15 +224,15 @@ function SessionCard({
                 </a>
               ) : (
                 <span className="rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground">
-                  Notes: {session.sharedNotesUrl}
+                  Notes: {event.sharedNotesUrl}
                 </span>
               )
             ) : null}
 
-            {session.recordingUrl ? (
-              isSafeHttpUrl(session.recordingUrl) ? (
+            {event.recordingUrl ? (
+              isSafeHttpUrl(event.recordingUrl) ? (
                 <a
-                  href={session.recordingUrl}
+                  href={event.recordingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="rounded-md border border-border bg-background px-2.5 py-1 font-medium hover:border-primary/40 hover:bg-accent"
@@ -247,7 +241,7 @@ function SessionCard({
                 </a>
               ) : (
                 <span className="rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground">
-                  Recording: {session.recordingUrl}
+                  Recording: {event.recordingUrl}
                 </span>
               )
             ) : null}
@@ -266,16 +260,16 @@ function SessionCard({
               <MarkdownEditor
                 value={minutesDraft}
                 onChange={setMinutesDraft}
-                ariaLabel={`Minutes for ${session.title}`}
-                placeholder="Write collaborative session minutes, takeaways, and action items…"
+                ariaLabel={`Minutes for ${event.title}`}
+                placeholder="Write collaborative meeting minutes, takeaways, and action items…"
               />
 
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`recording-${session.id}`} className="text-xs">
+                <Label htmlFor={`recording-${event.id}`} className="text-xs">
                   Recording URL or Bunny Stream Video ID
                 </Label>
                 <Input
-                  id={`recording-${session.id}`}
+                  id={`recording-${event.id}`}
                   value={recordingDraft}
                   onChange={(e) => setRecordingDraft(e.target.value)}
                   placeholder="https://... or video ID"
@@ -291,10 +285,10 @@ function SessionCard({
             </form>
           ) : (
             <div className="rounded-lg border border-border bg-background p-4">
-              <h4 className="mb-2 text-sm font-semibold">Session Minutes</h4>
-              {session.minutesMarkdown ? (
+              <h4 className="mb-2 text-sm font-semibold">Meeting Minutes</h4>
+              {event.minutesMarkdown ? (
                 <div className="text-sm">
-                  <Markdown>{session.minutesMarkdown}</Markdown>
+                  <Markdown>{event.minutesMarkdown}</Markdown>
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">No minutes recorded yet.</p>
@@ -305,11 +299,11 @@ function SessionCard({
           {canPublish ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border bg-background p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor={`publish-type-${session.id}`} className="text-xs font-medium text-muted-foreground">
+                <label htmlFor={`publish-type-${event.id}`} className="text-xs font-medium text-muted-foreground">
                   Commons Artifact:
                 </label>
                 <select
-                  id={`publish-type-${session.id}`}
+                  id={`publish-type-${event.id}`}
                   value={publishDocType}
                   onChange={(e) => setPublishDocType(e.target.value as "meeting_summary" | "meeting_transcript")}
                   className="h-7 rounded-md border border-input bg-card px-2 text-xs"
@@ -334,7 +328,7 @@ function SessionCard({
             </div>
           ) : null}
 
-          <CommentsThread targetType="session" targetId={session.id} heading="Session Discussion" />
+          <CommentsThread targetType="event" targetId={event.id} heading="Meeting Discussion" />
         </div>
       ) : null}
     </article>
@@ -342,21 +336,21 @@ function SessionCard({
 }
 
 export function MeetingsClient({
-  initialSessions,
+  initialEvents,
   initialDecisions,
   entities,
   viewer,
   currentUserId,
   renderedAtIso,
 }: {
-  initialSessions: IVSessionSummary[];
+  initialEvents: IVEventSummary[];
   initialDecisions: IVDecisionSummary[];
   entities: IVEntitySummary[];
   viewer: { tier: IVViewerTier; isParticipant: boolean; isIVAdmin: boolean };
   currentUserId: string;
   renderedAtIso: string;
 }) {
-  const [sessions, setSessions] = useState<IVSessionSummary[]>(initialSessions);
+  const [events, setEvents] = useState<IVEventSummary[]>(initialEvents);
   const [decisions, setDecisions] = useState<IVDecisionSummary[]>(initialDecisions);
 
   const canContribute = viewer.isParticipant || viewer.isIVAdmin;
@@ -364,27 +358,27 @@ export function MeetingsClient({
   const videoDep = ORANGE_FEATURE_DEPENDENCIES.find((d) => d.key === "video_recordings");
 
   const entityById = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
-  const sessionById = useMemo(() => new Map(sessions.map((s) => [s.id, s])), [sessions]);
+  const eventById = useMemo(() => new Map(events.map((s) => [s.id, s])), [events]);
 
-  const { upcomingSessions, pastSessions } = useMemo(() => {
+  const { upcomingEvents, pastEvents } = useMemo(() => {
     const cutoff = new Date(renderedAtIso).getTime();
-    const upcoming: IVSessionSummary[] = [];
-    const past: IVSessionSummary[] = [];
-    for (const s of sessions) {
+    const upcoming: IVEventSummary[] = [];
+    const past: IVEventSummary[] = [];
+    for (const s of events) {
       if (new Date(s.startsAt).getTime() >= cutoff) upcoming.push(s);
       else past.push(s);
     }
     upcoming.sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
     past.sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime());
-    return { upcomingSessions: upcoming, pastSessions: past };
-  }, [sessions, renderedAtIso]);
+    return { upcomingEvents: upcoming, pastEvents: past };
+  }, [events, renderedAtIso]);
 
-  function handleSessionCreated(session: IVSessionSummary) {
-    setSessions((prev) => [session, ...prev]);
+  function handleEventCreated(event: IVEventSummary) {
+    setEvents((prev) => [event, ...prev]);
   }
 
-  function handleSessionUpdated(updated: IVSessionSummary) {
-    setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+  function handleEventUpdated(updated: IVEventSummary) {
+    setEvents((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
   }
 
   function handleDecisionCreated(decision: IVDecisionSummary) {
@@ -395,16 +389,16 @@ export function MeetingsClient({
     <main className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Meetings, Sessions &amp; Decision Log</h1>
+          <h1 className="text-2xl font-bold">Meetings &amp; Decision Log</h1>
           <p className="text-sm text-muted-foreground">
-            IV session agendas, collaborative minutes, recording links, and cross-tagged governance decisions.
+            IV meeting agendas, collaborative minutes, recording links, and cross-tagged governance decisions.
           </p>
         </div>
 
         {canContribute ? (
           <div className="flex flex-wrap items-center gap-2">
-            <CreateSessionDialog entities={entities} onCreated={handleSessionCreated} />
-            <CreateDecisionDialog entities={entities} sessions={sessions} onCreated={handleDecisionCreated} />
+            <CreateEventDialog entities={entities} onCreated={handleEventCreated} />
+            <CreateDecisionDialog entities={entities} events={events} onCreated={handleDecisionCreated} />
           </div>
         ) : null}
       </div>
@@ -420,21 +414,21 @@ export function MeetingsClient({
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Upcoming Sessions ({upcomingSessions.length})</h2>
-        {upcomingSessions.length === 0 ? (
+        <h2 className="text-lg font-semibold">Upcoming Meetings ({upcomingEvents.length})</h2>
+        {upcomingEvents.length === 0 ? (
           <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
-            No upcoming sessions scheduled yet.
+            No upcoming meetings scheduled yet.
           </p>
         ) : (
           <div className="flex flex-col gap-3">
-            {upcomingSessions.map((s) => (
-              <SessionCard
+            {upcomingEvents.map((s) => (
+              <EventCard
                 key={s.id}
-                session={s}
+                event={s}
                 entityById={entityById}
-                canEdit={viewer.isIVAdmin || s.host?.id === currentUserId}
+                canEdit={viewer.isIVAdmin || s.createdBy?.id === currentUserId}
                 canPublish={canContribute}
-                onUpdated={handleSessionUpdated}
+                onUpdated={handleEventUpdated}
               />
             ))}
           </div>
@@ -442,21 +436,21 @@ export function MeetingsClient({
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Past Sessions ({pastSessions.length})</h2>
-        {pastSessions.length === 0 ? (
+        <h2 className="text-lg font-semibold">Past Meetings ({pastEvents.length})</h2>
+        {pastEvents.length === 0 ? (
           <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
-            No past sessions recorded yet.
+            No past meetings recorded yet.
           </p>
         ) : (
           <div className="flex flex-col gap-3">
-            {pastSessions.map((s) => (
-              <SessionCard
+            {pastEvents.map((s) => (
+              <EventCard
                 key={s.id}
-                session={s}
+                event={s}
                 entityById={entityById}
-                canEdit={viewer.isIVAdmin || s.host?.id === currentUserId}
+                canEdit={viewer.isIVAdmin || s.createdBy?.id === currentUserId}
                 canPublish={canContribute}
-                onUpdated={handleSessionUpdated}
+                onUpdated={handleEventUpdated}
               />
             ))}
           </div>
@@ -472,7 +466,7 @@ export function MeetingsClient({
         ) : (
           <ul className="flex flex-col gap-3">
             {decisions.map((d) => {
-              const linkedSession = d.sessionId ? sessionById.get(d.sessionId) : undefined;
+              const linkedEvent = d.eventId ? eventById.get(d.eventId) : undefined;
               const taggedEntities = d.taggedEntityIds
                 .map((id) => entityById.get(id))
                 .filter((entity): entity is IVEntitySummary => Boolean(entity));
@@ -489,7 +483,7 @@ export function MeetingsClient({
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>Visibility: {d.visibility}</span>
                     {d.createdBy?.displayName ? <span>· Logged by {d.createdBy.displayName}</span> : null}
-                    {linkedSession ? <span>· Session: {linkedSession.title}</span> : null}
+                    {linkedEvent ? <span>· Meeting: {linkedEvent.title}</span> : null}
                   </div>
                   {taggedEntities.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-1.5">

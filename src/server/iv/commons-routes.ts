@@ -92,11 +92,11 @@ function parseDocumentCreate(body: unknown): Parsed<CreateIVDocumentInput> {
     if ("error" in ids) return ids;
     out.taggedEntityIds = ids;
   }
-  if (obj.sessionId !== undefined) {
-    if (obj.sessionId !== null && !isUuid(obj.sessionId)) {
-      return { error: "sessionId must be a UUID or null" };
+  if (obj.eventId !== undefined) {
+    if (obj.eventId !== null && !isUuid(obj.eventId)) {
+      return { error: "eventId must be a UUID or null" };
     }
-    out.sessionId = obj.sessionId as string | null;
+    out.eventId = obj.eventId as string | null;
   }
 
   return out;
@@ -141,11 +141,11 @@ function parseDocumentUpdate(body: unknown): Parsed<UpdateIVDocumentInput> {
     if ("error" in ids) return ids;
     out.taggedEntityIds = ids;
   }
-  if (obj.sessionId !== undefined) {
-    if (obj.sessionId !== null && !isUuid(obj.sessionId)) {
-      return { error: "sessionId must be a UUID or null" };
+  if (obj.eventId !== undefined) {
+    if (obj.eventId !== null && !isUuid(obj.eventId)) {
+      return { error: "eventId must be a UUID or null" };
     }
-    out.sessionId = obj.sessionId as string | null;
+    out.eventId = obj.eventId as string | null;
   }
 
   return out;

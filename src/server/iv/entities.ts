@@ -30,7 +30,7 @@ import {
 import { toSlug } from "@/lib/slug";
 
 import { db } from "../db";
-import { profiles } from "../schema";
+import { events, profiles } from "../schema";
 import {
   canEditEntity,
   canViewDocument,
@@ -39,7 +39,8 @@ import {
   type ResolvedIVViewer,
 } from "./access";
 import { computeEntityFinancials } from "./balances";
-import { ivDecisions, ivEntities, ivEntityMembers, ivEntityRelations, ivEntityVersions, ivSessions } from "./schema";
+import { filterVisibleEvents, isIVProgramEvent, mapIVEvent, selectIVEvents } from "./meetings";
+import { ivDecisions, ivEntities, ivEntityMembers, ivEntityRelations, ivEntityVersions, ivEvents } from "./schema";
 
 export type ListEntitiesFilter = {
   viewer: ResolvedIVViewer;
@@ -290,7 +291,7 @@ export async function getIVEntityBySlug(
     return { error: "not_found" };
   }
 
-  const [memberRows, relationRows, decisionRows, sessionRows, financials] = await Promise.all([
+  const [memberRows, relationRows, decisionRows, eventRows, financials] = await Promise.all([
     db
       .select({
         id: profiles.id,
@@ -319,16 +320,9 @@ export async function getIVEntityBySlug(
       )
       .orderBy(desc(ivDecisions.decidedAt))
       .limit(20),
-    db
-      .select({
-        session: ivSessions,
-        hostDisplayName: profiles.displayName,
-        hostSlug: profiles.slug,
-      })
-      .from(ivSessions)
-      .leftJoin(profiles, eq(profiles.id, ivSessions.hostId))
-      .where(and(eq(ivSessions.programId, viewer.programId), sql`${row.id}::uuid = ANY(${ivSessions.taggedEntityIds})`))
-      .orderBy(desc(ivSessions.startsAt))
+    selectIVEvents()
+      .where(and(isIVProgramEvent(viewer.programId), sql`${row.id}::uuid = ANY(${ivEvents.taggedEntityIds})`))
+      .orderBy(desc(events.startsAt))
       .limit(20),
     computeEntityFinancials(viewer.programId),
   ]);
@@ -414,15 +408,7 @@ export async function getIVEntityBySlug(
     }),
   );
 
-  const visibleSessions = sessionRows.filter(({ session }) =>
-    canViewDocument({
-      visibility: session.visibility,
-      allowedEntityIds: [],
-      uploadedBy: session.hostId,
-      viewer,
-      memberEntityIds,
-    }),
-  );
+  const visibleEvents = await filterVisibleEvents(viewer, eventRows);
 
   const ventureFin = financials.ventures.get(row.id);
 
@@ -461,29 +447,14 @@ export async function getIVEntityBySlug(
         summary: decision.summary,
         rationale: decision.rationale,
         decidedAt: decision.decidedAt.toISOString(),
-        sessionId: decision.sessionId,
+        eventId: decision.eventId,
         taggedEntityIds: decision.taggedEntityIds,
         visibility: decision.visibility as IVEntityDetail["decisions"][number]["visibility"],
         createdBy: decision.createdBy
           ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug }
           : null,
       })),
-      sessions: visibleSessions.map(({ session, hostDisplayName, hostSlug }) => ({
-        id: session.id,
-        externalEventId: session.externalEventId,
-        title: session.title,
-        description: session.description,
-        startsAt: session.startsAt.toISOString(),
-        endsAt: session.endsAt ? session.endsAt.toISOString() : null,
-        locationOrUrl: session.locationOrUrl,
-        visibility: session.visibility as IVEntityDetail["sessions"][number]["visibility"],
-        miroBoardUrl: session.miroBoardUrl,
-        sharedNotesUrl: session.sharedNotesUrl,
-        minutesMarkdown: session.minutesMarkdown,
-        recordingUrl: session.recordingUrl,
-        host: session.hostId ? { id: session.hostId, displayName: hostDisplayName, slug: hostSlug } : null,
-        taggedEntityIds: session.taggedEntityIds,
-      })),
+      events: visibleEvents.map(mapIVEvent),
       canEdit: canEditEntity({
         role: callerMember?.role ?? null,
         createdBy: row.createdBy,

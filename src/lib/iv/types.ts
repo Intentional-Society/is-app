@@ -2,6 +2,8 @@
 // (IV) platform (docs/architecture-iv.md). Keep free of server-only imports so
 // Client Components and Hono handlers share one contract.
 
+import type { EventVisibility } from "@/lib/events";
+
 import type { IVWidgetInstance } from "./widgets";
 
 export const IV_ENTITY_TYPES = ["fund", "venture", "org"] as const;
@@ -57,7 +59,7 @@ export type IVTransactionType = (typeof IV_TRANSACTION_TYPES)[number];
 export const IV_ROLES = ["member", "admin"] as const;
 export type IVRole = (typeof IV_ROLES)[number];
 
-export const IV_COMMENT_TARGETS = ["entity", "session", "document", "decision"] as const;
+export const IV_COMMENT_TARGETS = ["entity", "event", "document", "decision"] as const;
 export type IVCommentTargetType = (typeof IV_COMMENT_TARGETS)[number];
 
 export type IVViewerTier = "visitor" | "is_member" | "iv_participant" | "iv_admin";
@@ -166,26 +168,27 @@ export type IVDecisionSummary = {
   summary: string;
   rationale: string | null;
   decidedAt: string;
-  sessionId: string | null;
+  eventId: string | null;
   taggedEntityIds: string[];
   visibility: IVVisibility;
   createdBy: IVPersonRef | null;
 };
 
-export type IVSessionSummary = {
+// An IS Web event owned by the IV program, with the meeting record IV adds.
+export type IVEventSummary = {
   id: string;
-  externalEventId: string | null;
   title: string;
   description: string | null;
   startsAt: string;
-  endsAt: string | null;
-  locationOrUrl: string | null;
-  visibility: IVVisibility;
+  endsAt: string;
+  timeZone: string;
+  location: string | null;
+  visibility: EventVisibility;
   miroBoardUrl: string | null;
   sharedNotesUrl: string | null;
   minutesMarkdown: string | null;
   recordingUrl: string | null;
-  host: IVPersonRef | null;
+  createdBy: IVPersonRef | null;
   taggedEntityIds: string[];
 };
 
@@ -195,7 +198,7 @@ export type IVEntityDetail = IVEntitySummary & {
   members: IVEntityMemberDetail[];
   relations: IVEntityRelationDetail[];
   decisions: IVDecisionSummary[];
-  sessions: IVSessionSummary[];
+  events: IVEventSummary[];
   canEdit: boolean;
 };
 
@@ -210,7 +213,7 @@ export type IVDocumentSummary = {
   visibility: IVDocumentVisibility;
   allowedEntityIds: string[];
   taggedEntityIds: string[];
-  sessionId: string | null;
+  eventId: string | null;
   uploadedBy: IVPersonRef | null;
   createdAt: string;
   updatedAt: string;
@@ -245,7 +248,7 @@ export type IVPublicOverview = {
   stats: Pick<IVAtAGlanceStats, "activeMembers" | "fundsCount" | "venturesCount" | "totalCommitted" | "totalDisbursed">;
   featuredEntities: IVEntitySummary[];
   featuredStories: IVDocumentSummary[];
-  upcomingPublicSessions: IVSessionSummary[];
+  upcomingPublicEvents: IVEventSummary[];
 };
 
 export type IVPortalOverview = {
@@ -254,7 +257,7 @@ export type IVPortalOverview = {
   dashboardWidgets: IVWidgetInstance[];
   myEntities: IVEntitySummary[];
   recentDecisions: IVDecisionSummary[];
-  upcomingSessions: IVSessionSummary[];
+  upcomingEvents: IVEventSummary[];
 };
 
 export type IVEntityVersionSummary = {
@@ -317,7 +320,7 @@ export const IV_ACTIVITY_SOURCES = [
   "entity_updated",
   "comment_posted",
   "document_added",
-  "session_scheduled",
+  "event_scheduled",
   "decision_recorded",
   "money_moved",
 ] as const;
@@ -330,7 +333,7 @@ export const IV_ACTIVITY_SOURCE_LABELS: Record<IVActivitySource, string> = {
   entity_updated: "Page edits",
   comment_posted: "Comments",
   document_added: "Learning Commons documents",
-  session_scheduled: "Meetings scheduled",
+  event_scheduled: "Meetings scheduled",
   decision_recorded: "Decisions",
   money_moved: "Money movements",
 };

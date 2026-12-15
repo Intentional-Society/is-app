@@ -19,7 +19,8 @@ import {
   signCommonsDownloadUrl,
   uploadCommonsFile,
 } from "./commons-storage";
-import { ivDocuments, ivSessions } from "./schema";
+import { isIVEventId } from "./meetings";
+import { ivDocuments } from "./schema";
 
 export type ListDocumentsFilter = {
   viewer: ResolvedIVViewer;
@@ -36,7 +37,7 @@ export type CreateIVDocumentInput = {
   visibility?: IVDocumentVisibility;
   allowedEntityIds?: string[];
   taggedEntityIds?: string[];
-  sessionId?: string | null;
+  eventId?: string | null;
 };
 
 export type UpdateIVDocumentInput = {
@@ -47,7 +48,7 @@ export type UpdateIVDocumentInput = {
   visibility?: IVDocumentVisibility;
   allowedEntityIds?: string[];
   taggedEntityIds?: string[];
-  sessionId?: string | null;
+  eventId?: string | null;
 };
 
 const isOneOf = <T extends string>(allowed: readonly T[], value: unknown): value is T =>
@@ -73,7 +74,7 @@ function toDocumentSummary(
     visibility: doc.visibility as IVDocumentVisibility,
     allowedEntityIds: doc.allowedEntityIds,
     taggedEntityIds: doc.taggedEntityIds,
-    sessionId: doc.sessionId,
+    eventId: doc.eventId,
     uploadedBy: doc.uploadedBy ? { id: doc.uploadedBy, displayName: uploaderDisplayName, slug: uploaderSlug } : null,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
@@ -151,15 +152,8 @@ export async function createIVDocument(
   const markdownContent = input.markdownContent ?? "";
   const allowedEntityIds = Array.from(new Set(input.allowedEntityIds ?? []));
   const taggedEntityIds = Array.from(new Set(input.taggedEntityIds ?? []));
-  const sessionId = input.sessionId ?? null;
-
-  if (sessionId) {
-    const [sessionRow] = await db
-      .select({ id: ivSessions.id })
-      .from(ivSessions)
-      .where(and(eq(ivSessions.id, sessionId), eq(ivSessions.programId, viewer.programId)));
-    if (!sessionRow) return { error: "invalid_input" };
-  }
+  const eventId = input.eventId ?? null;
+  if (eventId && !(await isIVEventId(viewer.programId, eventId))) return { error: "invalid_input" };
 
   const slug = await allocateUniqueDocumentSlug(viewer.programId, title);
 
@@ -175,7 +169,7 @@ export async function createIVDocument(
       visibility,
       allowedEntityIds,
       taggedEntityIds,
-      sessionId,
+      eventId,
       uploadedBy: viewer.userId,
     })
     .returning();
@@ -305,15 +299,11 @@ export async function updateIVDocumentBySlug(
   if (input.taggedEntityIds !== undefined) {
     updates.taggedEntityIds = Array.from(new Set(input.taggedEntityIds));
   }
-  if (input.sessionId !== undefined) {
-    if (input.sessionId !== null && viewer.programId) {
-      const [sessionRow] = await db
-        .select({ id: ivSessions.id })
-        .from(ivSessions)
-        .where(and(eq(ivSessions.id, input.sessionId), eq(ivSessions.programId, viewer.programId)));
-      if (!sessionRow) return { error: "invalid_input" };
+  if (input.eventId !== undefined) {
+    if (input.eventId !== null && viewer.programId && !(await isIVEventId(viewer.programId, input.eventId))) {
+      return { error: "invalid_input" };
     }
-    updates.sessionId = input.sessionId;
+    updates.eventId = input.eventId;
   }
 
   if (Object.keys(updates).length > 0) {

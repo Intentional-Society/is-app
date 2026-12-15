@@ -42,7 +42,7 @@ function buildDefaultWidget(type: IVWidgetType): IVWidgetInstance {
     case "decision_log":
       return { id: `dash-decisions-${suffix}`, type, title: "Recent Decisions", config: { maxItems: 5 } };
     case "meetings_list":
-      return { id: `dash-meetings-${suffix}`, type, title: "Upcoming Sessions", config: { maxItems: 4 } };
+      return { id: `dash-meetings-${suffix}`, type, title: "Upcoming Meetings", config: { maxItems: 4 } };
     case "offers_needs_stub":
       return { id: `dash-offers-${suffix}`, type, title: "Offers & Needs", config: {} };
     case "markdown_callout":

@@ -29,10 +29,10 @@ export const ORANGE_FEATURE_DEPENDENCIES: readonly ISWebFeatureDependency[] = [
   {
     key: "events_calendaring",
     label: "Events & Google Calendar Sync",
-    status: "deferred_adapter",
+    status: "built_reused",
     specPath: "docs/design-events.md",
     ivIntegrationHook:
-      "iv_sessions.externalEventId links an IV session's agenda, minutes, and decisions to an IS Web Event occurrence.",
+      "IV meetings are IS Web events owned by the IV program; iv_events adds the agenda links, minutes and recording, and decisions and documents link to the event.",
     fallbackRoute: "/iv/meetings",
     summary:
       "Recurring RRULE series, RSVPs, and Google Calendar invites belong to IS Web Events & Calendaring (docs/design-calendaring.md).",
@@ -43,7 +43,7 @@ export const ORANGE_FEATURE_DEPENDENCIES: readonly ISWebFeatureDependency[] = [
     status: "deferred_adapter",
     specPath: "docs/design-video.md",
     ivIntegrationHook:
-      "iv_sessions.recordingUrl and iv_documents.storagePath will accept IS Web video IDs / playback URLs once shipped.",
+      "iv_events.recordingUrl and iv_documents.storagePath will accept IS Web video IDs / playback URLs once shipped.",
     fallbackRoute: "/iv/commons",
     summary:
       "Large video upload/transcoding/signed playback will live in IS Web's Bunny Stream pipeline rather than inside IV.",

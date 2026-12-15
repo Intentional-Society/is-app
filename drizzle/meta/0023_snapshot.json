@@ -1,5 +1,5 @@
 {
-  "id": "5b174686-2b58-4c3c-a64b-161c082d42e5",
+  "id": "141ebfb9-7a99-4a89-8ca0-78b729bc0472",
   "prevId": "d0b871bd-8e83-4c52-ae9e-3dac5c3ab1e7",
   "version": "7",
   "dialect": "postgresql",
@@ -662,8 +662,8 @@
           "notNull": true,
           "default": "now()"
         },
-        "session_id": {
-          "name": "session_id",
+        "event_id": {
+          "name": "event_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -725,11 +725,11 @@
           "method": "btree",
           "with": {}
         },
-        "iv_decisions_session_idx": {
-          "name": "iv_decisions_session_idx",
+        "iv_decisions_event_idx": {
+          "name": "iv_decisions_event_idx",
           "columns": [
             {
-              "expression": "session_id",
+              "expression": "event_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -755,12 +755,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "iv_decisions_session_id_iv_sessions_id_fk": {
-          "name": "iv_decisions_session_id_iv_sessions_id_fk",
+        "iv_decisions_event_id_events_id_fk": {
+          "name": "iv_decisions_event_id_events_id_fk",
           "tableFrom": "iv_decisions",
-          "tableTo": "iv_sessions",
+          "tableTo": "events",
           "columnsFrom": [
-            "session_id"
+            "event_id"
           ],
           "columnsTo": [
             "id"
@@ -869,8 +869,8 @@
           "notNull": true,
           "default": "'{}'::uuid[]"
         },
-        "session_id": {
-          "name": "session_id",
+        "event_id": {
+          "name": "event_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -954,12 +954,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "iv_documents_session_id_iv_sessions_id_fk": {
-          "name": "iv_documents_session_id_iv_sessions_id_fk",
+        "iv_documents_event_id_events_id_fk": {
+          "name": "iv_documents_event_id_events_id_fk",
           "tableFrom": "iv_documents",
-          "tableTo": "iv_sessions",
+          "tableTo": "events",
           "columnsFrom": [
-            "session_id"
+            "event_id"
           ],
           "columnsTo": [
             "id"
@@ -1565,6 +1565,70 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
+    "public.iv_events": {
+      "name": "iv_events",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "miro_board_url": {
+          "name": "miro_board_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "shared_notes_url": {
+          "name": "shared_notes_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "minutes_markdown": {
+          "name": "minutes_markdown",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recording_url": {
+          "name": "recording_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tagged_entity_ids": {
+          "name": "tagged_entity_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::uuid[]"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "iv_events_event_id_events_id_fk": {
+          "name": "iv_events_event_id_events_id_fk",
+          "tableFrom": "iv_events",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
     "public.iv_profile_extensions": {
       "name": "iv_profile_extensions",
       "schema": "",
@@ -1676,180 +1740,6 @@
         "iv_profile_extensions_role": {
           "name": "iv_profile_extensions_role",
           "value": "\"iv_profile_extensions\".\"iv_role\" IN ('member', 'admin')"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.iv_sessions": {
-      "name": "iv_sessions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "program_id": {
-          "name": "program_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_event_id": {
-          "name": "external_event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "location_or_url": {
-          "name": "location_or_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "visibility": {
-          "name": "visibility",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'iv_internal'"
-        },
-        "miro_board_url": {
-          "name": "miro_board_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "shared_notes_url": {
-          "name": "shared_notes_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "minutes_markdown": {
-          "name": "minutes_markdown",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recording_url": {
-          "name": "recording_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "host_id": {
-          "name": "host_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tagged_entity_ids": {
-          "name": "tagged_entity_ids",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::uuid[]"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "iv_sessions_program_starts_idx": {
-          "name": "iv_sessions_program_starts_idx",
-          "columns": [
-            {
-              "expression": "program_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "starts_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "iv_sessions_program_id_programs_id_fk": {
-          "name": "iv_sessions_program_id_programs_id_fk",
-          "tableFrom": "iv_sessions",
-          "tableTo": "programs",
-          "columnsFrom": [
-            "program_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "iv_sessions_host_id_profiles_id_fk": {
-          "name": "iv_sessions_host_id_profiles_id_fk",
-          "tableFrom": "iv_sessions",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "host_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "iv_sessions_visibility": {
-          "name": "iv_sessions_visibility",
-          "value": "\"iv_sessions\".\"visibility\" IN ('private', 'members_only', 'iv_internal', 'is_web_public', 'public')"
         }
       },
       "isRLSEnabled": true

@@ -19,7 +19,6 @@ import {
   ivEntities,
   ivEntityMembers,
   ivProfileExtensions,
-  ivSessions,
   ivTransactions,
   profilePrograms,
   programFeatures,
@@ -241,11 +240,6 @@ describe("Intentional Ventures (IV) platform API", () => {
       })
       .returning({ id: ivEntities.id });
 
-    await db.insert(ivSessions).values({
-      programId: ivProgramId,
-      title: "Cascade Session",
-      startsAt: new Date(),
-    });
     await db.insert(ivDecisions).values({
       programId: ivProgramId,
       summary: "Cascade Decision",
@@ -262,7 +256,6 @@ describe("Intentional Ventures (IV) platform API", () => {
     await db.update(profilePrograms).set({ leftAt: new Date() }).where(eq(profilePrograms.programId, ivProgramId));
     expect(await deleteProgram(ivProgramId)).toEqual({ ok: true });
     expect(await db.select().from(ivEntities).where(eq(ivEntities.programId, ivProgramId))).toEqual([]);
-    expect(await db.select().from(ivSessions).where(eq(ivSessions.programId, ivProgramId))).toEqual([]);
     expect(await db.select().from(ivDecisions).where(eq(ivDecisions.programId, ivProgramId))).toEqual([]);
     expect(await db.select().from(ivTransactions).where(eq(ivTransactions.programId, ivProgramId))).toEqual([]);
     expect(await db.select().from(ivProfileExtensions).where(eq(ivProfileExtensions.programId, ivProgramId))).toEqual(

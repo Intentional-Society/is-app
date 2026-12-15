@@ -15,11 +15,11 @@ export default async function IVMeetingsPage() {
   if (!meetingsRes.ok) throw new Error(`Failed to load IV meetings: ${meetingsRes.status}`);
   if (!entitiesRes.ok) throw new Error(`Failed to load IV entities: ${entitiesRes.status}`);
 
-  const [{ viewer, sessions, decisions }, { entities }] = await Promise.all([meetingsRes.json(), entitiesRes.json()]);
+  const [{ viewer, events, decisions }, { entities }] = await Promise.all([meetingsRes.json(), entitiesRes.json()]);
 
   return (
     <MeetingsClient
-      initialSessions={sessions}
+      initialEvents={events}
       initialDecisions={decisions}
       entities={entities}
       viewer={viewer}
