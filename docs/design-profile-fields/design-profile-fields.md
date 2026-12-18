@@ -23,7 +23,7 @@ Answers must be queryable with plain SQL ("which IV participants are at seed sta
 - A general survey or form builder (one-off forms, repeated submissions, anonymous responses). These are profile fields: one current answer per person per field.
 - A drag-and-drop canvas, conditional logic, field validation beyond type and required, or field types other than the four above.
 - Fields shown to signed-out visitors. The app is behind sign-in.
-- Changing IV's `iv_profile_extensions` or `iv_role`.
+- Changing `iv_profile_extensions` beyond retiring `iv_role` (see Decisions).
 
 ## Anti-goals
 
@@ -37,12 +37,14 @@ These would make it a failure even if it works:
 
 Two levels, kept distinct:
 
-| Role           | Stored as                                | Scope                               | Set by                                      |
-| -------------- | ---------------------------------------- | ----------------------------------- | ------------------------------------------- |
-| Site admin     | `profiles.is_admin` (existing)           | Whole app                           | Site admins (existing)                      |
-| Program leader | `profile_programs.role = 'leader'` (new) | One program; any number per program | Site admins only, on `/admin/programs/[id]` |
+| Role           | Stored as                                | Scope                               | Set by                                                                               |
+| -------------- | ---------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------ |
+| Site admin     | `profiles.is_admin` (existing)           | Whole app                           | Site admins (existing)                                                               |
+| Program leader | `profile_programs.role = 'leader'` (new) | One program; any number per program | Site admins, or that program's leaders, on its manage page or `/admin/programs/[id]` |
 
-A leader is also a participant: the role lives on their `profile_programs` row. Leaving the program (`left_at` set) ends both: the leave path resets `role` to `participant`, so rejoining through self-serve Join (which clears `left_at` on the same row, `src/server/programs.ts`) never restores leadership. Only a site admin makes someone a leader again.
+A leader is also a participant: the role lives on their `profile_programs` row. Leaving the program (`left_at` set) ends both: the leave path resets `role` to `participant`, so rejoining through self-serve Join (which clears `left_at` on the same row, `src/server/programs.ts`) never restores leadership. Only a site admin or a current leader of that program can make them a leader again.
+
+Leaders appoint and remove leaders within their own program, including stepping down themselves; they can't touch another program's roles. A program may be left with no leaders: site admins can always appoint one.
 
 ## Approaches considered
 
@@ -230,7 +232,7 @@ The page is built so other leader tools can be added as sections later.
 
 ### `/admin/programs/[id]` (existing)
 
-The roster gains a **Leader** toggle per participant (site admins only), and a link to the manage page.
+The roster gains a **Leader** toggle per participant, and a link to the manage page. The same toggle appears for leaders in a **Leaders** list on the manage page (participants of that program only).
 
 ### `/me` (existing)
 
@@ -255,7 +257,7 @@ Under the existing Hono app (`src/server/api.ts`), all behind `requireAuth`, wit
 | `GET /api/members/:profileId/profile-fields`                         | any member        | The subject's answers the viewer may view, grouped by program |
 | `PUT /api/programs/:id/profile-fields/:fieldId/values/:profileId`    | per grid (Edit)   | Set an answer (text, option id, or option id list)            |
 | `DELETE /api/programs/:id/profile-fields/:fieldId/values/:profileId` | per grid (Delete) | Clear an answer                                               |
-| `PATCH /api/admin/programs/:id/participants/:profileId`              | site admins       | Set `role`                                                    |
+| `PATCH /api/programs/:id/participants/:profileId/role`               | managers          | Set `role` (participant or leader) for an active participant  |
 
 A forbidden action returns `403`; a missing, archived or other-program field returns `404`. Clients call these through `apiClient`.
 
@@ -275,6 +277,10 @@ Static mockups, not app code. Source: `mockups.html` in this folder; each PNG is
 
 ![Manage page](manage.png)
 
+**Manage page — Leaders tab** (leaders and site admins appoint or remove leaders)
+
+![Leaders tab on the manage page](leaders.png)
+
 **Permission grid — View auto-ticked when Edit or Delete is ticked**
 
 ![Permission grid](grid.png)
@@ -291,10 +297,18 @@ Static mockups, not app code. Source: `mockups.html` in this folder; each PNG is
 
 ![Admin roster with leader toggle](admin.png)
 
-## Open questions for the owner
+## Decisions (2026-12-12)
 
-1. **Edit vs Delete on partial clears.** Can someone with Edit but not Delete empty a text answer or untick every choice? Proposed: Edit may change an answer but not leave it empty; emptying it needs Delete. This decides the `PUT` checks and their tests.
-2. **IV's existing admins.** Should holders of `iv_role = 'admin'` become leaders of the IV program by a one-time data copy when this ships, or should site admins pick IV's leaders by hand? Proposed: one-time copy, keeping IV-specific code out of `canManageProgram`.
+1. **Edit vs Delete.** Edit may change an answer but never leave it blank: a `PUT` that would empty a text answer, or leave a choice field with no option selected, is rejected (`400`) unless it comes through `DELETE`, which needs the Delete permission.
+2. **IV's `iv_role` is retired in favour of the program leader role.** Holders of `iv_role = 'admin'` become leaders of the IV program (`profile_programs.role = 'leader'`), and IV's admin tier (`isIVAdmin` in `src/server/iv/access.ts`) reads the generic leader role instead of `iv_role`. The column is then dropped. `iv_profile_extensions` keeps `headline` and `dashboard_config`. This work lives on the `IV-setup` branch; see "Retiring `iv_role`" below.
+
+## Retiring `iv_role`
+
+`iv_role` exists only on the unmerged `IV-setup` branch (migration `0020`); `main` and production have no IV tables yet (the IV-setup `prod:db:expand` run from 2026-12-04 is still waiting for approval). So the switch is a code change, not a production data migration:
+
+- Ship `profile_programs.role` to `main` first, on its own.
+- On `IV-setup`, after rebasing onto that: `isIVAdmin = isSiteAdmin || (isParticipant && role = 'leader')`; the `/iv/system` admin panel's Make Admin / Set Member toggle reads and writes the leader role; drop `iv_role` and its check from `iv_profile_extensions` before `0020` ever reaches production; update `scripts/seed-iv-dev.ts` (Aria becomes an IV leader) and the seven IV functional test files that insert `ivRole: "admin"`.
+- The stale 2026-12-04 expand run must not be approved; it would create `iv_role` in production.
 
 ## Docs to update
 
