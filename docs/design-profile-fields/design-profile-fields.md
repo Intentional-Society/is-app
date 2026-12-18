@@ -10,6 +10,12 @@ Program profile fields let a program's leaders, or a site admin, define their ow
 
 Answers must be queryable with plain SQL ("which IV participants are at seed stage?" is a join), so every answer is a typed row, never JSON.
 
+## Depends on the roles module
+
+Roles and access control are a separate module, specified by James, because arts projects and fund management will need the same building blocks. That module owns program roles (the leader role), who can manage a program, the audiences, the View / Edit / Delete grid and its storage, the active-account rule, closed programs, and retiring IV's `iv_role`.
+
+This spec owns what is specific to profile fields: field types, the answer tables, the field lifecycle, the pages and the answer UI. Sections that start with **Requirement for the roles module** state what profile fields needs from that module, as input to its spec, not as this spec's design. Where the roles module decides differently, it wins and this spec is updated to match. Profile fields can't ship before the parts of the roles module it uses.
+
 ## Goals
 
 - Leaders and site admins define profile fields for a program: text, long text, single choice, multi choice.
@@ -36,7 +42,7 @@ These would make it a failure even if it works:
 
 ## Roles
 
-Two levels, kept distinct:
+> **Requirement for the roles module.** Profile fields needs at least these two levels, kept distinct:
 
 | Role           | Stored as                                | Scope                               | Set by                                                                               |
 | -------------- | ---------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------ |
@@ -50,6 +56,8 @@ Leaders appoint and remove leaders within their own program, including stepping 
 "Program members" in the permission grid means the program's active participants, leaders included. It is an audience, not a third stored role. Everyone else signed in is an IS member, the grid's **Everyone** column.
 
 ### Closed programs
+
+> **Requirement for the roles module.** Profile fields relies on this existing behaviour staying as it is.
 
 Who gets into a program is already decided by `programs.signups_open` (existing). While it is false, the Join button is disabled and `joinProgram` refuses with `signups_closed`; only a site admin adds participants, on `/admin/programs/[id]`. Intentional Ventures runs this way: by invitation only. This spec doesn't change that: leaders appoint leaders among existing participants but don't enroll anyone. A closed program still appears on `/programs`; only its fields and answers are hidden.
 
@@ -72,6 +80,8 @@ Where leaders manage fields:
 All changes are additive and follow expand-contract (`docs/strategy-committing.md`): dispatch `prod:db:expand` before the PR merges. Each new table enables RLS with no policies, like every other table.
 
 ### `profile_programs.role` (new column)
+
+> **Requirement for the roles module.** One way to store the leader role; the roles module decides the actual storage.
 
 ```ts
 role: text("role").notNull().default("participant"),
@@ -133,6 +143,8 @@ Which value column a row uses, and that a `single_choice` answer has at most one
 
 ### `profile_field_permissions`
 
+> **Requirement for the roles module.** The grid's storage. If the roles module provides a generic grant table for any object (a field, an arts project, a fund), profile fields uses that instead of this table.
+
 One row per checked box.
 
 | Column     | Type                                   | Notes                                                  |
@@ -160,6 +172,8 @@ SELECT audience FROM profile_field_permissions WHERE field_id = $1 AND action = 
 ```
 
 ## Permissions
+
+> **Requirement for the roles module.** This whole section is what profile fields needs the permission rules to do. The roles module specifies and builds them; profile fields calls them and does not implement its own.
 
 ### Audiences
 
@@ -215,7 +229,7 @@ Everyone in the program can read; the person and admins can change. Everyone is 
 
 `canManageProgram(userId, programId)` is true for site admins (not E2E-capped) and for active leaders of that program, and false for anyone whose account is deactivated (`profiles.deactivated_at` set), admin or leader. A deactivated leader keeps the role on their row but can't use it until reactivated. It gates every field, option and permission write and the manage page. Leaders may set any of the 15 checkboxes on their program's fields, including the Admin column.
 
-One server module owns these rules (`src/server/profile-fields.ts`), and every route goes through it, so UI and API can't disagree.
+One server module owns these rules (the roles module's, not `src/server/profile-fields.ts`), and every route goes through it, so UI and API can't disagree.
 
 ## Field lifecycle
 
@@ -253,6 +267,8 @@ The page is built so other leader tools can be added as sections later.
 
 ### `/admin/programs/[id]` (existing)
 
+> **Requirement for the roles module.** Appointing leaders, and the screens for it, belong to the roles module.
+
 The roster gains a **Leader** toggle per participant, and a link to the manage page. The same toggle appears for leaders in a **Leaders** list on the manage page (participants of that program only).
 
 ### `/me` (existing)
@@ -278,7 +294,7 @@ Under the existing Hono app (`src/server/api.ts`), all behind `requireAuth`, wit
 | `GET /api/members/:profileId/profile-fields`                         | any member        | The subject's answers the viewer may view, grouped by program |
 | `PUT /api/programs/:id/profile-fields/:fieldId/values/:profileId`    | per grid (Edit)   | Set an answer (text, option id, or option id list)            |
 | `DELETE /api/programs/:id/profile-fields/:fieldId/values/:profileId` | per grid (Delete) | Clear an answer                                               |
-| `PATCH /api/programs/:id/participants/:profileId/role`               | managers          | Set `role` (participant or leader) for an active participant  |
+| `PATCH /api/programs/:id/participants/:profileId/role`               | managers          | Set `role` (participant or leader); roles module, see Roles   |
 
 A missing, archived or other-program field returns `404`, and so does any field the viewer may not view (see "A field you can't view doesn't exist for you"). A field the viewer can see but not act on returns `403`. Clients call these through `apiClient`.
 
@@ -298,7 +314,7 @@ Static mockups, not app code. Source: `mockups.html` in this folder; each PNG is
 
 ![Manage page](manage.png)
 
-**Manage page — Leaders tab** (leaders and site admins appoint or remove leaders)
+**Manage page — Leaders tab** (leaders and site admins appoint or remove leaders; a requirement for the roles module)
 
 ![Leaders tab on the manage page](leaders.png)
 
@@ -325,6 +341,8 @@ Static mockups, not app code. Source: `mockups.html` in this folder; each PNG is
 
 ## Retiring `iv_role`
 
+> **Requirement for the roles module.** Recorded here because profile fields raised it; the roles module owns the switch.
+
 `iv_role` exists only on the unmerged `IV-setup` branch, in migration `0023_add_iv_platform_scaffold.sql` (as of `IV-setup` at `d8ef675`); `main` and production have no IV tables yet. So the switch is a code change, not a production data migration, provided it happens in this order:
 
 1. **Ship `profile_programs.role` to `main` first**, on its own. If `IV-setup` merged first, `iv_role` would reach production and removing it would need its own contract migration.
@@ -341,11 +359,11 @@ Behaviour that changes with it: today `iv_role` survives leaving IV, so a re-enr
 
 ### Open question
 
-**Do IV leaders keep the power to enroll people into IV?** `enrollIVMember` lets an IV admin add any member to IV, bypassing `signups_open`. This spec says only site admins add participants to a closed program and leaders don't enroll anyone. Either IV's enroll route becomes site-admin only, or program leaders gain an enroll power (for IV only, or for every program, which would then belong in this spec). To be decided by the program owners before the `IV-setup` switch.
+**Do IV leaders keep the power to enroll people into IV?** `enrollIVMember` lets an IV admin add any member to IV, bypassing `signups_open`. This spec says only site admins add participants to a closed program and leaders don't enroll anyone. Either IV's enroll route becomes site-admin only, or program leaders gain an enroll power (for IV only, or for every program). The roles module settles it, with the program owners, before the `IV-setup` switch.
 
 ## Docs to update
 
-`docs/design-programs.md` (the leader role), `AGENTS.md` key docs (this file), and a `docs/devjournal.md` entry proposed in chat for approval.
+`AGENTS.md` key docs (this file) and a `docs/devjournal.md` entry proposed in chat for approval. The leader role in `docs/design-programs.md` is the roles module's to document.
 
 ## Left to the builder
 
@@ -353,4 +371,4 @@ Behaviour that changes with it: today `iv_role` survives leaving IV, so a re-enr
 - Reorder interaction (drag handle or up/down buttons).
 - Exact copy and empty states.
 - Whether option and permission writes are separate routes or folded into the field `PATCH`.
-- Migration file naming and the order of PRs (the `role` column can ship first on its own).
+- Migration file naming and the order of PRs, after the roles module's parts land.
