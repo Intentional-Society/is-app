@@ -16,6 +16,7 @@ Answers must be queryable with plain SQL ("which IV participants are at seed sta
 - Participants answer them from their own profile.
 - Every field carries its own permission grid: **View / Edit / Delete** × **Admin / Program Leaders / Program Members / Everyone / User** (15 checkboxes).
 - Programs can have any number of leaders.
+- A closed program's fields stay invisible outside it: a member who can't view a field never learns it exists.
 - Answers live in normalized tables and can be queried and joined in SQL.
 
 ## Non-goals
@@ -45,6 +46,12 @@ Two levels, kept distinct:
 A leader is also a participant: the role lives on their `profile_programs` row. Leaving the program (`left_at` set) ends both: the leave path resets `role` to `participant`, so rejoining through self-serve Join (which clears `left_at` on the same row, `src/server/programs.ts`) never restores leadership. Only a site admin or a current leader of that program can make them a leader again.
 
 Leaders appoint and remove leaders within their own program, including stepping down themselves; they can't touch another program's roles. A program may be left with no leaders: site admins can always appoint one.
+
+"Program members" in the permission grid means the program's active participants, leaders included. It is an audience, not a third stored role. Everyone else signed in is an IS member, the grid's **Everyone** column.
+
+### Closed programs
+
+Who gets into a program is already decided by `programs.signups_open` (existing). While it is false, the Join button is disabled and `joinProgram` refuses with `signups_closed`; only a site admin adds participants, on `/admin/programs/[id]`. Intentional Ventures runs this way: by invitation only. This spec doesn't change that: leaders appoint leaders among existing participants but don't enroll anyone. A closed program still appears on `/programs`; only its fields and answers are hidden.
 
 ## Approaches considered
 
@@ -156,15 +163,17 @@ SELECT audience FROM profile_field_permissions WHERE field_id = $1 AND action = 
 
 ### Audiences
 
-For a viewer looking at a subject's answer to a field of program P, the viewer belongs to:
+Only an active account sees anything. Every route is behind `requireAuth`, so signed-out visitors get nothing, and a viewer whose profile is deactivated (`profiles.deactivated_at` set) belongs to no audience at all, not even **self**: every field read and write returns `404` until the account is reactivated.
 
-- **everyone** — always (every signed-in member).
+For an active viewer looking at a subject's answer to a field of program P, the viewer belongs to:
+
+- **everyone** — always (every signed-in member with an active account).
 - **self** — viewer is the subject.
 - **member** — viewer has an active `profile_programs` row for P (`left_at IS NULL`, P not archived). Leaders count as members.
 - **leader** — viewer's active row for P has `role = 'leader'`.
 - **admin** — viewer's `profiles.is_admin` is true, and the viewer is not an E2E-capped account (`isE2EAccount`).
 
-An action is allowed when any of the viewer's audiences has that action checked. Admins get no implicit bypass on answers: the Admin column decides, which matches the existing program-feature rule that admins get no bypass.
+An action is allowed when any of the viewer's audiences has that action checked. The grid's columns read **Admin, Leaders, Program members, Everyone, The person**; the stored audience values stay `admin`, `leader`, `member`, `everyone`, `self`. Admins get no implicit bypass on answers: the Admin column decides, which matches the existing program-feature rule that admins get no bypass.
 
 ### Actions
 
@@ -178,17 +187,29 @@ The grid editor auto-checks View when Edit or Delete is checked for the same aud
 
 A subject's answers for P are shown only while the subject is an active participant of P. When someone leaves, their answers stay in the database (queryable in SQL) and reappear if they rejoin. There is no export screen in this version.
 
-Hidden members (`profiles.hidden`) stay invisible to non-admins, as everywhere else.
+Hidden members (`profiles.hidden`) stay invisible to non-admins, as everywhere else. The same goes for deactivated members (`profiles.deactivated_at` set): their answers are shown only to admins (through the Admin column), never to leaders, program members or Everyone, and they stay in the database, reappearing if the account is reactivated.
+
+### A field you can't view doesn't exist for you
+
+A viewer who has no View on a field (through any audience) and can't manage its program gets nothing that reveals it: not its label, help text, type, options or grid, and not a count of fields.
+
+- Reads return only fields the viewer may view; the rest are left out, not marked hidden.
+- A write or delete on such a field returns `404`, the same as a missing field, never `403`.
+- `/programs/[slug]/manage` and the manager-only routes return `404` to non-managers.
+- A program section on `/me` or `/members/[id]` appears only if the viewer may view at least one of its fields there.
+- The "who can read it" note on `/me` is shown only to the person answering and managers.
+
+`403` is kept for a viewer who can see a field but lacks the action (a program member trying to edit someone else's answer).
 
 ### Defaults for a new field
 
-|        | Admin | Leaders | Members | Everyone | User |
-| ------ | ----- | ------- | ------- | -------- | ---- |
-| View   | ✓     | ✓       | ✓       |          | ✓    |
-| Edit   | ✓     |         |         |          | ✓    |
-| Delete | ✓     |         |         |          | ✓    |
+|        | Admin | Leaders | Program members | Everyone | The person |
+| ------ | ----- | ------- | --------------- | -------- | ---------- |
+| View   | ✓     | ✓       | ✓               |          | ✓          |
+| Edit   | ✓     |         |                 |          | ✓          |
+| Delete | ✓     |         |                 |          | ✓          |
 
-Everyone in the program can read; the person and admins can change.
+Everyone in the program can read; the person and admins can change. Everyone is off by default, so a new field is invisible to IS members outside the program until a manager ticks it.
 
 ### Managing fields
 
@@ -222,10 +243,10 @@ Edit field
   Label [Venture stage        ]  Help text [               ]
   Type  (single choice ▾)        [x] Required
   Options  ≡ Idea  ≡ Seed  ≡ Growth   [+ option]
-  Permissions      Admin  Leaders  Members  Everyone  User
-     View           [x]    [x]      [x]      [ ]      [x]
-     Edit           [x]    [ ]      [ ]      [ ]      [x]
-     Delete         [x]    [ ]      [ ]      [ ]      [x]
+  Permissions   Admin  Leaders  Program members  Everyone  The person
+     View        [x]    [x]          [x]           [ ]        [x]
+     Edit        [x]    [ ]          [ ]           [ ]        [x]
+     Delete      [x]    [ ]          [ ]           [ ]        [x]
 ```
 
 The page is built so other leader tools can be added as sections later.
@@ -259,14 +280,14 @@ Under the existing Hono app (`src/server/api.ts`), all behind `requireAuth`, wit
 | `DELETE /api/programs/:id/profile-fields/:fieldId/values/:profileId` | per grid (Delete) | Clear an answer                                               |
 | `PATCH /api/programs/:id/participants/:profileId/role`               | managers          | Set `role` (participant or leader) for an active participant  |
 
-A forbidden action returns `403`; a missing, archived or other-program field returns `404`. Clients call these through `apiClient`.
+A missing, archived or other-program field returns `404`, and so does any field the viewer may not view (see "A field you can't view doesn't exist for you"). A field the viewer can see but not act on returns `403`. Clients call these through `apiClient`.
 
 Replacing a multi-choice answer is a delete plus inserts. Write it as one SQL statement (a data-modifying CTE) rather than a multi-statement transaction; see `docs/strategy-db-transactions.md` for why.
 
 ## Seed and tests
 
 - `scripts/seed-dev.json` / `seed-dev.ts`: make Aria Chen a leader of Intentional Ventures and give IV a few sample fields of each type with answers, so the feature is visible after `npm run seed:dev`.
-- Functional tests: the audience resolver (each audience, leaders as members, left participants, archived programs, E2E-capped admins, hidden members), each route's allow/deny, the field lifecycle rules, and the database constraints.
+- Functional tests: the audience resolver (each audience, leaders as members, left participants, archived programs, E2E-capped admins, hidden members, deactivated subjects shown only to admins), each route's allow/deny, that a deactivated viewer and an outsider to a closed program each get `404` and no field metadata from every read and write route, the field lifecycle rules, and the database constraints.
 - E2E runs against Vercel previews that share the production database, and no E2E account is a leader or has a program to configure (the E2E admin is capped to read-only routes). So leader and field-management flows are covered by functional tests against the local database only, and this feature adds no E2E spec that writes program data. A later E2E (a seeded test program plus a leader account in `src/server/test-reset.ts`) is a separate decision for the team.
 
 ## Mockups
