@@ -1,6 +1,6 @@
 # Design — Program profile fields
 
-Status: draft for approval (2026-12-12).
+Status: draft for approval. Last updated 2026-12-18.
 
 ## Intent
 
