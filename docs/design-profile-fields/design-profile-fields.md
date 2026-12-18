@@ -170,7 +170,7 @@ For an active viewer looking at a subject's answer to a field of program P, the 
 - **everyone** — always (every signed-in member with an active account).
 - **self** — viewer is the subject.
 - **member** — viewer has an active `profile_programs` row for P (`left_at IS NULL`, P not archived). Leaders count as members.
-- **leader** — viewer's active row for P has `role = 'leader'`.
+- **leader** — viewer's active row for P has `role = 'leader'` (and, like every audience, the viewer's account is active).
 - **admin** — viewer's `profiles.is_admin` is true, and the viewer is not an E2E-capped account (`isE2EAccount`).
 
 An action is allowed when any of the viewer's audiences has that action checked. The grid's columns read **Admin, Leaders, Program members, Everyone, The person**; the stored audience values stay `admin`, `leader`, `member`, `everyone`, `self`. Admins get no implicit bypass on answers: the Admin column decides, which matches the existing program-feature rule that admins get no bypass.
@@ -213,7 +213,7 @@ Everyone in the program can read; the person and admins can change. Everyone is 
 
 ### Managing fields
 
-`canManageProgram(userId, programId)` is true for site admins (not E2E-capped) and for active leaders of that program. It gates every field, option and permission write and the manage page. Leaders may set any of the 15 checkboxes on their program's fields, including the Admin column.
+`canManageProgram(userId, programId)` is true for site admins (not E2E-capped) and for active leaders of that program, and false for anyone whose account is deactivated (`profiles.deactivated_at` set), admin or leader. A deactivated leader keeps the role on their row but can't use it until reactivated. It gates every field, option and permission write and the manage page. Leaders may set any of the 15 checkboxes on their program's fields, including the Admin column.
 
 One server module owns these rules (`src/server/profile-fields.ts`), and every route goes through it, so UI and API can't disagree.
 
@@ -325,11 +325,23 @@ Static mockups, not app code. Source: `mockups.html` in this folder; each PNG is
 
 ## Retiring `iv_role`
 
-`iv_role` exists only on the unmerged `IV-setup` branch (migration `0020`); `main` and production have no IV tables yet (the IV-setup `prod:db:expand` run from 2026-12-04 is still waiting for approval). So the switch is a code change, not a production data migration:
+`iv_role` exists only on the unmerged `IV-setup` branch, in migration `0023_add_iv_platform_scaffold.sql` (as of `IV-setup` at `d8ef675`); `main` and production have no IV tables yet. So the switch is a code change, not a production data migration, provided it happens in this order:
 
-- Ship `profile_programs.role` to `main` first, on its own.
-- On `IV-setup`, after rebasing onto that: `isIVAdmin = isSiteAdmin || (isParticipant && role = 'leader')`; the `/iv/system` admin panel's Make Admin / Set Member toggle reads and writes the leader role; drop `iv_role` and its check from `iv_profile_extensions` before `0020` ever reaches production; update `scripts/seed-iv-dev.ts` (Aria becomes an IV leader) and the seven IV functional test files that insert `ivRole: "admin"`.
-- The stale 2026-12-04 expand run must not be approved; it would create `iv_role` in production.
+1. **Ship `profile_programs.role` to `main` first**, on its own. If `IV-setup` merged first, `iv_role` would reach production and removing it would need its own contract migration.
+2. **Cancel the stale expand run.** `prod:db:expand` run `47428237101`, dispatched 2026-12-04, is still waiting for approval; approving it would create `iv_role` in production. Cancel it rather than leave it pending.
+3. **On `IV-setup`, after rebasing onto that,** switch to the leader role. `isIVAdmin` stays as a flag (about twenty IV files only read it) but is computed as `isSiteAdmin || (isParticipant && role = 'leader')`, and false for a deactivated account (today `resolveIVViewer` reads `deactivated_at` but ignores it). The files that change:
+   - `src/server/iv/schema.ts` and `0023`: drop `iv_role` and the `iv_profile_extensions_role` check before `0023` reaches production.
+   - `src/server/iv/access.ts`: the `isIVAdmin` rule above.
+   - `src/server/iv/admin.ts` (`listIVAdminMembers`, `enrollIVMember`, `updateIVMemberRole`) and `src/server/iv/treasury-routes.ts` (`/admin/members` enroll and role routes): read and write `profile_programs.role`, through the same code as the generic role route.
+   - `src/lib/iv/types.ts` (`IVRole`, `IV_ROLES`) and the `/iv/system` panel (`src/components/iv/treasury/iv-admin-panel.tsx`, `system-client.tsx`): Make Admin / Set Member become Make leader / Remove leader.
+   - `scripts/seed-iv-dev.ts`: Aria becomes an IV leader.
+   - The eight IV functional test files that set `ivRole` (`tests/functional/server/iv-*.test.ts`).
+
+Behaviour that changes with it: today `iv_role` survives leaving IV, so a re-enrolled admin is an admin again, and the enroll route can grant admin in the same call. Under the generic role, leaving resets to participant, and leadership is granted only by appointing an existing participant.
+
+### Open question
+
+**Do IV leaders keep the power to enroll people into IV?** `enrollIVMember` lets an IV admin add any member to IV, bypassing `signups_open`. This spec says only site admins add participants to a closed program and leaders don't enroll anyone. Either IV's enroll route becomes site-admin only, or program leaders gain an enroll power (for IV only, or for every program, which would then belong in this spec). To be decided by the program owners before the `IV-setup` switch.
 
 ## Docs to update
 
