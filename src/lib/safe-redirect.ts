@@ -18,6 +18,8 @@ export function safeRedirectPath(next: string | null | undefined, fallback = "/"
   try {
     const parsed = new URL(next, "http://localhost");
     if (parsed.origin !== "http://localhost") return fallback;
+    // Parsing drops dot segments, so `/.//host` comes out as `//host`.
+    if (parsed.pathname.startsWith("//")) return fallback;
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return fallback;

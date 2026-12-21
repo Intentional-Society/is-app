@@ -24,4 +24,11 @@ describe("safeRedirectPath", () => {
     expect(safeRedirectPath("javascript:alert(1)")).toBe("/");
     expect(safeRedirectPath("/iv\nLocation: https://evil.com")).toBe("/");
   });
+
+  it("rejects paths that become protocol-relative once dot segments resolve", () => {
+    for (const next of ["/.//evil.com", "/x/..//evil.com", "/%2e//evil.com", "/./\\evil.com", "/..//evil.com/iv"]) {
+      expect(safeRedirectPath(next)).toBe("/");
+    }
+    expect(safeRedirectPath("/iv/../me")).toBe("/me");
+  });
 });
