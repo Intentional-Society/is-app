@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
-import { IV_DOCUMENT_TYPES, IV_DOCUMENT_VISIBILITIES, type IVDocumentType } from "@/lib/iv/types";
+import { parseAccessInput } from "@/lib/access";
+import { IV_DOCUMENT_TYPES, type IVDocumentType } from "@/lib/iv/types";
 
 import { type ApiVariables, isUuid } from "../auth-middleware";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
@@ -78,14 +79,10 @@ function parseDocumentCreate(body: unknown): Parsed<CreateIVDocumentInput> {
     if (url !== null && typeof url === "object") return url;
     out.externalUrl = url;
   }
-  if (obj.visibility !== undefined) {
-    if (!isOneOf(IV_DOCUMENT_VISIBILITIES, obj.visibility)) return { error: "invalid visibility" };
-    out.visibility = obj.visibility;
-  }
-  if (obj.allowedEntityIds !== undefined) {
-    const ids = parseUuidArray(obj.allowedEntityIds, "allowedEntityIds");
-    if ("error" in ids) return ids;
-    out.allowedEntityIds = ids;
+  if (obj.access !== undefined) {
+    const access = parseAccessInput(obj.access);
+    if (!access) return { error: "invalid access" };
+    out.access = access;
   }
   if (obj.taggedEntityIds !== undefined) {
     const ids = parseUuidArray(obj.taggedEntityIds, "taggedEntityIds");
@@ -127,14 +124,10 @@ function parseDocumentUpdate(body: unknown): Parsed<UpdateIVDocumentInput> {
     if (url !== null && typeof url === "object") return url;
     out.externalUrl = url;
   }
-  if (obj.visibility !== undefined) {
-    if (!isOneOf(IV_DOCUMENT_VISIBILITIES, obj.visibility)) return { error: "invalid visibility" };
-    out.visibility = obj.visibility;
-  }
-  if (obj.allowedEntityIds !== undefined) {
-    const ids = parseUuidArray(obj.allowedEntityIds, "allowedEntityIds");
-    if ("error" in ids) return ids;
-    out.allowedEntityIds = ids;
+  if (obj.access !== undefined) {
+    const access = parseAccessInput(obj.access);
+    if (!access) return { error: "invalid access" };
+    out.access = access;
   }
   if (obj.taggedEntityIds !== undefined) {
     const ids = parseUuidArray(obj.taggedEntityIds, "taggedEntityIds");

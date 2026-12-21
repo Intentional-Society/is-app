@@ -346,6 +346,10 @@ export const events = pgTable(
     location: text("location"),
     status: text("status").notNull().default("draft"),
     visibility: text("visibility").notNull(),
+    // Access keys for who can see the event (docs/design-access-control.md).
+    // Replaces `visibility`, which stays until a contract migration drops it;
+    // until then writers fill both.
+    visibleTo: text("visible_to").array().notNull().default(sql`'{}'::text[]`),
     createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })

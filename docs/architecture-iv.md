@@ -32,7 +32,7 @@ The **Intentional Ventures (IV) Platform** is a modular workspace nested inside 
 | **Messaging**                      | Orange (IS Web) | Planned                                                                                      | **Adapter:** Phase 1 uses IS Web profile links & shared `comments`.                                                             |
 | **Funds & Ventures (Polymorphic)** | Blue (IV)       | Scaffolded (`iv_entities`, `iv_entity_members`, `iv_entity_relations`, `iv_entity_versions`) | Unified polymorphic entities (`fund` \| `venture` \| `org`) with stage, affiliation, visibility, Markdown body & JSONB widgets. |
 | **Meetings & Decision Logs**       | Blue (IV)       | Scaffolded (`iv_events`, `iv_decisions`)                                                     | Cross-tagged to Funds/Ventures via `tagged_entity_ids`; rendered via `DecisionLogWidget`.                                       |
-| **Learning Commons**               | Blue (IV)       | Scaffolded (`iv_documents`)                                                                  | Canonical `.md` storage + keyword search (`ilike` v1) + `entity_restricted` ACLs.                                               |
+| **Learning Commons**               | Blue (IV)       | Scaffolded (`iv_documents`)                                                                  | Canonical `.md` storage + keyword search (`ilike` v1) + `visible_to` access keys.                                               |
 | **Dual-Layer Treasury**            | Blue (IV)       | Scaffolded (`iv_transactions`)                                                               | Separates `is_physical_movement` bank custody from conceptual fund earmarks.                                                    |
 
 ---
@@ -42,13 +42,13 @@ The **Intentional Ventures (IV) Platform** is a modular workspace nested inside 
 All 9 `iv_*` tables live in `src/server/iv/schema.ts`, are re-exported from `src/server/schema.ts`, and follow IS Web rules (RLS enabled with no policies; `timestamptz` UTC end-to-end; `program_id` FK with `ON DELETE CASCADE`, except `iv_events`, which reaches its program through `events`):
 
 - `iv_profile_extensions`: `(profile_id, program_id)` PK, `iv_role` (`member | admin`), `headline`, `dashboard_config` JSONB.
-- `iv_entities`: `program_id`, `entity_type` (`fund | venture | org`), unique `(program_id, slug)`, `title`, `subtitle_or_thesis`, `body_markdown`, `stage` (`idea | proposal | active | closed`), `affiliation` (`internal_iv | external_peripheral`), `visibility`, `widgets` JSONB (`IVWidgetInstance[]`), `metadata` JSONB.
-- `iv_entity_members`: `(entity_id, profile_id)` PK, `role` (`owner | co_host | member | contributor`).
+- `iv_entities`: `program_id`, `entity_type` (`fund | venture | org`), unique `(program_id, slug)`, `title`, `subtitle_or_thesis`, `body_markdown`, `stage` (`idea | proposal | active | closed`), `affiliation` (`internal_iv | external_peripheral`), `visible_to`, `widgets` JSONB (`IVWidgetInstance[]`), `metadata` JSONB.
+- `iv_entity_members`: each row names one member of an entity: a profile, another entity, or a program. `role` (`owner | co_host | member | contributor`); roles other than `member` are for people.
 - `iv_entity_relations`: directed edges (`funded_by | proposed_to | sub_project_of | partners_with`) with `amount`, `status`, and `source_entity_id != target_entity_id`.
 - `iv_entity_versions`: snapshots of `(body_markdown, widgets)` for version history / restore.
-- `iv_events`: the meeting record for an IS Web event (`docs/design-events.md`), keyed by `event_id` → `events.id` (`ON DELETE CASCADE`): `miro_board_url`, `shared_notes_url`, `minutes_markdown`, `recording_url`, `tagged_entity_ids`. The `events` row holds the program, title, times, time zone, location, visibility (`invitees | program | web | public`) and creator. Creating a meeting writes the event, its `iv_events` row and its invitees in one statement: the creator, plus the IV program unless the event is invitees-only. IV lists the IV program's published events, with or without an `iv_events` row.
-- `iv_decisions`: governance decisions with `event_id` (→ `events.id`), `tagged_entity_ids`, `participant_ids`, `visibility`.
-- `iv_documents`: Learning Commons `.md` artifacts with `doc_type`, `external_url`, `storage_path`, `visibility`, `allowed_entity_ids`, `tagged_entity_ids`.
+- `iv_events`: the meeting record for an IS Web event (`docs/design-events.md`), keyed by `event_id` → `events.id` (`ON DELETE CASCADE`): `miro_board_url`, `shared_notes_url`, `minutes_markdown`, `recording_url`, `tagged_entity_ids`. The `events` row holds the program, title, times, time zone, location, `visible_to` and creator. Creating a meeting writes the event, its `iv_events` row and its invitees in one statement: the creator, plus the IV program unless the event is invitees-only. IV lists the IV program's published events, with or without an `iv_events` row.
+- `iv_decisions`: governance decisions with `event_id` (→ `events.id`), `tagged_entity_ids`, `participant_ids`, `visible_to`.
+- `iv_documents`: Learning Commons `.md` artifacts with `doc_type`, `external_url`, `storage_path`, `visible_to`, `tagged_entity_ids`.
 - `iv_transactions`: dual-layer ledger with `transaction_type`, `is_physical_movement`, `amount`, `custodial_account_label`, `steward_id`, `source_entity_id`, `target_entity_id`.
 - Comments use the shared `comments` table, with `commentable_type` set to the target table (`iv_entities | events | iv_documents | iv_decisions`) and replies threaded by `parent_comment_id`.
 
@@ -56,14 +56,14 @@ All 9 `iv_*` tables live in `src/server/iv/schema.ts`, are re-exported from `src
 
 ## 4. Viewer Tiers & Access Control (`src/server/iv/access.ts`)
 
-| Viewer Tier            | How Resolved                                                                 | Visible `iv_entities` / `iv_documents`                                                                             | Special Access                                                           |
-| ---------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `visitor` (signed out) | No Supabase session                                                          | `public` only                                                                                                      | `/iv` Public Homepage + `/api/iv/public` only.                           |
-| `is_member`            | Signed-in IS Web user, not enrolled in IV program                            | `public`, `is_web_public`                                                                                          | Sees public overview & IS-Web-public items; `/iv/system` returns `403`.  |
-| `iv_participant`       | Active `profile_programs` row (`leftAt IS NULL`) for IV program              | `public`, `is_web_public`, `iv_internal`, plus `members_only`/`entity_restricted` where member, plus own `private` | Full `/iv` Dashboard, Funds, Ventures, Meetings, Commons, Treasury view. |
-| `iv_admin`             | Non-E2E-capped `profiles.is_admin` OR (`isParticipant && iv_role = 'admin'`) | All non-`private` (including `entity_restricted` & `members_only`), plus own `private`                             | Global edit & moderation powers across IV workspaces.                    |
+Who sees an entity, decision, document or meeting follows its `visible_to` keys ([design-access-control.md](design-access-control.md)). The tiers below decide which IV pages a viewer can open:
 
-Meetings use the event's own visibility instead (`visibleEventIds`): `public` for everyone, `web` for signed-in members, `program` for IV participants and IV admins, and `invitees` for people on the event's invitee list, directly or through a program they are in.
+| Viewer Tier            | How Resolved                                                                 | Special Access                                                           |
+| ---------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `visitor` (signed out) | No Supabase session                                                          | `/iv` Public Homepage + `/api/iv/public` only.                           |
+| `is_member`            | Signed-in IS Web user, not enrolled in IV program                            | Sees public overview; `/iv/system` returns `403`.                        |
+| `iv_participant`       | Active `profile_programs` row (`leftAt IS NULL`) for IV program              | Full `/iv` Dashboard, Funds, Ventures, Meetings, Commons, Treasury view. |
+| `iv_admin`             | Non-E2E-capped `profiles.is_admin` OR (`isParticipant && iv_role = 'admin'`) | Sees every IV object except creator-only ones; global edit & moderation. |
 
 Note: Site admins flagged as E2E accounts (`isE2EAccount`) are capped so unreviewed branch tests cannot escalate privileges (`src/server/auth-middleware.ts`).
 

@@ -16,19 +16,19 @@ It reads the tables that already record each action. There is no activity log ta
 
 ## Sources
 
-The feed is for IV participants and IV admins. Within it, each item is shown only if the viewer could see what it points at elsewhere in IV; each source calls the same helper that page uses.
+The feed is for IV participants and IV admins. Within it, each item is shown only if the viewer could see what it points at elsewhere in IV, by that object's `visible_to` keys (`canSeeIV`, [design-access-control.md](design-access-control.md)).
 
-| Source key          | Reads                                                 | Person        | Time          | Shown when                                                                                   |
-| ------------------- | ----------------------------------------------------- | ------------- | ------------- | -------------------------------------------------------------------------------------------- |
-| `member_joined`     | `profile_programs` for the IV program, `left_at` null | the member    | `assigned_at` | always                                                                                       |
-| `entity_created`    | `iv_entities`, not archived                           | `created_by`  | `created_at`  | `canViewEntity`                                                                              |
-| `entity_joined`     | `iv_entity_members`                                   | the member    | `joined_at`   | `canViewEntity`; skips the creator's own owner row                                           |
-| `entity_updated`    | `iv_entity_versions`                                  | `edited_by`   | `created_at`  | `canViewEntity`; skips each entity's first version, written at creation                      |
-| `comment_posted`    | shared `comments`, IV `commentable_type`s only        | `author_id`   | `created_at`  | the target's rule as `comments.ts` applies it                                                |
-| `document_added`    | `iv_documents`                                        | `uploaded_by` | `created_at`  | `canViewDocument`                                                                            |
-| `event_scheduled`   | the IV program's published `events`                   | `created_by`  | `created_at`  | `visibleEventIds`                                                                            |
-| `decision_recorded` | `iv_decisions`                                        | `created_by`  | `decided_at`  | `canViewMeetingRecord`                                                                       |
-| `money_moved`       | `iv_transactions`                                     | `created_by`  | `occurred_at` | every viewer (agreed in review); the linked fund or venture is named only if `canViewEntity` |
+| Source key          | Reads                                                 | Person        | Time          | Shown when                                                                                         |
+| ------------------- | ----------------------------------------------------- | ------------- | ------------- | -------------------------------------------------------------------------------------------------- |
+| `member_joined`     | `profile_programs` for the IV program, `left_at` null | the member    | `assigned_at` | always                                                                                             |
+| `entity_created`    | `iv_entities`, not archived                           | `created_by`  | `created_at`  | the entity's keys                                                                                  |
+| `entity_joined`     | `iv_entity_members`                                   | the member    | `joined_at`   | the entity's keys; skips the creator's own owner row                                               |
+| `entity_updated`    | `iv_entity_versions`                                  | `edited_by`   | `created_at`  | the entity's keys; skips each entity's first version, written at creation                          |
+| `comment_posted`    | shared `comments`, IV `commentable_type`s only        | `author_id`   | `created_at`  | the target's rule as `comments.ts` applies it                                                      |
+| `document_added`    | `iv_documents`                                        | `uploaded_by` | `created_at`  | the document's keys                                                                                |
+| `event_scheduled`   | the IV program's published `events`                   | `created_by`  | `created_at`  | the event's keys                                                                                   |
+| `decision_recorded` | `iv_decisions`                                        | `created_by`  | `decided_at`  | the decision's keys                                                                                |
+| `money_moved`       | `iv_transactions`                                     | `created_by`  | `occurred_at` | every viewer (agreed in review); the linked fund or venture is named only if the viewer can see it |
 
 In every source, an item whose person is hidden or deactivated is dropped for viewers who aren't IV admins, as comments already do. A person whose account was deleted shows as "A former member".
 

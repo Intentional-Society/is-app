@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AccessSelect } from "@/components/iv/access-select";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,15 +18,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
-import {
-  IV_DOCUMENT_TYPES,
-  IV_DOCUMENT_VISIBILITIES,
-  type IVDocumentDetail,
-  type IVDocumentType,
-  type IVDocumentVisibility,
-  type IVEntitySummary,
-} from "@/lib/iv/types";
+import { IV_DOCUMENT_TYPES, type IVDocumentDetail, type IVDocumentType, type IVEntitySummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -38,14 +33,6 @@ export const DOCUMENT_TYPE_LABELS: Record<IVDocumentType, string> = {
   pitch_deck: "Pitch Deck",
   article_link: "Article Link",
   uploaded_file: "Uploaded File",
-};
-
-export const DOCUMENT_VISIBILITY_LABELS: Record<IVDocumentVisibility, string> = {
-  private: "Private (Only me)",
-  entity_restricted: "Entity Restricted (Selected Funds/Ventures)",
-  iv_internal: "IV Internal (All IV participants)",
-  is_web_public: "IS Web Public (All IS members)",
-  public: "Public (Anyone)",
 };
 
 function toggleId(current: string[], id: string): string[] {
@@ -67,7 +54,7 @@ export function UploadArtifactDialog({
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [docType, setDocType] = useState<IVDocumentType>("note");
-  const [visibility, setVisibility] = useState<IVDocumentVisibility>("iv_internal");
+  const [visibility, setVisibility] = useState<AccessAudience>("program");
   const [externalUrl, setExternalUrl] = useState("");
   const [markdownContent, setMarkdownContent] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -79,7 +66,7 @@ export function UploadArtifactDialog({
   const resetForm = () => {
     setTitle("");
     setDocType("note");
-    setVisibility("iv_internal");
+    setVisibility("program");
     setExternalUrl("");
     setMarkdownContent("");
     setSelectedFile(null);
@@ -111,8 +98,7 @@ export function UploadArtifactDialog({
             docType,
             markdownContent,
             externalUrl: externalUrl.trim() || null,
-            visibility,
-            allowedEntityIds: visibility === "entity_restricted" ? allowedEntityIds : [],
+            access: { audience: visibility, ...(visibility === "entities" ? { entityIds: allowedEntityIds } : {}) },
             taggedEntityIds,
           },
         }),
@@ -197,22 +183,16 @@ export function UploadArtifactDialog({
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="commons-visibility">Visibility</Label>
-              <select
+              <AccessSelect
                 id="commons-visibility"
                 value={visibility}
-                onChange={(e) => setVisibility(e.target.value as IVDocumentVisibility)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-              >
-                {IV_DOCUMENT_VISIBILITIES.map((v) => (
-                  <option key={v} value={v}>
-                    {DOCUMENT_VISIBILITY_LABELS[v]}
-                  </option>
-                ))}
-              </select>
+                onChange={setVisibility}
+                entitiesLabel="Members of chosen spaces"
+              />
             </div>
           </div>
 
-          {visibility === "entity_restricted" ? (
+          {visibility === "entities" ? (
             <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3">
               <span className="text-xs font-medium text-foreground">
                 Allowed Funds & Ventures (members of selected spaces can view)

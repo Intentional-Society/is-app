@@ -90,7 +90,7 @@ describe("IV meetings & decision logs API", () => {
         slug: uniqueSlug("fund-events"),
         title: "Stewardship Fund",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       })
       .returning({ id: ivEntities.id });
 
@@ -266,7 +266,7 @@ describe("IV meetings & decision logs API", () => {
         slug: uniqueSlug("venture-commons"),
         title: "Commons Venture",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       })
       .returning({ id: ivEntities.id });
 
@@ -300,7 +300,7 @@ describe("IV meetings & decision logs API", () => {
           docType: string;
           eventId: string | null;
           markdownContent: string;
-          visibility: string;
+          access: { audience: string };
           taggedEntityIds: string[];
         };
       }
@@ -308,7 +308,8 @@ describe("IV meetings & decision logs API", () => {
     expect(published).toMatchObject({
       docType: "meeting_summary",
       eventId: event.id,
-      visibility: "private",
+      // The minutes reach the meeting's own audience: its invitees.
+      access: { audience: "custom", entityIds: [] },
       taggedEntityIds: [venture.id],
     });
     expect(published.markdownContent).toContain("Retro Notes");
@@ -323,9 +324,11 @@ describe("IV meetings & decision logs API", () => {
       jsonInit("POST", { docType: "meeting_summary", markdownContent: "Overwrite attempt" }),
     );
     expect(hiddenRes.status).toBe(404);
+    expect((await app.request(`/api/iv/commons/${dbDocs[0].slug}`)).status).toBe(404);
 
-    // Once invited, they can see it but still can't overwrite the published doc (403).
+    // Once invited, they can read the minutes but still can't overwrite them (403).
     await db.insert(eventInvitees).values({ eventId: event.id, profileId: ivOtherMemberUser });
+    expect((await app.request(`/api/iv/commons/${dbDocs[0].slug}`)).status).toBe(200);
     const otherEditRes = await app.request(
       `/api/iv/meetings/events/${event.id}/publish-to-commons`,
       jsonInit("POST", { docType: "meeting_summary", markdownContent: "Overwrite attempt" }),
@@ -354,7 +357,7 @@ describe("IV meetings & decision logs API", () => {
         slug: ventureSlug,
         title: "Decision Venture",
         stage: "proposal",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       })
       .returning({ id: ivEntities.id });
 
@@ -381,7 +384,7 @@ describe("IV meetings & decision logs API", () => {
         eventId: event.id,
         taggedEntityIds: [venture.id],
         participantIds: [ivHostUser, ivOtherMemberUser],
-        visibility: "iv_internal",
+        access: { audience: "program" },
       }),
     );
     expect(decisionRes.status).toBe(201);

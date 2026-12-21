@@ -14,6 +14,10 @@ import {
 import { eventInvitees, events } from "../src/server/schema.js";
 
 const IV_PROGRAM_ID = "00000000-0000-0000-0000-0000000000a7";
+// Access keys (docs/design-access-control.md).
+const PUBLIC = ["public"];
+const WEB = ["web"];
+const IV = [`program:${IV_PROGRAM_ID}`];
 
 const ARIA_ID = "00000000-0000-0000-0000-000000000001";
 const MARCUS_ID = "00000000-0000-0000-0000-000000000002";
@@ -99,7 +103,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
         "## Investment Thesis\n\nThis pool funds small, high-leverage storytelling and documentation experiments that help the wider network learn from real practice.",
       stage: "active",
       affiliation: "internal_iv",
-      visibility: "public",
+      visibleTo: PUBLIC,
       widgets: defaultFundWidgets(),
       metadata: {
         currency: "USD",
@@ -121,7 +125,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       bodyMarkdown: "## Pool Scope\n\nCurrently forming its steward circle and decision criteria for Q1 micro-grants.",
       stage: "proposal",
       affiliation: "internal_iv",
-      visibility: "iv_internal",
+      visibleTo: IV,
       widgets: defaultFundWidgets(),
       metadata: {
         currency: "USD",
@@ -143,7 +147,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
         "## What We Are Building\n\nCommons Atlas synthesizes interviews, transcripts, and field notes into an open, queryable archive.",
       stage: "active",
       affiliation: "internal_iv",
-      visibility: "public",
+      visibleTo: PUBLIC,
       widgets: defaultVentureWidgets(),
       metadata: {
         fundingGoal: 12000,
@@ -164,7 +168,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
         "## Proposal Summary\n\nSeeking seed funding for a 12-week facilitator cohort with open-source curriculum notes.",
       stage: "proposal",
       affiliation: "internal_iv",
-      visibility: "iv_internal",
+      visibleTo: IV,
       widgets: defaultVentureWidgets(),
       metadata: {
         fundingGoal: 8000,
@@ -185,7 +189,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
         "## External Peripheral Project\n\nConnected to Intentional Ventures via Søren for mutual learning on container design and shared governance.",
       stage: "active",
       affiliation: "external_peripheral",
-      visibility: "is_web_public",
+      visibleTo: WEB,
       widgets: defaultVentureWidgets(),
       metadata: {
         revenueGenerating: true,
@@ -200,6 +204,8 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
 
   const memberRows = [
     { entityId: FUND_STORY_ID, profileId: ARIA_ID, role: "owner", joinedAt: daysAgo(40) },
+    // A group member: the fund's stewards share the venture's member access.
+    { entityId: VENTURE_ATLAS_ID, memberEntityId: FUND_STORY_ID, role: "member", joinedAt: daysAgo(29) },
     { entityId: FUND_STORY_ID, profileId: LEILA_ID, role: "co_host", joinedAt: daysAgo(39) },
     { entityId: FUND_SEED_ID, profileId: MARCUS_ID, role: "owner", joinedAt: daysAgo(34) },
     { entityId: VENTURE_ATLAS_ID, profileId: LEILA_ID, role: "owner", joinedAt: daysAgo(30) },
@@ -209,11 +215,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
   ];
   total += memberRows.length;
   inserted += (
-    await db
-      .insert(ivEntityMembers)
-      .values(memberRows)
-      .onConflictDoNothing()
-      .returning({ id: ivEntityMembers.entityId })
+    await db.insert(ivEntityMembers).values(memberRows).onConflictDoNothing().returning({ id: ivEntityMembers.id })
   ).length;
 
   const relationRows = [
@@ -258,6 +260,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       location: "https://meet.example.org/iv-monthly",
       status: "published",
       visibility: "public",
+      visibleTo: PUBLIC,
       createdBy: ARIA_ID,
       createdAt: daysAgo(2),
     },
@@ -271,6 +274,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       timeZone: "Europe/London",
       status: "published",
       visibility: "program",
+      visibleTo: [`event:${EVENT_2_ID}`, ...IV],
       createdBy: LEILA_ID,
       createdAt: daysAgo(14),
     },
@@ -310,7 +314,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       eventId: EVENT_2_ID,
       taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
       participantIds: [ARIA_ID, LEILA_ID, PRIYA_ID],
-      visibility: "iv_internal",
+      visibleTo: IV,
       createdBy: ARIA_ID,
       decidedAt: daysAgo(10),
     },
@@ -321,7 +325,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       rationale: "Keeps fiscal sponsor bank custody clearly separated from programmatic fund earmarks.",
       taggedEntityIds: [FUND_STORY_ID, FUND_SEED_ID],
       participantIds: [ARIA_ID, MARCUS_ID],
-      visibility: "iv_internal",
+      visibleTo: IV,
       createdBy: ARIA_ID,
       decidedAt: daysAgo(25),
     },
@@ -333,7 +337,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       eventId: EVENT_1_ID,
       taggedEntityIds: [],
       participantIds: [ARIA_ID, LEILA_ID],
-      visibility: "public",
+      visibleTo: PUBLIC,
       createdBy: ARIA_ID,
       decidedAt: daysAgo(3),
     },
@@ -352,8 +356,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       docType: "story",
       markdownContent:
         "# Why We Built a Shared Learning Commons\n\nEvery fund and venture generates insights that usually disappear into scattered docs. Storing canonical Markdown alongside clear access boundaries keeps collective intelligence searchable and portable.",
-      visibility: "public",
-      allowedEntityIds: [],
+      visibleTo: PUBLIC,
       taggedEntityIds: [VENTURE_ATLAS_ID],
       uploadedBy: LEILA_ID,
       createdAt: daysAgo(12),
@@ -366,8 +369,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       docType: "meeting_summary",
       markdownContent:
         "# Meeting Summary\n\n- Confirmed $6,000 initial disbursement to Commons Atlas.\n- Next check-in scheduled in 30 days.",
-      visibility: "iv_internal",
-      allowedEntityIds: [],
+      visibleTo: IV,
       taggedEntityIds: [FUND_STORY_ID, VENTURE_ATLAS_ID],
       eventId: EVENT_2_ID,
       uploadedBy: ARIA_ID,
@@ -381,8 +383,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       docType: "note",
       markdownContent:
         "# Restricted Steward Notes\n\nInternal fiscal sponsor reconciliation instructions for Story & Culture Fund stewards only.",
-      visibility: "entity_restricted",
-      allowedEntityIds: [FUND_STORY_ID],
+      visibleTo: [`entity:${FUND_STORY_ID}`],
       taggedEntityIds: [FUND_STORY_ID],
       uploadedBy: ARIA_ID,
       createdAt: daysAgo(8),

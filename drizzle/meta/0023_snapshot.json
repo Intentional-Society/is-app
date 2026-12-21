@@ -1,5 +1,5 @@
 {
-  "id": "141ebfb9-7a99-4a89-8ca0-78b729bc0472",
+  "id": "b1c17d61-e218-43ca-b0fd-70892e89c174",
   "prevId": "d0b871bd-8e83-4c52-ae9e-3dac5c3ab1e7",
   "version": "7",
   "dialect": "postgresql",
@@ -329,6 +329,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "visible_to": {
+          "name": "visible_to",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "created_by": {
           "name": "created_by",
@@ -682,12 +689,12 @@
           "notNull": true,
           "default": "'{}'::uuid[]"
         },
-        "visibility": {
-          "name": "visibility",
-          "type": "text",
+        "visible_to": {
+          "name": "visible_to",
+          "type": "text[]",
           "primaryKey": false,
           "notNull": true,
-          "default": "'iv_internal'"
+          "default": "'{}'::text[]"
         },
         "created_by": {
           "name": "created_by",
@@ -785,12 +792,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "iv_decisions_visibility": {
-          "name": "iv_decisions_visibility",
-          "value": "\"iv_decisions\".\"visibility\" IN ('private', 'members_only', 'iv_internal', 'is_web_public', 'public')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     },
     "public.iv_documents": {
@@ -848,19 +850,12 @@
           "primaryKey": false,
           "notNull": false
         },
-        "visibility": {
-          "name": "visibility",
-          "type": "text",
+        "visible_to": {
+          "name": "visible_to",
+          "type": "text[]",
           "primaryKey": false,
           "notNull": true,
-          "default": "'iv_internal'"
-        },
-        "allowed_entity_ids": {
-          "name": "allowed_entity_ids",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::uuid[]"
+          "default": "'{}'::text[]"
         },
         "tagged_entity_ids": {
           "name": "tagged_entity_ids",
@@ -988,10 +983,6 @@
         "iv_documents_type": {
           "name": "iv_documents_type",
           "value": "\"iv_documents\".\"doc_type\" IN ('meeting_transcript', 'meeting_summary', 'pitch_deck', 'article_link', 'uploaded_file', 'note', 'story')"
-        },
-        "iv_documents_visibility": {
-          "name": "iv_documents_visibility",
-          "value": "\"iv_documents\".\"visibility\" IN ('private', 'entity_restricted', 'iv_internal', 'is_web_public', 'public')"
         }
       },
       "isRLSEnabled": true
@@ -1070,12 +1061,12 @@
           "notNull": true,
           "default": "'internal_iv'"
         },
-        "visibility": {
-          "name": "visibility",
-          "type": "text",
+        "visible_to": {
+          "name": "visible_to",
+          "type": "text[]",
           "primaryKey": false,
           "notNull": true,
-          "default": "'iv_internal'"
+          "default": "'{}'::text[]"
         },
         "widgets": {
           "name": "widgets",
@@ -1166,21 +1157,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "iv_entities_visibility_idx": {
-          "name": "iv_entities_visibility_idx",
-          "columns": [
-            {
-              "expression": "visibility",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1226,10 +1202,6 @@
         "iv_entities_affiliation": {
           "name": "iv_entities_affiliation",
           "value": "\"iv_entities\".\"affiliation\" IN ('internal_iv', 'external_peripheral')"
-        },
-        "iv_entities_visibility": {
-          "name": "iv_entities_visibility",
-          "value": "\"iv_entities\".\"visibility\" IN ('private', 'members_only', 'iv_internal', 'is_web_public', 'public')"
         }
       },
       "isRLSEnabled": true
@@ -1238,6 +1210,13 @@
       "name": "iv_entity_members",
       "schema": "",
       "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
         "entity_id": {
           "name": "entity_id",
           "type": "uuid",
@@ -1248,7 +1227,19 @@
           "name": "profile_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "member_entity_id": {
+          "name": "member_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "member_program_id": {
+          "name": "member_program_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "role": {
           "name": "role",
@@ -1266,11 +1257,11 @@
         }
       },
       "indexes": {
-        "iv_entity_members_profile_idx": {
-          "name": "iv_entity_members_profile_idx",
+        "iv_entity_members_entity_idx": {
+          "name": "iv_entity_members_entity_idx",
           "columns": [
             {
-              "expression": "profile_id",
+              "expression": "entity_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1308,23 +1299,78 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "iv_entity_members_member_entity_id_iv_entities_id_fk": {
+          "name": "iv_entity_members_member_entity_id_iv_entities_id_fk",
+          "tableFrom": "iv_entity_members",
+          "tableTo": "iv_entities",
+          "columnsFrom": [
+            "member_entity_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "iv_entity_members_member_program_id_programs_id_fk": {
+          "name": "iv_entity_members_member_program_id_programs_id_fk",
+          "tableFrom": "iv_entity_members",
+          "tableTo": "programs",
+          "columnsFrom": [
+            "member_program_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "iv_entity_members_entity_id_profile_id_pk": {
-          "name": "iv_entity_members_entity_id_profile_id_pk",
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "iv_entity_members_profile_entity_unique": {
+          "name": "iv_entity_members_profile_entity_unique",
+          "nullsNotDistinct": false,
           "columns": [
-            "entity_id",
-            "profile_id"
+            "profile_id",
+            "entity_id"
+          ]
+        },
+        "iv_entity_members_member_entity_unique": {
+          "name": "iv_entity_members_member_entity_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "member_entity_id",
+            "entity_id"
+          ]
+        },
+        "iv_entity_members_member_program_unique": {
+          "name": "iv_entity_members_member_program_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "member_program_id",
+            "entity_id"
           ]
         }
       },
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "iv_entity_members_one_member": {
+          "name": "iv_entity_members_one_member",
+          "value": "num_nonnulls(\"iv_entity_members\".\"profile_id\", \"iv_entity_members\".\"member_entity_id\", \"iv_entity_members\".\"member_program_id\") = 1"
+        },
+        "iv_entity_members_no_self": {
+          "name": "iv_entity_members_no_self",
+          "value": "\"iv_entity_members\".\"member_entity_id\" != \"iv_entity_members\".\"entity_id\""
+        },
         "iv_entity_members_role": {
           "name": "iv_entity_members_role",
           "value": "\"iv_entity_members\".\"role\" IN ('owner', 'co_host', 'member', 'contributor')"
+        },
+        "iv_entity_members_group_role": {
+          "name": "iv_entity_members_group_role",
+          "value": "\"iv_entity_members\".\"profile_id\" IS NOT NULL OR \"iv_entity_members\".\"role\" = 'member'"
         }
       },
       "isRLSEnabled": true

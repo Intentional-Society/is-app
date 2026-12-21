@@ -117,7 +117,7 @@ describe("IV portal, dashboard & network map API", () => {
         slug: uniqueSlug("network-fund"),
         title: "Network Fund",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       })
       .returning({ id: ivEntities.id });
 
@@ -129,7 +129,7 @@ describe("IV portal, dashboard & network map API", () => {
         slug: uniqueSlug("private-venture"),
         title: "Secret Venture",
         stage: "idea",
-        visibility: "private",
+        visibleTo: [],
         createdBy: ivAdminUser,
       })
       .returning({ id: ivEntities.id });
@@ -211,7 +211,7 @@ describe("IV portal, dashboard & network map API", () => {
         slug: uniqueSlug("ledger-fund"),
         title: "Live Ledger Fund",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
         metadata: { totalCommitted: 9999, currency: "USD" },
       })
       .returning({ id: ivEntities.id });
@@ -224,7 +224,7 @@ describe("IV portal, dashboard & network map API", () => {
         slug: uniqueSlug("ledger-venture"),
         title: "Live Venture",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       })
       .returning({ id: ivEntities.id });
 

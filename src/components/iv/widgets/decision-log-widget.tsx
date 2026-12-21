@@ -41,7 +41,9 @@ export function DecisionLogWidget({ widget, context }: IVWidgetProps<"decision_l
       return;
     }
 
-    const decisionVisibility = entity.visibility === "members_only" ? "iv_internal" : entity.visibility;
+    // The decision reaches the same audience as the space it is logged on.
+    const { audience, entityIds } = entity.access;
+    const access = audience === "custom" ? { audience: "program" as const } : { audience, entityIds };
 
     setSubmitting(true);
     try {
@@ -51,7 +53,7 @@ export function DecisionLogWidget({ widget, context }: IVWidgetProps<"decision_l
             summary: summary.trim(),
             rationale: rationale.trim() || null,
             taggedEntityIds: [entity.id],
-            visibility: decisionVisibility,
+            access,
           },
         }),
         "Could not log decision.",

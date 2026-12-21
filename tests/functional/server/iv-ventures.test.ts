@@ -80,7 +80,7 @@ describe("IV ventures & Kanban API", () => {
         bodyMarkdown: "# Overview\n\nInitial venture plan.",
         stage: "proposal",
         affiliation: "internal_iv",
-        visibility: "iv_internal",
+        access: { audience: "program" },
         coHostIds: [ivCoHostUser],
         widgets,
         metadata: {
@@ -123,7 +123,7 @@ describe("IV ventures & Kanban API", () => {
         title: externalTitle,
         stage: "active",
         affiliation: "external_peripheral",
-        visibility: "is_web_public",
+        access: { audience: "web" },
       }),
     );
     expect(externalRes.status).toBe(201);
@@ -131,7 +131,7 @@ describe("IV ventures & Kanban API", () => {
     expect(external.entityType).toBe("venture");
     expect(external.affiliation).toBe("external_peripheral");
     expect(external.stage).toBe("active");
-    expect(external.visibility).toBe("is_web_public");
+    expect(external.access.audience).toBe("web");
   });
 
   it("persists Kanban widget column updates via PATCH, records version snapshots, and restores previous versions", async () => {
@@ -243,7 +243,7 @@ describe("IV ventures & Kanban API", () => {
         slug: uniqueSlug("seed-fund"),
         title: "Seed Commons Fund",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       })
       .returning({ id: ivEntities.id });
 

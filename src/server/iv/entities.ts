@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import {
   IV_AFFILIATIONS,
@@ -6,7 +6,6 @@ import {
   IV_MEMBER_ROLES,
   IV_RELATION_STATUSES,
   IV_RELATION_TYPES,
-  IV_VISIBILITIES,
   type IVAffiliation,
   type IVEntityDetail,
   type IVEntityMetadata,
@@ -17,7 +16,6 @@ import {
   type IVMemberRole,
   type IVRelationStatus,
   type IVRelationType,
-  type IVVisibility,
   isIVActivitySource,
 } from "@/lib/iv/types";
 import {
@@ -33,13 +31,14 @@ import { db } from "../db";
 import { events, profiles } from "../schema";
 import {
   canEditEntity,
-  canViewDocument,
-  canViewEntity,
-  listUserEntityMemberships,
+  canSeeIV,
+  ivAccessOf,
+  ivVisibleTo,
+  ivVisibleToFromInput,
   type ResolvedIVViewer,
 } from "./access";
 import { computeEntityFinancials } from "./balances";
-import { filterVisibleEvents, isIVProgramEvent, mapIVEvent, selectIVEvents } from "./meetings";
+import { mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
 import { ivDecisions, ivEntities, ivEntityMembers, ivEntityRelations, ivEntityVersions, ivEvents } from "./schema";
 
 export type ListEntitiesFilter = {
@@ -56,7 +55,8 @@ export type CreateIVEntityInput = {
   bodyMarkdown?: string;
   stage?: IVEntityStage;
   affiliation?: IVAffiliation;
-  visibility?: IVVisibility;
+  // An authoring preset ({ audience, entityIds }); defaults to the program.
+  access?: unknown;
   themeColor?: string | null;
   widgets?: IVWidgetInstance[];
   metadata?: IVEntityMetadata;
@@ -129,13 +129,15 @@ export async function createIVEntity(
   const stage: IVEntityStage = input.stage && isOneOf(IV_ENTITY_STAGES, input.stage) ? input.stage : "idea";
   const affiliation: IVAffiliation =
     input.affiliation && isOneOf(IV_AFFILIATIONS, input.affiliation) ? input.affiliation : "internal_iv";
-  const visibility: IVVisibility =
-    input.visibility && isOneOf(IV_VISIBILITIES, input.visibility) ? input.visibility : "iv_internal";
+  const id = crypto.randomUUID();
+  const visibleTo = await ivVisibleToFromInput(viewer, input.access ?? { audience: "program" }, { selfEntityId: id });
+  if (!visibleTo) return { error: "invalid_input" };
   const bodyMarkdown = input.bodyMarkdown ?? "";
 
   const [created] = await db
     .insert(ivEntities)
     .values({
+      id,
       programId: viewer.programId,
       entityType: input.entityType,
       slug,
@@ -145,7 +147,7 @@ export async function createIVEntity(
       themeColor: input.themeColor?.trim() || null,
       stage,
       affiliation,
-      visibility,
+      visibleTo,
       widgets,
       metadata: input.metadata ?? {},
       createdBy: viewer.userId,
@@ -180,7 +182,7 @@ export async function createIVEntity(
       themeColor: created.themeColor,
       stage: created.stage as IVEntityStage,
       affiliation: created.affiliation as IVAffiliation,
-      visibility: created.visibility as IVVisibility,
+      access: ivAccessOf(viewer, created.visibleTo),
       metadata: created.metadata ?? {},
       ...(created.entityType === "fund"
         ? { financials: financials.funds.get(created.id) }
@@ -204,22 +206,13 @@ export async function listIVEntities(filter: ListEntitiesFilter): Promise<IVEnti
   if (stage) conditions.push(eq(ivEntities.stage, stage));
   if (affiliation) conditions.push(eq(ivEntities.affiliation, affiliation));
 
-  const rows = await db
+  conditions.push(ivVisibleTo(viewer, ivEntities));
+
+  const visible = await db
     .select()
     .from(ivEntities)
     .where(and(...conditions))
     .orderBy(desc(ivEntities.updatedAt));
-
-  const memberEntityIds = await listUserEntityMemberships(viewer.userId);
-  const visible = rows.filter((row) =>
-    canViewEntity({
-      visibility: row.visibility,
-      entityId: row.id,
-      createdBy: row.createdBy,
-      viewer,
-      memberEntityIds,
-    }),
-  );
 
   if (visible.length === 0) return [];
 
@@ -228,9 +221,12 @@ export async function listIVEntities(filter: ListEntitiesFilter): Promise<IVEnti
       .select({ entityId: ivEntityMembers.entityId, total: count() })
       .from(ivEntityMembers)
       .where(
-        inArray(
-          ivEntityMembers.entityId,
-          visible.map((r) => r.id),
+        and(
+          inArray(
+            ivEntityMembers.entityId,
+            visible.map((r) => r.id),
+          ),
+          isNotNull(ivEntityMembers.profileId),
         ),
       )
       .groupBy(ivEntityMembers.entityId),
@@ -250,7 +246,7 @@ export async function listIVEntities(filter: ListEntitiesFilter): Promise<IVEnti
       themeColor: e.themeColor,
       stage: e.stage as IVEntityStage,
       affiliation: e.affiliation as IVAffiliation,
-      visibility: e.visibility as IVEntitySummary["visibility"],
+      access: ivAccessOf(viewer, e.visibleTo),
       metadata: e.metadata ?? {},
       ...(e.entityType === "fund"
         ? { financials: financials.funds.get(e.id) }
@@ -276,20 +272,7 @@ export async function getIVEntityBySlug(
     .from(ivEntities)
     .where(and(eq(ivEntities.programId, viewer.programId), eq(ivEntities.slug, slug), isNull(ivEntities.archivedAt)));
 
-  if (!row) return { error: "not_found" };
-
-  const memberEntityIds = await listUserEntityMemberships(viewer.userId);
-  if (
-    !canViewEntity({
-      visibility: row.visibility,
-      entityId: row.id,
-      createdBy: row.createdBy,
-      viewer,
-      memberEntityIds,
-    })
-  ) {
-    return { error: "not_found" };
-  }
+  if (!row || !canSeeIV(viewer, row)) return { error: "not_found" };
 
   const [memberRows, relationRows, decisionRows, eventRows, financials] = await Promise.all([
     db
@@ -316,12 +299,16 @@ export async function getIVEntityBySlug(
       .from(ivDecisions)
       .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
       .where(
-        and(eq(ivDecisions.programId, viewer.programId), sql`${row.id}::uuid = ANY(${ivDecisions.taggedEntityIds})`),
+        and(
+          eq(ivDecisions.programId, viewer.programId),
+          sql`${row.id}::uuid = ANY(${ivDecisions.taggedEntityIds})`,
+          ivVisibleTo(viewer, ivDecisions),
+        ),
       )
       .orderBy(desc(ivDecisions.decidedAt))
       .limit(20),
     selectIVEvents()
-      .where(and(isIVProgramEvent(viewer.programId), sql`${row.id}::uuid = ANY(${ivEvents.taggedEntityIds})`))
+      .where(and(visibleIVEvents(viewer, viewer.programId), sql`${row.id}::uuid = ANY(${ivEvents.taggedEntityIds})`))
       .orderBy(desc(events.startsAt))
       .limit(20),
     computeEntityFinancials(viewer.programId),
@@ -341,8 +328,6 @@ export async function getIVEntityBySlug(
       slug: string;
       title: string;
       stage: IVEntityStage;
-      visibility: string;
-      createdBy: string | null;
     }
   >();
 
@@ -350,27 +335,15 @@ export async function getIVEntityBySlug(
     const others = await db
       .select()
       .from(ivEntities)
-      .where(and(inArray(ivEntities.id, otherIds), isNull(ivEntities.archivedAt)));
+      .where(and(inArray(ivEntities.id, otherIds), isNull(ivEntities.archivedAt), ivVisibleTo(viewer, ivEntities)));
     for (const o of others) {
-      if (
-        canViewEntity({
-          visibility: o.visibility,
-          entityId: o.id,
-          createdBy: o.createdBy,
-          viewer,
-          memberEntityIds,
-        })
-      ) {
-        otherMap.set(o.id, {
-          id: o.id,
-          entityType: o.entityType as IVEntityType,
-          slug: o.slug,
-          title: o.title,
-          stage: o.stage as IVEntityStage,
-          visibility: o.visibility,
-          createdBy: o.createdBy,
-        });
-      }
+      otherMap.set(o.id, {
+        id: o.id,
+        entityType: o.entityType as IVEntityType,
+        slug: o.slug,
+        title: o.title,
+        stage: o.stage as IVEntityStage,
+      });
     }
   }
 
@@ -398,18 +371,6 @@ export async function getIVEntityBySlug(
     ];
   });
 
-  const visibleDecisions = decisionRows.filter(({ decision }) =>
-    canViewDocument({
-      visibility: decision.visibility,
-      allowedEntityIds: [],
-      uploadedBy: decision.createdBy,
-      viewer,
-      memberEntityIds,
-    }),
-  );
-
-  const visibleEvents = await filterVisibleEvents(viewer, eventRows);
-
   const ventureFin = financials.ventures.get(row.id);
 
   return {
@@ -424,7 +385,7 @@ export async function getIVEntityBySlug(
       themeColor: row.themeColor,
       stage: row.stage as IVEntityStage,
       affiliation: row.affiliation as IVAffiliation,
-      visibility: row.visibility as IVEntityDetail["visibility"],
+      access: ivAccessOf(viewer, row.visibleTo),
       metadata: row.metadata ?? {},
       ...(row.entityType === "fund"
         ? { financials: financials.funds.get(row.id) }
@@ -442,19 +403,19 @@ export async function getIVEntityBySlug(
         joinedAt: m.joinedAt.toISOString(),
       })),
       relations,
-      decisions: visibleDecisions.map(({ decision, authorDisplayName, authorSlug }) => ({
+      decisions: decisionRows.map(({ decision, authorDisplayName, authorSlug }) => ({
         id: decision.id,
         summary: decision.summary,
         rationale: decision.rationale,
         decidedAt: decision.decidedAt.toISOString(),
         eventId: decision.eventId,
         taggedEntityIds: decision.taggedEntityIds,
-        visibility: decision.visibility as IVEntityDetail["decisions"][number]["visibility"],
+        access: ivAccessOf(viewer, decision.visibleTo),
         createdBy: decision.createdBy
           ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug }
           : null,
       })),
-      events: visibleEvents.map(mapIVEvent),
+      events: eventRows.map(mapIVEvent),
       canEdit: canEditEntity({
         role: callerMember?.role ?? null,
         createdBy: row.createdBy,
@@ -472,7 +433,7 @@ export type UpdateIVEntityInput = {
   bodyMarkdown?: string;
   stage?: IVEntityStage;
   affiliation?: IVAffiliation;
-  visibility?: IVVisibility;
+  access?: unknown;
   themeColor?: string | null;
   widgets?: IVWidgetInstance[];
   metadata?: IVEntityMetadata;
@@ -499,19 +460,7 @@ async function loadEntityWithEditCheck(
   }
 
   if (!canEditEntity({ role, createdBy: row.createdBy, viewer })) {
-    const memberSet = await listUserEntityMemberships(viewer.userId);
-    if (
-      !canViewEntity({
-        visibility: row.visibility,
-        entityId: row.id,
-        createdBy: row.createdBy,
-        viewer,
-        memberEntityIds: memberSet,
-      })
-    ) {
-      return { ok: false, error: "not_found" };
-    }
-    return { ok: false, error: "forbidden" };
+    return { ok: false, error: canSeeIV(viewer, row) ? "forbidden" : "not_found" };
   }
 
   return { ok: true, row };
@@ -544,9 +493,10 @@ export async function updateIVEntityBySlug(
     if (!isOneOf(IV_AFFILIATIONS, input.affiliation)) return { error: "invalid_input" };
     updates.affiliation = input.affiliation;
   }
-  if (input.visibility !== undefined) {
-    if (!isOneOf(IV_VISIBILITIES, input.visibility)) return { error: "invalid_input" };
-    updates.visibility = input.visibility;
+  if (input.access !== undefined) {
+    const visibleTo = await ivVisibleToFromInput(viewer, input.access, { selfEntityId: row.id });
+    if (!visibleTo) return { error: "invalid_input" };
+    updates.visibleTo = visibleTo;
   }
   if (input.themeColor !== undefined) updates.themeColor = input.themeColor;
   if (input.widgets !== undefined) updates.widgets = input.widgets;
@@ -579,20 +529,7 @@ export async function listIVEntityVersions(
     .select()
     .from(ivEntities)
     .where(and(eq(ivEntities.programId, viewer.programId), eq(ivEntities.slug, slug), isNull(ivEntities.archivedAt)));
-  if (!row) return { error: "not_found" };
-
-  const memberEntityIds = await listUserEntityMemberships(viewer.userId);
-  if (
-    !canViewEntity({
-      visibility: row.visibility,
-      entityId: row.id,
-      createdBy: row.createdBy,
-      viewer,
-      memberEntityIds,
-    })
-  ) {
-    return { error: "not_found" };
-  }
+  if (!row || !canSeeIV(viewer, row)) return { error: "not_found" };
 
   const versions = await db
     .select({
@@ -670,7 +607,7 @@ export async function upsertIVEntityMember(
       role: input.role,
     })
     .onConflictDoUpdate({
-      target: [ivEntityMembers.entityId, ivEntityMembers.profileId],
+      target: [ivEntityMembers.profileId, ivEntityMembers.entityId],
       set: { role: input.role },
     });
 

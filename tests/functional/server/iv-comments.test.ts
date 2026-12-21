@@ -32,7 +32,7 @@ describe("IV comments in the shared comments table", () => {
           slug: `fund-${randomUUID().slice(0, 8)}`,
           title,
           stage: "active",
-          visibility: "iv_internal",
+          visibleTo: [`program:${programId}`],
         })
         .returning({ id: ivEntities.id })
     )[0].id;

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
+import { accessLabel } from "@/components/iv/access-select";
 import { LocalTime } from "@/components/local-time";
 import { MarkdownInline } from "@/components/markdown";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -191,7 +192,7 @@ export function CommonsClient({
                       {DOCUMENT_TYPE_LABELS[doc.docType]}
                     </span>
                     <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
-                      {doc.visibility}
+                      {accessLabel(doc.access, "Members of chosen spaces")}
                     </span>
                     {doc.storagePath ? (
                       <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-foreground">

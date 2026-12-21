@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AccessSelect, accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
 import { VentureVersionsDialog } from "@/components/iv/ventures/venture-versions-dialog";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
@@ -24,18 +25,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import {
   IV_AFFILIATIONS,
   IV_ENTITY_STAGES,
   IV_MEMBER_ROLES,
-  IV_VISIBILITIES,
   type IVAffiliation,
   type IVEntityDetail,
   type IVEntityStage,
   type IVMemberRole,
-  type IVVisibility,
 } from "@/lib/iv/types";
 import { IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
@@ -134,7 +134,7 @@ export function VentureDetailClient({
   const [editSubtitle, setEditSubtitle] = useState(initialEntity.subtitleOrThesis ?? "");
   const [editStage, setEditStage] = useState<IVEntityStage>(initialEntity.stage);
   const [editAffiliation, setEditAffiliation] = useState<IVAffiliation>(initialEntity.affiliation);
-  const [editVisibility, setEditVisibility] = useState<IVVisibility>(initialEntity.visibility);
+  const [editVisibility, setEditVisibility] = useState<AccessAudience | "custom">(initialEntity.access.audience);
   const [editFundingGoal, setEditFundingGoal] = useState(
     initialEntity.metadata.fundingGoal != null ? String(initialEntity.metadata.fundingGoal) : "",
   );
@@ -176,7 +176,7 @@ export function VentureDetailClient({
       setEditSubtitle(entity.subtitleOrThesis ?? "");
       setEditStage(entity.stage);
       setEditAffiliation(entity.affiliation);
-      setEditVisibility(entity.visibility);
+      setEditVisibility(entity.access.audience);
       setEditFundingGoal(entity.metadata.fundingGoal != null ? String(entity.metadata.fundingGoal) : "");
       setEditRevenueGenerating(Boolean(entity.metadata.revenueGenerating));
       setEditExternalLinks(
@@ -234,7 +234,7 @@ export function VentureDetailClient({
             bodyMarkdown: editBodyMarkdown,
             stage: editStage,
             affiliation: editAffiliation,
-            visibility: editVisibility,
+            ...(editVisibility === "custom" ? {} : { access: { audience: editVisibility } }),
             widgets: editWidgets,
             metadata: {
               fundingGoal: parsedGoal,
@@ -403,7 +403,9 @@ export function VentureDetailClient({
             <span className="rounded-full border border-border px-2 py-0.5">
               {AFFILIATION_LABELS[entity.affiliation]}
             </span>
-            <span className="rounded-full border border-border px-2 py-0.5">Visibility: {entity.visibility}</span>
+            <span className="rounded-full border border-border px-2 py-0.5">
+              Visibility: {accessLabel(entity.access, "This venture's members")}
+            </span>
             {entity.metadata.revenueGenerating ? (
               <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-medium text-primary">
                 Revenue-generating
@@ -490,18 +492,12 @@ export function VentureDetailClient({
 
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="edit-venture-visibility">Visibility</Label>
-                      <select
+                      <AccessSelect
                         id="edit-venture-visibility"
                         value={editVisibility}
-                        onChange={(e) => setEditVisibility(e.target.value as IVVisibility)}
-                        className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                      >
-                        {IV_VISIBILITIES.map((vis) => (
-                          <option key={vis} value={vis}>
-                            {vis}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setEditVisibility}
+                        entitiesLabel="This venture's members"
+                      />
                     </div>
 
                     <div className="flex flex-col gap-1.5">

@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
+import { parseAccessInput } from "@/lib/access";
 import { type EventVisibility, isEventVisibility, isValidTimeZone } from "@/lib/events";
-import { IV_VISIBILITIES, type IVVisibility } from "@/lib/iv/types";
 
 import { type ApiVariables, isUuid } from "../auth-middleware";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
@@ -195,9 +195,8 @@ function parseCreateDecision(body: unknown): Parsed<CreateIVDecisionInput> {
   if (obj.eventId !== undefined && obj.eventId !== null && !isUuid(obj.eventId)) {
     return { error: "eventId must be a UUID or null" };
   }
-  if (obj.visibility !== undefined && !isOneOf(IV_VISIBILITIES, obj.visibility)) {
-    return { error: "invalid visibility" };
-  }
+  const access = obj.access === undefined ? undefined : parseAccessInput(obj.access);
+  if (access === null) return { error: "invalid access" };
 
   let taggedEntityIds: string[] | undefined;
   if (obj.taggedEntityIds !== undefined) {
@@ -220,7 +219,7 @@ function parseCreateDecision(body: unknown): Parsed<CreateIVDecisionInput> {
     eventId: obj.eventId as string | null | undefined,
     taggedEntityIds,
     participantIds,
-    visibility: obj.visibility as IVVisibility | undefined,
+    access,
   };
 }
 

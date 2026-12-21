@@ -1,11 +1,11 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import type { IVEntityStage, IVEntityType, IVNetworkGraph } from "@/lib/iv/types";
 
 import { db } from "../db";
 import { confirmedEdges, hiddenProfileIds, loadNodes } from "../relations-personal";
 import { profilePrograms } from "../schema";
-import { canViewEntity, listUserEntityMemberships, type ResolvedIVViewer } from "./access";
+import { ivVisibleTo, type ResolvedIVViewer } from "./access";
 import { ivEntities, ivEntityMembers } from "./schema";
 
 export async function getIVNetworkGraph(viewer: ResolvedIVViewer, entityId?: string): Promise<IVNetworkGraph> {
@@ -19,12 +19,11 @@ export async function getIVNetworkGraph(viewer: ResolvedIVViewer, entityId?: str
     };
   }
 
-  const [participantRows, memberEntityIds, allEntities] = await Promise.all([
+  const [participantRows, visibleEntities] = await Promise.all([
     db
       .select({ profileId: profilePrograms.profileId })
       .from(profilePrograms)
       .where(and(eq(profilePrograms.programId, viewer.programId), isNull(profilePrograms.leftAt))),
-    listUserEntityMemberships(viewer.userId),
     db
       .select({
         id: ivEntities.id,
@@ -32,38 +31,34 @@ export async function getIVNetworkGraph(viewer: ResolvedIVViewer, entityId?: str
         slug: ivEntities.slug,
         title: ivEntities.title,
         stage: ivEntities.stage,
-        visibility: ivEntities.visibility,
-        createdBy: ivEntities.createdBy,
       })
       .from(ivEntities)
-      .where(and(eq(ivEntities.programId, viewer.programId), isNull(ivEntities.archivedAt)))
+      .where(
+        and(eq(ivEntities.programId, viewer.programId), isNull(ivEntities.archivedAt), ivVisibleTo(viewer, ivEntities)),
+      )
       .orderBy(asc(ivEntities.title)),
   ]);
 
-  const visibleEntities = allEntities.filter((e) =>
-    canViewEntity({
-      visibility: e.visibility,
-      entityId: e.id,
-      createdBy: e.createdBy,
-      viewer,
-      memberEntityIds,
-    }),
-  );
-
+  // People who are members directly; group members are not expanded here.
   const entityMemberRows =
     visibleEntities.length > 0
-      ? await db
-          .select({
-            entityId: ivEntityMembers.entityId,
-            profileId: ivEntityMembers.profileId,
-          })
-          .from(ivEntityMembers)
-          .where(
-            inArray(
-              ivEntityMembers.entityId,
-              visibleEntities.map((e) => e.id),
-            ),
-          )
+      ? (
+          await db
+            .select({
+              entityId: ivEntityMembers.entityId,
+              profileId: ivEntityMembers.profileId,
+            })
+            .from(ivEntityMembers)
+            .where(
+              and(
+                inArray(
+                  ivEntityMembers.entityId,
+                  visibleEntities.map((e) => e.id),
+                ),
+                isNotNull(ivEntityMembers.profileId),
+              ),
+            )
+        ).flatMap((r) => (r.profileId ? [{ entityId: r.entityId, profileId: r.profileId }] : []))
       : [];
 
   const entityMemberMap = new Map<string, string[]>();

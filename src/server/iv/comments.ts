@@ -9,15 +9,8 @@ import { attachAvatarUrls } from "../avatars";
 import { db } from "../db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { comments, events, profiles } from "../schema";
-import {
-  canViewDocument,
-  canViewEntity,
-  listUserEntityMemberships,
-  type ResolvedIVViewer,
-  resolveIVProgram,
-  resolveIVViewer,
-} from "./access";
-import { filterVisibleEvents, isIVProgramEvent, selectIVEvents } from "./meetings";
+import { canSeeIV, type ResolvedIVViewer, resolveIVProgram, resolveIVViewer } from "./access";
+import { isIVProgramEvent } from "./meetings";
 import { ivDecisions, ivDocuments, ivEntities } from "./schema";
 
 const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
@@ -53,7 +46,6 @@ async function canAccessCommentTarget(
   targetId: string,
 ): Promise<boolean> {
   if (!viewer.programId) return false;
-  const memberEntityIds = await listUserEntityMemberships(viewer.userId);
 
   if (targetType === "entity") {
     const [row] = await db
@@ -62,19 +54,15 @@ async function canAccessCommentTarget(
       .where(
         and(eq(ivEntities.id, targetId), eq(ivEntities.programId, viewer.programId), isNull(ivEntities.archivedAt)),
       );
-    if (!row) return false;
-    return canViewEntity({
-      visibility: row.visibility,
-      entityId: row.id,
-      createdBy: row.createdBy,
-      viewer,
-      memberEntityIds,
-    });
+    return Boolean(row) && canSeeIV(viewer, row);
   }
 
   if (targetType === "event") {
-    const rows = await selectIVEvents().where(and(eq(events.id, targetId), isIVProgramEvent(viewer.programId)));
-    return (await filterVisibleEvents(viewer, rows)).length > 0;
+    const [row] = await db
+      .select({ visibleTo: events.visibleTo, createdBy: events.createdBy })
+      .from(events)
+      .where(and(eq(events.id, targetId), isIVProgramEvent(viewer.programId)));
+    return Boolean(row) && canSeeIV(viewer, row);
   }
 
   if (targetType === "document") {
@@ -82,28 +70,14 @@ async function canAccessCommentTarget(
       .select()
       .from(ivDocuments)
       .where(and(eq(ivDocuments.id, targetId), eq(ivDocuments.programId, viewer.programId)));
-    if (!row) return false;
-    return canViewDocument({
-      visibility: row.visibility,
-      allowedEntityIds: row.allowedEntityIds,
-      uploadedBy: row.uploadedBy,
-      viewer,
-      memberEntityIds,
-    });
+    return Boolean(row) && canSeeIV(viewer, { visibleTo: row.visibleTo, createdBy: row.uploadedBy });
   }
 
   const [row] = await db
     .select()
     .from(ivDecisions)
     .where(and(eq(ivDecisions.id, targetId), eq(ivDecisions.programId, viewer.programId)));
-  if (!row) return false;
-  return canViewDocument({
-    visibility: row.visibility,
-    allowedEntityIds: [],
-    uploadedBy: row.createdBy,
-    viewer,
-    memberEntityIds,
-  });
+  return Boolean(row) && canSeeIV(viewer, row);
 }
 
 function parseCreateComment(body: unknown): Parsed<{

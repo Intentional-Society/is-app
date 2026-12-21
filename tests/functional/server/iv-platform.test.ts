@@ -70,7 +70,7 @@ describe("Intentional Ventures (IV) platform API", () => {
         slug: pubSlug,
         title: "Public Story Fund",
         stage: "active",
-        visibility: "public",
+        visibleTo: ["public"],
       },
       {
         programId: ivProgramId,
@@ -78,7 +78,7 @@ describe("Intentional Ventures (IV) platform API", () => {
         slug: internalSlug,
         title: "Secret Internal Fund",
         stage: "proposal",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       },
       {
         programId: ivProgramId,
@@ -86,7 +86,7 @@ describe("Intentional Ventures (IV) platform API", () => {
         slug: uniqueSlug("is-web-venture"),
         title: "IS Web Public Venture",
         stage: "active",
-        visibility: "is_web_public",
+        visibleTo: ["web"],
       },
     ]);
 
@@ -97,7 +97,7 @@ describe("Intentional Ventures (IV) platform API", () => {
         title: "Public Learning Story",
         docType: "story",
         markdownContent: "Open story",
-        visibility: "public",
+        visibleTo: ["public"],
       },
       {
         programId: ivProgramId,
@@ -105,7 +105,7 @@ describe("Intentional Ventures (IV) platform API", () => {
         title: "Internal Minutes",
         docType: "meeting_summary",
         markdownContent: "Internal only",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       },
     ]);
 
@@ -137,7 +137,7 @@ describe("Intentional Ventures (IV) platform API", () => {
         slug: webSlug,
         title: "Open IS Venture",
         stage: "active",
-        visibility: "is_web_public",
+        visibleTo: ["web"],
       },
       {
         programId: ivProgramId,
@@ -145,7 +145,7 @@ describe("Intentional Ventures (IV) platform API", () => {
         slug: internalSlug,
         title: "IV Only Venture",
         stage: "proposal",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       },
     ]);
 
@@ -176,7 +176,7 @@ describe("Intentional Ventures (IV) platform API", () => {
         slug: uniqueSlug("fund-a"),
         title: "Fund A",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       })
       .returning({ id: ivEntities.id });
 
@@ -187,8 +187,7 @@ describe("Intentional Ventures (IV) platform API", () => {
         title: "Fund A Restricted Memo",
         docType: "note",
         markdownContent: "Confidential allocation criteria",
-        visibility: "entity_restricted",
-        allowedEntityIds: [fundA.id],
+        visibleTo: [`entity:${fundA.id}`],
       },
       {
         programId: ivProgramId,
@@ -196,7 +195,7 @@ describe("Intentional Ventures (IV) platform API", () => {
         title: "IV Shared Playbook",
         docType: "note",
         markdownContent: "Open to all IVers",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       },
     ]);
 

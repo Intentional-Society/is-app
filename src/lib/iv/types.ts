@@ -2,6 +2,7 @@
 // (IV) platform (docs/architecture-iv.md). Keep free of server-only imports so
 // Client Components and Hono handlers share one contract.
 
+import type { Access } from "@/lib/access";
 import type { EventVisibility } from "@/lib/events";
 
 import type { IVWidgetInstance } from "./widgets";
@@ -14,18 +15,6 @@ export type IVEntityStage = (typeof IV_ENTITY_STAGES)[number];
 
 export const IV_AFFILIATIONS = ["internal_iv", "external_peripheral"] as const;
 export type IVAffiliation = (typeof IV_AFFILIATIONS)[number];
-
-export const IV_VISIBILITIES = ["private", "members_only", "iv_internal", "is_web_public", "public"] as const;
-export type IVVisibility = (typeof IV_VISIBILITIES)[number];
-
-export const IV_DOCUMENT_VISIBILITIES = [
-  "private",
-  "entity_restricted",
-  "iv_internal",
-  "is_web_public",
-  "public",
-] as const;
-export type IVDocumentVisibility = (typeof IV_DOCUMENT_VISIBILITIES)[number];
 
 export const IV_MEMBER_ROLES = ["owner", "co_host", "member", "contributor"] as const;
 export type IVMemberRole = (typeof IV_MEMBER_ROLES)[number];
@@ -132,7 +121,7 @@ export type IVEntitySummary = {
   themeColor: string | null;
   stage: IVEntityStage;
   affiliation: IVAffiliation;
-  visibility: IVVisibility;
+  access: Access;
   metadata: IVEntityMetadata;
   financials?: IVComputedFundFinancials;
   approvedFunding?: number;
@@ -170,7 +159,7 @@ export type IVDecisionSummary = {
   decidedAt: string;
   eventId: string | null;
   taggedEntityIds: string[];
-  visibility: IVVisibility;
+  access: Access;
   createdBy: IVPersonRef | null;
 };
 
@@ -210,8 +199,7 @@ export type IVDocumentSummary = {
   markdownContent: string;
   externalUrl: string | null;
   storagePath: string | null;
-  visibility: IVDocumentVisibility;
-  allowedEntityIds: string[];
+  access: Access;
   taggedEntityIds: string[];
   eventId: string | null;
   uploadedBy: IVPersonRef | null;

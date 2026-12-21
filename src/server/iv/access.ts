@@ -1,19 +1,16 @@
 import type { User } from "@supabase/supabase-js";
-import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
-import type {
-  IVDashboardConfig,
-  IVDocumentVisibility,
-  IVViewerContext,
-  IVViewerTier,
-  IVVisibility,
-} from "@/lib/iv/types";
+import { type Access, audienceToKeys, isAccessAudience, isAccessKey, keysToAccess, PUBLIC_KEY } from "@/lib/access";
+import type { IVDashboardConfig, IVViewerContext, IVViewerTier } from "@/lib/iv/types";
 import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 
+import { canSee, resolveAccessKeys, visibleToViewer } from "../access";
 import { isE2EAccount } from "../auth-middleware";
 import { db } from "../db";
-import { eventInvitees, profilePrograms, profiles, programFeatures, programs } from "../schema";
-import { ivEntityMembers, ivProfileExtensions } from "./schema";
+import { profilePrograms, profiles, programFeatures, programs } from "../schema";
+import { ivEntities, ivProfileExtensions } from "./schema";
 
 export type ResolvedIVProgram = {
   id: string;
@@ -25,6 +22,8 @@ export type ResolvedIVViewer = IVViewerContext & {
   userId: string | null;
   isSiteAdmin: boolean;
   dashboardConfig: IVDashboardConfig | null;
+  // The viewer's access keys (docs/design-access-control.md).
+  accessKeys: string[];
 };
 
 // Active (unarchived) programs with the `intentional-ventures` feature
@@ -66,9 +65,11 @@ export async function resolveIVViewer(program: ResolvedIVProgram | null, user: U
       isIVAdmin: false,
       isSiteAdmin: false,
       dashboardConfig: null,
+      accessKeys: [PUBLIC_KEY],
     };
   }
 
+  const accessKeys = await resolveAccessKeys(user.id);
   const [profile] = await db
     .select({
       isAdmin: profiles.isAdmin,
@@ -90,6 +91,7 @@ export async function resolveIVViewer(program: ResolvedIVProgram | null, user: U
       isIVAdmin: isSiteAdmin,
       isSiteAdmin,
       dashboardConfig: null,
+      accessKeys,
     };
   }
 
@@ -118,48 +120,51 @@ export async function resolveIVViewer(program: ResolvedIVProgram | null, user: U
     isIVAdmin,
     isSiteAdmin,
     dashboardConfig: ext?.dashboardConfig ?? null,
+    accessKeys,
   };
 }
 
-export function visibleScopesForTier(tier: IVViewerTier): IVVisibility[] {
-  switch (tier) {
-    case "visitor":
-      return ["public"];
-    case "is_member":
-      return ["public", "is_web_public"];
-    case "iv_participant":
-    case "iv_admin":
-      return ["public", "is_web_public", "iv_internal"];
-  }
-}
+// Visibility of IV objects, IV-program events included, follows their
+// `visible_to` keys with the IV-admin rule (docs/design-access-control.md).
+export const canSeeIV = (viewer: ResolvedIVViewer, row: { visibleTo: readonly string[]; createdBy: string | null }) =>
+  canSee(viewer, row, { adminBypass: true });
 
-export async function listUserEntityMemberships(userId: string | null): Promise<Set<string>> {
-  if (!userId) return new Set();
-  const rows = await db
-    .select({ entityId: ivEntityMembers.entityId })
-    .from(ivEntityMembers)
-    .where(eq(ivEntityMembers.profileId, userId));
-  return new Set(rows.map((r) => r.entityId));
-}
+export const ivVisibleTo = (viewer: ResolvedIVViewer, columns: { visibleTo: AnyPgColumn; createdBy: AnyPgColumn }) =>
+  visibleToViewer(viewer, columns, { adminBypass: true });
 
-export function canViewEntity(opts: {
-  visibility: string;
-  entityId: string;
-  createdBy: string | null;
-  viewer: ResolvedIVViewer;
-  memberEntityIds: Set<string>;
-}): boolean {
-  const { visibility, entityId, createdBy, viewer, memberEntityIds } = opts;
-  if (visibility === "public") return true;
-  if (visibility === "is_web_public") return viewer.tier !== "visitor";
-  if (visibility === "iv_internal") return viewer.isParticipant || viewer.isIVAdmin;
-  if (visibility === "members_only") {
-    return viewer.isIVAdmin || memberEntityIds.has(entityId) || (viewer.userId !== null && createdBy === viewer.userId);
+// The access the API reports for a stored key list.
+export const ivAccessOf = (viewer: ResolvedIVViewer, visibleTo: readonly string[]): Access =>
+  keysToAccess(visibleTo, viewer.programId);
+
+// Turns an authoring preset into keys. "entities" must name spaces in the
+// viewer's IV program (`selfEntityId` stands in when none are named);
+// anything else is invalid input.
+export async function ivVisibleToFromInput(
+  viewer: ResolvedIVViewer,
+  input: unknown,
+  opts: { selfEntityId?: string } = {},
+): Promise<string[] | null> {
+  if (!viewer.programId || !input || typeof input !== "object") return null;
+  const { audience, entityIds } = input as { audience?: unknown; entityIds?: unknown };
+  if (!isAccessAudience(audience)) return null;
+  let ids: string[] = [];
+  if (audience === "entities") {
+    if (entityIds !== undefined && !Array.isArray(entityIds)) return null;
+    ids = [...new Set(((entityIds as unknown[] | undefined) ?? []).filter((id) => typeof id === "string"))] as string[];
+    if (ids.length === 0 && opts.selfEntityId) ids = [opts.selfEntityId];
+    if (ids.length === 0) return null;
+    // The entity itself may not exist yet (create); every other id must.
+    const others = ids.filter((id) => id !== opts.selfEntityId);
+    if (others.some((id) => !isAccessKey(`entity:${id}`))) return null;
+    if (others.length > 0) {
+      const rows = await db
+        .select({ id: ivEntities.id })
+        .from(ivEntities)
+        .where(and(eq(ivEntities.programId, viewer.programId), inArray(ivEntities.id, others)));
+      if (rows.length !== others.length) return null;
+    }
   }
-  if (visibility === "private") {
-    return memberEntityIds.has(entityId) || (viewer.userId !== null && createdBy === viewer.userId);
-  }
-  return false;
+  return audienceToKeys(audience, { programId: viewer.programId, entityIds: ids });
 }
 
 export function canEditEntity(opts: {
@@ -171,70 +176,4 @@ export function canEditEntity(opts: {
   if (!opts.viewer.userId) return false;
   if (opts.role === "owner" || opts.role === "co_host") return true;
   return opts.createdBy === opts.viewer.userId;
-}
-
-export function canViewDocument(opts: {
-  visibility: IVDocumentVisibility | string;
-  allowedEntityIds: string[];
-  uploadedBy: string | null;
-  viewer: ResolvedIVViewer;
-  memberEntityIds: Set<string>;
-}): boolean {
-  const { visibility, allowedEntityIds, uploadedBy, viewer, memberEntityIds } = opts;
-  if (visibility === "public") return true;
-  if (visibility === "is_web_public") return viewer.tier !== "visitor";
-  if (visibility === "iv_internal") return viewer.isParticipant || viewer.isIVAdmin;
-  if (visibility === "entity_restricted") {
-    if (viewer.isIVAdmin) return true;
-    if (!viewer.isParticipant) return false;
-    if (viewer.userId !== null && uploadedBy === viewer.userId) return true;
-    return allowedEntityIds.some((id) => memberEntityIds.has(id));
-  }
-  if (visibility === "private") {
-    return viewer.userId !== null && uploadedBy === viewer.userId;
-  }
-  return false;
-}
-
-// Which of these IV-program events the viewer may see, by the event's
-// visibility tier (docs/design-events.md). Visitors see public events only.
-export async function visibleEventIds(
-  viewer: ResolvedIVViewer,
-  rows: ReadonlyArray<{ id: string; visibility: string }>,
-): Promise<Set<string>> {
-  const visible = new Set<string>();
-  const inviteeOnly: string[] = [];
-  for (const { id, visibility } of rows) {
-    if (visibility === "public") visible.add(id);
-    else if (visibility === "web" && viewer.tier !== "visitor") visible.add(id);
-    else if (visibility === "program" && (viewer.isParticipant || viewer.isIVAdmin)) visible.add(id);
-    else if (visibility === "invitees") inviteeOnly.push(id);
-  }
-  if (inviteeOnly.length > 0 && viewer.userId) {
-    for (const id of await listInvitedEventIds(viewer.userId, inviteeOnly)) visible.add(id);
-  }
-  return visible;
-}
-
-// Events among eventIds that invite the user directly or through a program
-// they currently participate in.
-async function listInvitedEventIds(userId: string, eventIds: string[]): Promise<string[]> {
-  const rows = await db
-    .selectDistinct({ eventId: eventInvitees.eventId })
-    .from(eventInvitees)
-    .leftJoin(
-      profilePrograms,
-      and(
-        eq(profilePrograms.programId, eventInvitees.programId),
-        eq(profilePrograms.profileId, userId),
-        isNull(profilePrograms.leftAt),
-      ),
-    )
-    .where(
-      and(
-        inArray(eventInvitees.eventId, eventIds),
-        or(eq(eventInvitees.profileId, userId), isNotNull(profilePrograms.profileId)),
-      ),
-    );
-  return rows.map((r) => r.eventId);
 }

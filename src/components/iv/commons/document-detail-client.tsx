@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AccessSelect, accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
@@ -21,19 +22,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
-import {
-  IV_DOCUMENT_TYPES,
-  IV_DOCUMENT_VISIBILITIES,
-  type IVDocumentDetail,
-  type IVDocumentType,
-  type IVDocumentVisibility,
-  type IVEntitySummary,
-} from "@/lib/iv/types";
+import { IV_DOCUMENT_TYPES, type IVDocumentDetail, type IVDocumentType, type IVEntitySummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
 
-import { DOCUMENT_TYPE_LABELS, DOCUMENT_VISIBILITY_LABELS } from "./upload-artifact-dialog";
+import { DOCUMENT_TYPE_LABELS } from "./upload-artifact-dialog";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
@@ -53,10 +48,10 @@ function EditDocumentDialog({
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(doc.title);
   const [docType, setDocType] = useState<IVDocumentType>(doc.docType);
-  const [visibility, setVisibility] = useState<IVDocumentVisibility>(doc.visibility);
+  const [visibility, setVisibility] = useState<AccessAudience | "custom">(doc.access.audience);
   const [externalUrl, setExternalUrl] = useState(doc.externalUrl ?? "");
   const [markdownContent, setMarkdownContent] = useState(doc.markdownContent);
-  const [allowedEntityIds, setAllowedEntityIds] = useState<string[]>(doc.allowedEntityIds);
+  const [allowedEntityIds, setAllowedEntityIds] = useState<string[]>(doc.access.entityIds);
   const [taggedEntityIds, setTaggedEntityIds] = useState<string[]>(doc.taggedEntityIds);
   const [replacementFile, setReplacementFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -65,10 +60,10 @@ function EditDocumentDialog({
   const syncFromDoc = (source: IVDocumentDetail) => {
     setTitle(source.title);
     setDocType(source.docType);
-    setVisibility(source.visibility);
+    setVisibility(source.access.audience);
     setExternalUrl(source.externalUrl ?? "");
     setMarkdownContent(source.markdownContent);
-    setAllowedEntityIds(source.allowedEntityIds);
+    setAllowedEntityIds(source.access.entityIds);
     setTaggedEntityIds(source.taggedEntityIds);
     setReplacementFile(null);
     setError(null);
@@ -96,10 +91,16 @@ function EditDocumentDialog({
           json: {
             title: trimmedTitle,
             docType,
-            visibility,
+            ...(visibility === "custom"
+              ? {}
+              : {
+                  access: {
+                    audience: visibility,
+                    ...(visibility === "entities" ? { entityIds: allowedEntityIds } : {}),
+                  },
+                }),
             externalUrl: externalUrl.trim() || null,
             markdownContent,
-            allowedEntityIds: visibility === "entity_restricted" ? allowedEntityIds : [],
             taggedEntityIds,
           },
         }),
@@ -178,22 +179,16 @@ function EditDocumentDialog({
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="edit-commons-visibility">Visibility</Label>
-              <select
+              <AccessSelect
                 id="edit-commons-visibility"
                 value={visibility}
-                onChange={(e) => setVisibility(e.target.value as IVDocumentVisibility)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-              >
-                {IV_DOCUMENT_VISIBILITIES.map((v) => (
-                  <option key={v} value={v}>
-                    {DOCUMENT_VISIBILITY_LABELS[v]}
-                  </option>
-                ))}
-              </select>
+                onChange={setVisibility}
+                entitiesLabel="Members of chosen spaces"
+              />
             </div>
           </div>
 
-          {visibility === "entity_restricted" ? (
+          {visibility === "entities" ? (
             <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3">
               <span className="text-xs font-medium text-foreground">
                 Allowed Funds & Ventures (members of selected spaces can view)
@@ -319,7 +314,7 @@ export function DocumentDetailClient({
               <span>·</span>
               <span>{DOCUMENT_TYPE_LABELS[doc.docType]}</span>
               <span>·</span>
-              <span>{doc.visibility}</span>
+              <span>{accessLabel(doc.access, "Members of chosen spaces")}</span>
             </div>
             <h1 className="text-2xl font-bold sm:text-3xl">{doc.title}</h1>
             <div className="text-xs text-muted-foreground">

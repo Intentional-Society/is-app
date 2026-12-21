@@ -9,6 +9,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -19,10 +20,11 @@ import type { IVWidgetInstance } from "@/lib/iv/widgets";
 import { events, profiles, programs } from "../schema";
 
 // Intentional Ventures ("Blue") tables (docs/architecture-iv.md).
-// Every core table carries `programId` -> `programs.id` (`ON DELETE CASCADE`)
-// so IV features can graduate into general multi-program IS Web modules
-// without table migrations; `iv_events` reaches its program through `events`. Every table enables RLS with no policies
-// (Postgres connection bypasses RLS; PostgREST Data API stays disabled).
+// Every core table carries `programId` -> `programs.id` (`ON DELETE CASCADE`);
+// `iv_events` reaches its program through `events`. Every table enables RLS
+// with no policies (Postgres connection bypasses RLS; PostgREST Data API
+// stays disabled). `visible_to` columns hold access keys
+// (docs/design-access-control.md); an empty list means the creator only.
 
 export const ivProfileExtensions = pgTable(
   "iv_profile_extensions",
@@ -65,7 +67,7 @@ export const ivEntities = pgTable(
     themeColor: text("theme_color"),
     stage: text("stage").notNull().default("idea"),
     affiliation: text("affiliation").notNull().default("internal_iv"),
-    visibility: text("visibility").notNull().default("iv_internal"),
+    visibleTo: text("visible_to").array().notNull().default(sql`'{}'::text[]`),
     widgets: jsonb("widgets").$type<IVWidgetInstance[]>().notNull().default([]),
     metadata: jsonb("metadata").$type<IVEntityMetadata>().notNull().default({}),
     createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "set null" }),
@@ -79,33 +81,43 @@ export const ivEntities = pgTable(
   (table) => [
     uniqueIndex("iv_entities_program_slug_uidx").on(table.programId, table.slug),
     index("iv_entities_program_type_stage_idx").on(table.programId, table.entityType, table.stage),
-    index("iv_entities_visibility_idx").on(table.visibility),
     check("iv_entities_type", sql`${table.entityType} IN ('fund', 'venture', 'org')`),
     check("iv_entities_stage", sql`${table.stage} IN ('idea', 'proposal', 'active', 'closed')`),
     check("iv_entities_affiliation", sql`${table.affiliation} IN ('internal_iv', 'external_peripheral')`),
-    check(
-      "iv_entities_visibility",
-      sql`${table.visibility} IN ('private', 'members_only', 'iv_internal', 'is_web_public', 'public')`,
-    ),
   ],
 ).enableRLS();
 
+// Who belongs to an entity. Each row names exactly one member: a profile, an
+// entity (whose members belong too) or a program (whose current participants
+// belong). Group rows are the only way membership nests; business relations
+// in iv_entity_relations grant nothing (docs/design-access-control.md).
+// Roles other than 'member' are for people.
 export const ivEntityMembers = pgTable(
   "iv_entity_members",
   {
+    id: uuid("id").primaryKey().defaultRandom(),
     entityId: uuid("entity_id")
       .notNull()
       .references(() => ivEntities.id, { onDelete: "cascade" }),
-    profileId: uuid("profile_id")
-      .notNull()
-      .references(() => profiles.id, { onDelete: "cascade" }),
+    profileId: uuid("profile_id").references(() => profiles.id, { onDelete: "cascade" }),
+    memberEntityId: uuid("member_entity_id").references(() => ivEntities.id, { onDelete: "cascade" }),
+    memberProgramId: uuid("member_program_id").references(() => programs.id, { onDelete: "cascade" }),
     role: text("role").notNull().default("member"),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    primaryKey({ columns: [table.entityId, table.profileId] }),
-    index("iv_entity_members_profile_idx").on(table.profileId),
+    // Member-first, so each also serves "which entities is this member in".
+    unique("iv_entity_members_profile_entity_unique").on(table.profileId, table.entityId),
+    unique("iv_entity_members_member_entity_unique").on(table.memberEntityId, table.entityId),
+    unique("iv_entity_members_member_program_unique").on(table.memberProgramId, table.entityId),
+    index("iv_entity_members_entity_idx").on(table.entityId),
+    check(
+      "iv_entity_members_one_member",
+      sql`num_nonnulls(${table.profileId}, ${table.memberEntityId}, ${table.memberProgramId}) = 1`,
+    ),
+    check("iv_entity_members_no_self", sql`${table.memberEntityId} != ${table.entityId}`),
     check("iv_entity_members_role", sql`${table.role} IN ('owner', 'co_host', 'member', 'contributor')`),
+    check("iv_entity_members_group_role", sql`${table.profileId} IS NOT NULL OR ${table.role} = 'member'`),
   ],
 ).enableRLS();
 
@@ -182,17 +194,13 @@ export const ivDecisions = pgTable(
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
     taggedEntityIds: uuid("tagged_entity_ids").array().notNull().default(sql`'{}'::uuid[]`),
     participantIds: uuid("participant_ids").array().notNull().default(sql`'{}'::uuid[]`),
-    visibility: text("visibility").notNull().default("iv_internal"),
+    visibleTo: text("visible_to").array().notNull().default(sql`'{}'::text[]`),
     createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("iv_decisions_program_decided_idx").on(table.programId, table.decidedAt),
     index("iv_decisions_event_idx").on(table.eventId),
-    check(
-      "iv_decisions_visibility",
-      sql`${table.visibility} IN ('private', 'members_only', 'iv_internal', 'is_web_public', 'public')`,
-    ),
   ],
 ).enableRLS();
 
@@ -209,8 +217,7 @@ export const ivDocuments = pgTable(
     markdownContent: text("markdown_content").notNull().default(""),
     externalUrl: text("external_url"),
     storagePath: text("storage_path"),
-    visibility: text("visibility").notNull().default("iv_internal"),
-    allowedEntityIds: uuid("allowed_entity_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    visibleTo: text("visible_to").array().notNull().default(sql`'{}'::text[]`),
     taggedEntityIds: uuid("tagged_entity_ids").array().notNull().default(sql`'{}'::uuid[]`),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
     uploadedBy: uuid("uploaded_by").references(() => profiles.id, { onDelete: "set null" }),
@@ -226,10 +233,6 @@ export const ivDocuments = pgTable(
     check(
       "iv_documents_type",
       sql`${table.docType} IN ('meeting_transcript', 'meeting_summary', 'pitch_deck', 'article_link', 'uploaded_file', 'note', 'story')`,
-    ),
-    check(
-      "iv_documents_visibility",
-      sql`${table.visibility} IN ('private', 'entity_restricted', 'iv_internal', 'is_web_public', 'public')`,
     ),
   ],
 ).enableRLS();

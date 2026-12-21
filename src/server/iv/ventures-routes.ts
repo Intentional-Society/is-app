@@ -1,14 +1,13 @@
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
+import { type AccessInput, parseAccessInput } from "@/lib/access";
 import {
   IV_AFFILIATIONS,
   IV_ENTITY_STAGES,
-  IV_VISIBILITIES,
   type IVAffiliation,
   type IVEntityMetadata,
   type IVEntityStage,
-  type IVVisibility,
 } from "@/lib/iv/types";
 import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
@@ -39,7 +38,7 @@ type CreateVentureBody = {
   bodyMarkdown?: string;
   stage?: IVEntityStage;
   affiliation?: IVAffiliation;
-  visibility?: IVVisibility;
+  access?: AccessInput;
   themeColor?: string | null;
   coHostIds?: string[];
   widgets?: IVWidgetInstance[];
@@ -128,9 +127,10 @@ function parseVentureCreate(body: unknown): Parsed<CreateVentureBody> {
     out.affiliation = obj.affiliation;
   }
 
-  if (obj.visibility !== undefined) {
-    if (!isOneOf(IV_VISIBILITIES, obj.visibility)) return { error: "invalid visibility" };
-    out.visibility = obj.visibility;
+  if (obj.access !== undefined) {
+    const access = parseAccessInput(obj.access);
+    if (!access) return { error: "invalid access" };
+    out.access = access;
   }
 
   if (obj.themeColor !== undefined) {

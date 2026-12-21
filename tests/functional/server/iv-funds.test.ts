@@ -65,7 +65,7 @@ describe("IV funds & proposals API", () => {
         subtitleOrThesis: "Backing early commons infrastructure",
         bodyMarkdown: "# Fund Charter\n\nInitial charter.",
         stage: "active",
-        visibility: "iv_internal",
+        access: { audience: "program" },
         coHostIds: [coHostUser],
         widgets: [
           {
@@ -128,7 +128,7 @@ describe("IV funds & proposals API", () => {
         title: `Restore Fund ${randomUUID().slice(0, 8)}`,
         bodyMarkdown: "Version 1 charter",
         stage: "idea",
-        visibility: "iv_internal",
+        access: { audience: "program" },
         widgets: [
           {
             id: "fund-fin",
@@ -201,7 +201,7 @@ describe("IV funds & proposals API", () => {
       jsonInit("POST", {
         title: `Allocation Fund ${randomUUID().slice(0, 8)}`,
         stage: "active",
-        visibility: "iv_internal",
+        access: { audience: "program" },
         metadata: { currency: "USD", totalCommitted: 20000 },
       }),
     );
@@ -220,7 +220,7 @@ describe("IV funds & proposals API", () => {
         slug: ventureSlug,
         title: "Climate Commons Venture",
         stage: "proposal",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
         createdBy: ventureOwnerUser,
       })
       .returning({ id: ivEntities.id, slug: ivEntities.slug });

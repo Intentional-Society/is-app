@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
+import { parseAccessInput } from "@/lib/access";
 import {
   IV_AFFILIATIONS,
   IV_ENTITY_STAGES,
@@ -8,7 +9,6 @@ import {
   IV_MEMBER_ROLES,
   IV_RELATION_STATUSES,
   IV_RELATION_TYPES,
-  IV_VISIBILITIES,
   type IVAffiliation,
   type IVEntityMetadata,
   type IVEntityStage,
@@ -75,9 +75,10 @@ function parseEntityUpdate(body: unknown): Parsed<UpdateIVEntityInput> {
     if (!isOneOf(IV_AFFILIATIONS, obj.affiliation)) return { error: "invalid affiliation" };
     out.affiliation = obj.affiliation;
   }
-  if (obj.visibility !== undefined) {
-    if (!isOneOf(IV_VISIBILITIES, obj.visibility)) return { error: "invalid visibility" };
-    out.visibility = obj.visibility;
+  if (obj.access !== undefined) {
+    const access = parseAccessInput(obj.access);
+    if (!access) return { error: "invalid access" };
+    out.access = access;
   }
   if (obj.themeColor !== undefined) {
     if (obj.themeColor !== null && typeof obj.themeColor !== "string") {

@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AccessSelect, accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
-import { createDefaultFundWidget, STAGE_LABELS, VISIBILITY_LABELS } from "@/components/iv/funds/create-fund-wizard";
+import { createDefaultFundWidget, STAGE_LABELS } from "@/components/iv/funds/create-fund-wizard";
 import { FundProposalsPanel } from "@/components/iv/funds/fund-proposals-panel";
 import { FundVersionsDialog } from "@/components/iv/funds/fund-versions-dialog";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
@@ -17,18 +18,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import {
   IV_ENTITY_STAGES,
   IV_MEMBER_ROLES,
-  IV_VISIBILITIES,
   type IVEntityDetail,
   type IVEntityStage,
   type IVEntitySummary,
   type IVFundMetadata,
   type IVMemberRole,
   type IVViewerContext,
-  type IVVisibility,
 } from "@/lib/iv/types";
 import { IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
@@ -64,7 +64,7 @@ export function FundDetailClient({
   const [draftTitle, setDraftTitle] = useState(entity.title);
   const [draftThesis, setDraftThesis] = useState(entity.subtitleOrThesis ?? "");
   const [draftStage, setDraftStage] = useState<IVEntityStage>(entity.stage);
-  const [draftVisibility, setDraftVisibility] = useState<IVVisibility>(entity.visibility);
+  const [draftVisibility, setDraftVisibility] = useState<AccessAudience | "custom">(entity.access.audience);
   const [draftBody, setDraftBody] = useState(entity.bodyMarkdown);
   const [draftWidgets, setDraftWidgets] = useState<IVWidgetInstance[]>(entity.widgets);
   const [draftCurrency, setDraftCurrency] = useState(entity.metadata.currency ?? "USD");
@@ -86,7 +86,7 @@ export function FundDetailClient({
     setDraftTitle(next.title);
     setDraftThesis(next.subtitleOrThesis ?? "");
     setDraftStage(next.stage);
-    setDraftVisibility(next.visibility);
+    setDraftVisibility(next.access.audience);
     setDraftBody(next.bodyMarkdown);
     setDraftWidgets(next.widgets);
     setDraftCurrency(next.metadata.currency ?? "USD");
@@ -139,7 +139,7 @@ export function FundDetailClient({
             subtitleOrThesis: draftThesis.trim() || null,
             bodyMarkdown: draftBody,
             stage: draftStage,
-            visibility: draftVisibility,
+            ...(draftVisibility === "custom" ? {} : { access: { audience: draftVisibility } }),
             widgets: draftWidgets,
             metadata,
           },
@@ -248,7 +248,7 @@ export function FundDetailClient({
             <span>·</span>
             <span className="capitalize">Stage: {STAGE_LABELS[entity.stage] ?? entity.stage}</span>
             <span>·</span>
-            <span>{VISIBILITY_LABELS[entity.visibility] ?? entity.visibility}</span>
+            <span>{accessLabel(entity.access, "This fund's members")}</span>
           </div>
           <h1 className="text-3xl font-bold">{entity.title}</h1>
           {entity.subtitleOrThesis ? (
@@ -364,18 +364,12 @@ export function FundDetailClient({
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="fund-edit-visibility">Visibility</Label>
-              <select
+              <AccessSelect
                 id="fund-edit-visibility"
                 value={draftVisibility}
-                onChange={(e) => setDraftVisibility(e.target.value as IVVisibility)}
-                className={SELECT_CLASS}
-              >
-                {IV_VISIBILITIES.map((v) => (
-                  <option key={v} value={v}>
-                    {VISIBILITY_LABELS[v]}
-                  </option>
-                ))}
-              </select>
+                onChange={setDraftVisibility}
+                entitiesLabel="This fund's members"
+              />
             </div>
 
             <div className="flex flex-col gap-1.5">

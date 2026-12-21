@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AccessSelect } from "@/components/iv/access-select";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
@@ -18,15 +19,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
-import {
-  IV_ENTITY_STAGES,
-  IV_VISIBILITIES,
-  type IVEntityStage,
-  type IVFundMetadata,
-  type IVVisibility,
-} from "@/lib/iv/types";
+import { IV_ENTITY_STAGES, type IVEntityStage, type IVFundMetadata } from "@/lib/iv/types";
 import {
   IV_WIDGET_CATALOG,
   type IVWidgetCatalogEntry,
@@ -48,14 +44,6 @@ export const STAGE_LABELS: Record<IVEntityStage, string> = {
   proposal: "Proposal",
   active: "Active",
   closed: "Closed",
-};
-
-export const VISIBILITY_LABELS: Record<IVVisibility, string> = {
-  private: "Private (members only)",
-  members_only: "Fund members only",
-  iv_internal: "IV participants",
-  is_web_public: "All IS Web members",
-  public: "Public (world-readable)",
 };
 
 export function createDefaultFundWidget(entry: IVWidgetCatalogEntry, uniqueSuffix?: string): IVWidgetInstance {
@@ -110,7 +98,7 @@ export function CreateFundWizard() {
   // Step 1
   const [title, setTitle] = useState("");
   const [stage, setStage] = useState<IVEntityStage>("proposal");
-  const [visibility, setVisibility] = useState<IVVisibility>("iv_internal");
+  const [visibility, setVisibility] = useState<AccessAudience>("program");
   const [subtitleOrThesis, setSubtitleOrThesis] = useState("");
 
   // Step 2
@@ -131,7 +119,7 @@ export function CreateFundWizard() {
     setStep(1);
     setTitle("");
     setStage("proposal");
-    setVisibility("iv_internal");
+    setVisibility("program");
     setSubtitleOrThesis("");
     setTargetAmount("");
     setCurrency("USD");
@@ -183,7 +171,7 @@ export function CreateFundWizard() {
             subtitleOrThesis: subtitleOrThesis.trim() || null,
             bodyMarkdown,
             stage,
-            visibility,
+            access: { audience: visibility },
             coHostIds: coHosts.map((m) => m.id),
             widgets,
             metadata,
@@ -272,18 +260,12 @@ export function CreateFundWizard() {
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="fund-wizard-visibility">Visibility</Label>
-                <select
+                <AccessSelect
                   id="fund-wizard-visibility"
                   value={visibility}
-                  onChange={(e) => setVisibility(e.target.value as IVVisibility)}
-                  className={SELECT_CLASS}
-                >
-                  {IV_VISIBILITIES.map((v) => (
-                    <option key={v} value={v}>
-                      {VISIBILITY_LABELS[v]}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setVisibility}
+                  entitiesLabel="This fund's members"
+                />
               </div>
             </div>
 

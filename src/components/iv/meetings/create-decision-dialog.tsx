@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
+import { AccessSelect } from "@/components/iv/access-select";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,24 +18,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
-import {
-  IV_VISIBILITIES,
-  type IVDecisionSummary,
-  type IVEntitySummary,
-  type IVEventSummary,
-  type IVVisibility,
-} from "@/lib/iv/types";
+import type { IVDecisionSummary, IVEntitySummary, IVEventSummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
-
-const VISIBILITY_LABELS: Record<IVVisibility, string> = {
-  iv_internal: "IV Internal",
-  is_web_public: "IS Web Public",
-  public: "Public",
-  members_only: "Entity Members Only",
-  private: "Private",
-};
 
 export function CreateDecisionDialog({
   entities,
@@ -52,7 +40,7 @@ export function CreateDecisionDialog({
   const [rationale, setRationale] = useState("");
   const [decidedAtLocal, setDecidedAtLocal] = useState("");
   const [eventId, setEventId] = useState("");
-  const [visibility, setVisibility] = useState<IVVisibility>("iv_internal");
+  const [visibility, setVisibility] = useState<AccessAudience>("program");
   const [taggedEntityIds, setTaggedEntityIds] = useState<string[]>([]);
   const [participants, setParticipants] = useState<MemberSummary[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -71,7 +59,7 @@ export function CreateDecisionDialog({
     setRationale("");
     setDecidedAtLocal("");
     setEventId("");
-    setVisibility("iv_internal");
+    setVisibility("program");
     setTaggedEntityIds([]);
     setParticipants([]);
     setError(null);
@@ -107,7 +95,8 @@ export function CreateDecisionDialog({
             eventId: eventId || null,
             taggedEntityIds,
             participantIds: participants.map((p) => p.id),
-            visibility,
+            // "Members of" means the tagged spaces' members.
+            access: { audience: visibility },
           },
         }),
         "Could not log decision.",
@@ -175,18 +164,12 @@ export function CreateDecisionDialog({
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${baseId}-visibility`}>Visibility</Label>
-              <select
+              <AccessSelect
                 id={`${baseId}-visibility`}
                 value={visibility}
-                onChange={(e) => setVisibility(e.target.value as IVVisibility)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                {IV_VISIBILITIES.map((v) => (
-                  <option key={v} value={v}>
-                    {VISIBILITY_LABELS[v]}
-                  </option>
-                ))}
-              </select>
+                onChange={setVisibility}
+                entitiesLabel="Members of the tagged spaces"
+              />
             </div>
           </div>
 

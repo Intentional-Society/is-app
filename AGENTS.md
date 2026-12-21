@@ -116,6 +116,7 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 - `docs/design-profile-pictures.md` — avatar uploads, storage bucket, signed URLs
 - `docs/design-programs.md` — programs and participants, plus program features (registry, attachment, access rule)
 - `docs/design-events.md` — events and their invitee lists (status, visibility tiers); recurrence and RSVPs still in design
+- `docs/design-access-control.md` — who can see an object: `visible_to` access keys, explicit membership graph, viewer-key expansion
 - `docs/architecture-iv.md` — Intentional Ventures (IV) platform architecture, Orange (IS Web) vs. Blue (IV) boundary, and widget contract
 - `docs/plan-iv-dev.md` — Intentional Ventures parallel multi-builder development plan and phased roadmap
 - `docs/design-iv-activity-feed.md` — the IV activity feed: sources, visibility rules, paging, the widget and `/iv/activity`

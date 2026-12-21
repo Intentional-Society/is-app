@@ -58,7 +58,7 @@ describe("IV Learning Commons & storage API", () => {
         slug: uniqueSlug("fund-e"),
         title: "Commons Fund",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       })
       .returning({ id: ivEntities.id });
     fundEntityId = fund.id;
@@ -71,7 +71,7 @@ describe("IV Learning Commons & storage API", () => {
         slug: uniqueSlug("venture-e"),
         title: "Commons Venture",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
       })
       .returning({ id: ivEntities.id });
     ventureEntityId = venture.id;
@@ -106,7 +106,7 @@ describe("IV Learning Commons & storage API", () => {
         docType: "note",
         markdownContent: "# Intro\n\nShared criteria.",
         externalUrl: "https://example.org/playbook",
-        visibility: "iv_internal",
+        access: { audience: "program" },
         taggedEntityIds: [fundEntityId],
       }),
     );
@@ -150,20 +150,19 @@ describe("IV Learning Commons & storage API", () => {
         title: "Fund Restricted Diligence",
         docType: "pitch_deck",
         markdownContent: "Private diligence notes",
-        visibility: "entity_restricted",
-        allowedEntityIds: [fundEntityId],
+        access: { audience: "entities", entityIds: [fundEntityId] },
         taggedEntityIds: [fundEntityId, ventureEntityId],
       }),
     );
     expect(createRes.status).toBe(201);
     const { document } = (await createRes.json()) as { document: { slug: string } };
 
-    // Non-member of allowedEntityIds gets 404.
+    // Someone outside the named space gets 404.
     authAs(ivOutsiderUser);
     const outsiderRes = await app.request(`/api/iv/commons/${document.slug}`);
     expect(outsiderRes.status).toBe(404);
 
-    // Member of allowedEntityIds gets 200 (with canEdit: false).
+    // A member of the named space gets 200 (with canEdit: false).
     authAs(ivFundMemberUser);
     const memberRes = await app.request(`/api/iv/commons/${document.slug}`);
     expect(memberRes.status).toBe(200);
@@ -195,7 +194,7 @@ describe("IV Learning Commons & storage API", () => {
         title: "Initial Draft Note",
         docType: "note",
         markdownContent: "v1",
-        visibility: "iv_internal",
+        access: { audience: "program" },
       }),
     );
     const { document } = (await createRes.json()) as { document: { slug: string } };
@@ -216,19 +215,23 @@ describe("IV Learning Commons & storage API", () => {
         title: "Updated Draft Note",
         docType: "meeting_summary",
         markdownContent: "v2 summary",
-        visibility: "entity_restricted",
-        allowedEntityIds: [fundEntityId],
+        access: { audience: "entities", entityIds: [fundEntityId] },
         taggedEntityIds: [fundEntityId],
       }),
     );
     expect(uploaderPatch.status).toBe(200);
     const updatedBody = (await uploaderPatch.json()) as {
-      document: { title: string; docType: string; markdownContent: string; visibility: string };
+      document: {
+        title: string;
+        docType: string;
+        markdownContent: string;
+        access: { audience: string; entityIds: string[] };
+      };
     };
     expect(updatedBody.document.title).toBe("Updated Draft Note");
     expect(updatedBody.document.docType).toBe("meeting_summary");
     expect(updatedBody.document.markdownContent).toBe("v2 summary");
-    expect(updatedBody.document.visibility).toBe("entity_restricted");
+    expect(updatedBody.document.access).toEqual({ audience: "entities", entityIds: [fundEntityId] });
 
     // IV Admin can also edit.
     authAs(ivAdminUser);
@@ -269,7 +272,7 @@ describe("IV Learning Commons & storage API", () => {
         title: "Uploaded Markdown Notes",
         docType: "uploaded_file",
         markdownContent: "",
-        visibility: "iv_internal",
+        access: { audience: "program" },
       }),
     );
     expect(createRes.status).toBe(201);
@@ -317,8 +320,7 @@ describe("IV Learning Commons & storage API", () => {
         title: "Restricted Export Memo",
         docType: "meeting_summary",
         markdownContent: "## Key Outcomes\n\n- Approved cohort timeline.",
-        visibility: "entity_restricted",
-        allowedEntityIds: [fundEntityId],
+        access: { audience: "entities", entityIds: [fundEntityId] },
       }),
     );
     const { document } = (await createRes.json()) as { document: { slug: string } };

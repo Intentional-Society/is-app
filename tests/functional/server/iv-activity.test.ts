@@ -111,7 +111,7 @@ describe("IV activity feed API", () => {
         entityType: "venture",
         slug: uniqueSlug("atlas"),
         title: "Commons Atlas",
-        visibility: "iv_internal",
+        visibleTo: [`program:${programId}`],
         createdBy: aliceUser,
         createdAt: at("2026-02-01T00:00:00.000Z"),
       })
@@ -138,7 +138,7 @@ describe("IV activity feed API", () => {
       programId,
       slug: docSlug,
       title: "Fund thesis draft",
-      visibility: "iv_internal",
+      visibleTo: [`program:${programId}`],
       uploadedBy: aliceUser,
       createdAt: at("2026-02-05T00:00:00.000Z"),
     });
@@ -150,13 +150,14 @@ describe("IV activity feed API", () => {
       timeZone: "UTC",
       status: "published",
       visibility: "program",
+      visibleTo: [`program:${programId}`],
       createdBy: adminUser,
       createdAt: at("2026-02-06T00:00:00.000Z"),
     });
     await db.insert(ivDecisions).values({
       programId,
       summary: "Fund the Atlas pilot",
-      visibility: "iv_internal",
+      visibleTo: [`program:${programId}`],
       createdBy: adminUser,
       decidedAt: at("2026-02-07T00:00:00.000Z"),
     });
@@ -199,14 +200,16 @@ describe("IV activity feed API", () => {
   });
 
   it("shows each item only to viewers who could see what it points at", async () => {
+    const quietId = randomUUID();
     const [restricted] = await db
       .insert(ivEntities)
       .values({
+        id: quietId,
         programId,
         entityType: "venture",
         slug: uniqueSlug("quiet"),
         title: "Quiet Venture",
-        visibility: "members_only",
+        visibleTo: [`entity:${quietId}`],
         createdBy: adminUser,
       })
       .returning();
@@ -215,7 +218,7 @@ describe("IV activity feed API", () => {
       programId,
       slug: uniqueSlug("private"),
       title: "Alice's private notes",
-      visibility: "private",
+      visibleTo: [],
       uploadedBy: aliceUser,
     });
     await db.insert(comments).values({
@@ -258,7 +261,7 @@ describe("IV activity feed API", () => {
         entityType: "fund",
         slug: uniqueSlug(`fund-${n}`),
         title: `Fund ${n}`,
-        visibility: "iv_internal",
+        visibleTo: [`program:${programId}`],
         createdBy: aliceUser,
         createdAt: same,
       })),
@@ -267,7 +270,7 @@ describe("IV activity feed API", () => {
       Array.from({ length: 3 }, (_, n) => ({
         programId,
         summary: `Decision ${n}`,
-        visibility: "iv_internal",
+        visibleTo: [`program:${programId}`],
         createdBy: adminUser,
         decidedAt: same,
       })),
@@ -286,7 +289,7 @@ describe("IV activity feed API", () => {
   });
 
   it("filters by source and rejects bad parameters", async () => {
-    await db.insert(ivDecisions).values({ programId, summary: "Only decision", visibility: "iv_internal" });
+    await db.insert(ivDecisions).values({ programId, summary: "Only decision", visibleTo: [`program:${programId}`] });
     authAs(bobUser);
 
     const decisions = await getFeed("?sources=decision_recorded");

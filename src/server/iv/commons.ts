@@ -1,18 +1,12 @@
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 
-import {
-  IV_DOCUMENT_TYPES,
-  IV_DOCUMENT_VISIBILITIES,
-  type IVDocumentDetail,
-  type IVDocumentSummary,
-  type IVDocumentType,
-  type IVDocumentVisibility,
-} from "@/lib/iv/types";
+import { ACCESS_AUDIENCE_LABELS } from "@/lib/access";
+import { IV_DOCUMENT_TYPES, type IVDocumentDetail, type IVDocumentSummary, type IVDocumentType } from "@/lib/iv/types";
 import { toSlug } from "@/lib/slug";
 
 import { db } from "../db";
 import { profiles } from "../schema";
-import { canViewDocument, listUserEntityMemberships, type ResolvedIVViewer } from "./access";
+import { canSeeIV, ivAccessOf, ivVisibleTo, ivVisibleToFromInput, type ResolvedIVViewer } from "./access";
 import {
   extractCommonsFileName,
   MAX_COMMONS_UPLOAD_BYTES,
@@ -34,8 +28,8 @@ export type CreateIVDocumentInput = {
   docType?: IVDocumentType;
   markdownContent?: string;
   externalUrl?: string | null;
-  visibility?: IVDocumentVisibility;
-  allowedEntityIds?: string[];
+  // An authoring preset ({ audience, entityIds }); defaults to the program.
+  access?: unknown;
   taggedEntityIds?: string[];
   eventId?: string | null;
 };
@@ -45,8 +39,7 @@ export type UpdateIVDocumentInput = {
   docType?: IVDocumentType;
   markdownContent?: string;
   externalUrl?: string | null;
-  visibility?: IVDocumentVisibility;
-  allowedEntityIds?: string[];
+  access?: unknown;
   taggedEntityIds?: string[];
   eventId?: string | null;
 };
@@ -59,6 +52,7 @@ function canEditDocument(uploadedBy: string | null, viewer: ResolvedIVViewer): b
 }
 
 function toDocumentSummary(
+  viewer: ResolvedIVViewer,
   doc: typeof ivDocuments.$inferSelect,
   uploaderDisplayName: string | null,
   uploaderSlug: string | null,
@@ -71,8 +65,7 @@ function toDocumentSummary(
     markdownContent: doc.markdownContent,
     externalUrl: doc.externalUrl,
     storagePath: doc.storagePath,
-    visibility: doc.visibility as IVDocumentVisibility,
-    allowedEntityIds: doc.allowedEntityIds,
+    access: ivAccessOf(viewer, doc.visibleTo),
     taggedEntityIds: doc.taggedEntityIds,
     eventId: doc.eventId,
     uploadedBy: doc.uploadedBy ? { id: doc.uploadedBy, displayName: uploaderDisplayName, slug: uploaderSlug } : null,
@@ -98,7 +91,10 @@ export async function listIVDocuments(filter: ListDocumentsFilter): Promise<IVDo
   const { viewer, query, docType, entityId } = filter;
   if (!viewer.programId) return [];
 
-  const conditions = [eq(ivDocuments.programId, viewer.programId)];
+  const conditions = [
+    eq(ivDocuments.programId, viewer.programId),
+    ivVisibleTo(viewer, { visibleTo: ivDocuments.visibleTo, createdBy: ivDocuments.uploadedBy }),
+  ];
   if (docType) conditions.push(eq(ivDocuments.docType, docType));
   if (entityId) conditions.push(sql`${entityId}::uuid = ANY(${ivDocuments.taggedEntityIds})`);
 
@@ -121,19 +117,9 @@ export async function listIVDocuments(filter: ListDocumentsFilter): Promise<IVDo
     .orderBy(desc(ivDocuments.updatedAt))
     .limit(50);
 
-  const memberEntityIds = await listUserEntityMemberships(viewer.userId);
-
-  return rows
-    .filter(({ doc }) =>
-      canViewDocument({
-        visibility: doc.visibility,
-        allowedEntityIds: doc.allowedEntityIds,
-        uploadedBy: doc.uploadedBy,
-        viewer,
-        memberEntityIds,
-      }),
-    )
-    .map(({ doc, uploaderDisplayName, uploaderSlug }) => toDocumentSummary(doc, uploaderDisplayName, uploaderSlug));
+  return rows.map(({ doc, uploaderDisplayName, uploaderSlug }) =>
+    toDocumentSummary(viewer, doc, uploaderDisplayName, uploaderSlug),
+  );
 }
 
 export async function createIVDocument(
@@ -147,10 +133,9 @@ export async function createIVDocument(
   if (!title || title.length > 200) return { error: "invalid_input" };
 
   const docType: IVDocumentType = input.docType && isOneOf(IV_DOCUMENT_TYPES, input.docType) ? input.docType : "note";
-  const visibility: IVDocumentVisibility =
-    input.visibility && isOneOf(IV_DOCUMENT_VISIBILITIES, input.visibility) ? input.visibility : "iv_internal";
+  const visibleTo = await ivVisibleToFromInput(viewer, input.access ?? { audience: "program" });
+  if (!visibleTo) return { error: "invalid_input" };
   const markdownContent = input.markdownContent ?? "";
-  const allowedEntityIds = Array.from(new Set(input.allowedEntityIds ?? []));
   const taggedEntityIds = Array.from(new Set(input.taggedEntityIds ?? []));
   const eventId = input.eventId ?? null;
   if (eventId && !(await isIVEventId(viewer.programId, eventId))) return { error: "invalid_input" };
@@ -166,8 +151,7 @@ export async function createIVDocument(
       docType,
       markdownContent,
       externalUrl: input.externalUrl ?? null,
-      visibility,
-      allowedEntityIds,
+      visibleTo,
       taggedEntityIds,
       eventId,
       uploadedBy: viewer.userId,
@@ -181,7 +165,7 @@ export async function createIVDocument(
 
   return {
     document: {
-      ...toDocumentSummary(created, uploader?.displayName ?? null, uploader?.slug ?? null),
+      ...toDocumentSummary(viewer, created, uploader?.displayName ?? null, uploader?.slug ?? null),
       downloadUrl: null,
       fileName: null,
       canEdit: true,
@@ -205,18 +189,7 @@ export async function getIVDocumentBySlug(
     .leftJoin(profiles, eq(profiles.id, ivDocuments.uploadedBy))
     .where(and(eq(ivDocuments.programId, viewer.programId), eq(ivDocuments.slug, slug)));
 
-  if (!row) return { error: "not_found" };
-
-  const memberEntityIds = await listUserEntityMemberships(viewer.userId);
-  if (
-    !canViewDocument({
-      visibility: row.doc.visibility,
-      allowedEntityIds: row.doc.allowedEntityIds,
-      uploadedBy: row.doc.uploadedBy,
-      viewer,
-      memberEntityIds,
-    })
-  ) {
+  if (!row || !canSeeIV(viewer, { visibleTo: row.doc.visibleTo, createdBy: row.doc.uploadedBy })) {
     return { error: "not_found" };
   }
 
@@ -224,7 +197,7 @@ export async function getIVDocumentBySlug(
 
   return {
     document: {
-      ...toDocumentSummary(row.doc, row.uploaderDisplayName, row.uploaderSlug),
+      ...toDocumentSummary(viewer, row.doc, row.uploaderDisplayName, row.uploaderSlug),
       downloadUrl,
       fileName: extractCommonsFileName(row.doc.storagePath),
       canEdit: canEditDocument(row.doc.uploadedBy, viewer),
@@ -246,19 +219,8 @@ async function loadDocumentWithEditCheck(
   if (!row) return { ok: false, error: "not_found" };
 
   if (!canEditDocument(row.uploadedBy, viewer)) {
-    const memberEntityIds = await listUserEntityMemberships(viewer.userId);
-    if (
-      !canViewDocument({
-        visibility: row.visibility,
-        allowedEntityIds: row.allowedEntityIds,
-        uploadedBy: row.uploadedBy,
-        viewer,
-        memberEntityIds,
-      })
-    ) {
-      return { ok: false, error: "not_found" };
-    }
-    return { ok: false, error: "forbidden" };
+    const visible = canSeeIV(viewer, { visibleTo: row.visibleTo, createdBy: row.uploadedBy });
+    return { ok: false, error: visible ? "forbidden" : "not_found" };
   }
 
   return { ok: true, row };
@@ -289,12 +251,10 @@ export async function updateIVDocumentBySlug(
   if (input.externalUrl !== undefined) {
     updates.externalUrl = input.externalUrl;
   }
-  if (input.visibility !== undefined) {
-    if (!isOneOf(IV_DOCUMENT_VISIBILITIES, input.visibility)) return { error: "invalid_input" };
-    updates.visibility = input.visibility;
-  }
-  if (input.allowedEntityIds !== undefined) {
-    updates.allowedEntityIds = Array.from(new Set(input.allowedEntityIds));
+  if (input.access !== undefined) {
+    const visibleTo = await ivVisibleToFromInput(viewer, input.access);
+    if (!visibleTo) return { error: "invalid_input" };
+    updates.visibleTo = visibleTo;
   }
   if (input.taggedEntityIds !== undefined) {
     updates.taggedEntityIds = Array.from(new Set(input.taggedEntityIds));
@@ -350,7 +310,10 @@ export async function exportIVDocumentMarkdown(
   const { document } = result;
 
   const lines: string[] = [`# ${document.title}`, ""];
-  const meta: string[] = [`Type: ${document.docType}`, `Visibility: ${document.visibility}`];
+  const meta: string[] = [
+    `Type: ${document.docType}`,
+    `Visible to: ${ACCESS_AUDIENCE_LABELS[document.access.audience]}`,
+  ];
   if (document.uploadedBy?.displayName) meta.push(`Author: ${document.uploadedBy.displayName}`);
   if (document.externalUrl) meta.push(`External URL: ${document.externalUrl}`);
   lines.push(`> ${meta.join(" | ")}`, "");

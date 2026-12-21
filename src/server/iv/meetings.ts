@@ -1,21 +1,14 @@
 import { and, desc, eq, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
+import { eventVisibilityToKeys, isAccessAudience } from "@/lib/access";
 import type { EventVisibility } from "@/lib/events";
-import type {
-  IVDecisionSummary,
-  IVDocumentSummary,
-  IVDocumentType,
-  IVDocumentVisibility,
-  IVEventSummary,
-  IVPersonRef,
-  IVVisibility,
-} from "@/lib/iv/types";
+import type { IVDecisionSummary, IVDocumentSummary, IVDocumentType, IVEventSummary, IVPersonRef } from "@/lib/iv/types";
 import { toSlug } from "@/lib/slug";
 
 import { db } from "../db";
 import { events, profiles } from "../schema";
-import { canViewDocument, listUserEntityMemberships, type ResolvedIVViewer, visibleEventIds } from "./access";
+import { canSeeIV, ivAccessOf, ivVisibleTo, ivVisibleToFromInput, type ResolvedIVViewer } from "./access";
 import { ivDecisions, ivDocuments, ivEvents } from "./schema";
 
 // IV meetings are IS Web events (docs/design-events.md) owned by the IV
@@ -63,27 +56,10 @@ export type CreateIVDecisionInput = {
   eventId?: string | null;
   taggedEntityIds?: string[];
   participantIds?: string[];
-  visibility?: IVVisibility;
+  // An authoring preset ({ audience, entityIds }); defaults to the program.
+  // "entities" with none named means the tagged entities.
+  access?: unknown;
 };
-
-// Decisions keep IV's own visibility values, where `members_only` means the
-// members of the decision's tagged entities.
-export function canViewMeetingRecord(opts: {
-  visibility: string;
-  taggedEntityIds: string[];
-  authorId: string | null;
-  viewer: ResolvedIVViewer;
-  memberEntityIds: Set<string>;
-}): boolean {
-  const isMembersOnly = opts.visibility === "members_only";
-  return canViewDocument({
-    visibility: isMembersOnly ? "entity_restricted" : opts.visibility,
-    allowedEntityIds: isMembersOnly ? opts.taggedEntityIds : [],
-    uploadedBy: opts.authorId,
-    viewer: opts.viewer,
-    memberEntityIds: opts.memberEntityIds,
-  });
-}
 
 // The IV program's events with their meeting record and creator. IV lists
 // published events only: it never makes drafts and has no cancel flow.
@@ -123,21 +99,20 @@ export function mapIVEvent({ event, extras, creatorDisplayName, creatorSlug }: I
   };
 }
 
-// The rows the viewer may see, in their original order.
-export async function filterVisibleEvents(viewer: ResolvedIVViewer, rows: IVEventRow[]): Promise<IVEventRow[]> {
-  const visible = await visibleEventIds(
-    viewer,
-    rows.map(({ event }) => ({ id: event.id, visibility: event.visibility })),
-  );
-  return rows.filter(({ event }) => visible.has(event.id));
-}
+// IV-program events the viewer may see.
+export const visibleIVEvents = (viewer: ResolvedIVViewer, programId: string) =>
+  and(isIVProgramEvent(programId), ivVisibleTo(viewer, events));
 
 async function loadIVEvent(programId: string, eventId: string): Promise<IVEventRow | undefined> {
   const [row] = await selectIVEvents().where(and(eq(events.id, eventId), isIVProgramEvent(programId)));
   return row;
 }
 
-function mapDecision(row: typeof ivDecisions.$inferSelect, createdBy: IVPersonRef | null): IVDecisionSummary {
+export function mapDecision(
+  viewer: ResolvedIVViewer,
+  row: typeof ivDecisions.$inferSelect,
+  createdBy: IVPersonRef | null,
+): IVDecisionSummary {
   return {
     id: row.id,
     summary: row.summary,
@@ -145,12 +120,16 @@ function mapDecision(row: typeof ivDecisions.$inferSelect, createdBy: IVPersonRe
     decidedAt: row.decidedAt.toISOString(),
     eventId: row.eventId,
     taggedEntityIds: row.taggedEntityIds,
-    visibility: row.visibility as IVVisibility,
+    access: ivAccessOf(viewer, row.visibleTo),
     createdBy,
   };
 }
 
-function mapDocument(row: typeof ivDocuments.$inferSelect, uploadedBy: IVPersonRef | null): IVDocumentSummary {
+export function mapDocument(
+  viewer: ResolvedIVViewer,
+  row: typeof ivDocuments.$inferSelect,
+  uploadedBy: IVPersonRef | null,
+): IVDocumentSummary {
   return {
     id: row.id,
     slug: row.slug,
@@ -159,8 +138,7 @@ function mapDocument(row: typeof ivDocuments.$inferSelect, uploadedBy: IVPersonR
     markdownContent: row.markdownContent,
     externalUrl: row.externalUrl,
     storagePath: row.storagePath,
-    visibility: row.visibility as IVDocumentVisibility,
-    allowedEntityIds: row.allowedEntityIds,
+    access: ivAccessOf(viewer, row.visibleTo),
     taggedEntityIds: row.taggedEntityIds,
     eventId: row.eventId,
     uploadedBy,
@@ -203,13 +181,11 @@ export async function listIVEventsAndDecisions(viewer: ResolvedIVViewer): Promis
     return { events: [], decisions: [] };
   }
 
-  const memberEntityIds = await listUserEntityMemberships(viewer.userId);
-
   const eventRows = await selectIVEvents()
-    .where(isIVProgramEvent(viewer.programId))
+    .where(visibleIVEvents(viewer, viewer.programId))
     .orderBy(desc(events.startsAt))
     .limit(50);
-  const visibleEvents = (await filterVisibleEvents(viewer, eventRows)).map(mapIVEvent);
+  const visibleEvents = eventRows.map(mapIVEvent);
 
   const decisionRows = await db
     .select({
@@ -219,26 +195,17 @@ export async function listIVEventsAndDecisions(viewer: ResolvedIVViewer): Promis
     })
     .from(ivDecisions)
     .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
-    .where(eq(ivDecisions.programId, viewer.programId))
+    .where(and(eq(ivDecisions.programId, viewer.programId), ivVisibleTo(viewer, ivDecisions)))
     .orderBy(desc(ivDecisions.decidedAt))
     .limit(50);
 
-  const decisions = decisionRows
-    .filter(({ decision }) =>
-      canViewMeetingRecord({
-        visibility: decision.visibility,
-        taggedEntityIds: decision.taggedEntityIds,
-        authorId: decision.createdBy,
-        viewer,
-        memberEntityIds,
-      }),
-    )
-    .map(({ decision, authorDisplayName, authorSlug }) =>
-      mapDecision(
-        decision,
-        decision.createdBy ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug } : null,
-      ),
-    );
+  const decisions = decisionRows.map(({ decision, authorDisplayName, authorSlug }) =>
+    mapDecision(
+      viewer,
+      decision,
+      decision.createdBy ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug } : null,
+    ),
+  );
 
   return { events: visibleEvents, decisions };
 }
@@ -247,11 +214,11 @@ const MAX_TITLE_LENGTH = 200;
 
 const trimmedOrNull = (value: string | null | undefined): string | null => value?.trim() || null;
 
-const uuidArray = (ids: string[]): SQL =>
+const sqlArray = (values: string[], type: "uuid" | "text"): SQL =>
   sql`ARRAY[${sql.join(
-    ids.map((id) => sql`${id}`),
+    values.map((v) => sql`${v}`),
     sql`, `,
-  )}]::uuid[]`;
+  )}]::${sql.raw(type)}[]`;
 
 // The extras an input sets, as (iv_events column, value) pairs.
 function extrasAssignments(input: IVEventExtras): Array<[AnyPgColumn, SQL]> {
@@ -263,7 +230,7 @@ function extrasAssignments(input: IVEventExtras): Array<[AnyPgColumn, SQL]> {
   if (input.minutesMarkdown !== undefined) out.push([ivEvents.minutesMarkdown, sql`${input.minutesMarkdown}`]);
   if (input.recordingUrl !== undefined) out.push([ivEvents.recordingUrl, sql`${trimmedOrNull(input.recordingUrl)}`]);
   if (input.taggedEntityIds !== undefined) {
-    out.push([ivEvents.taggedEntityIds, uuidArray(Array.from(new Set(input.taggedEntityIds)))]);
+    out.push([ivEvents.taggedEntityIds, sqlArray(Array.from(new Set(input.taggedEntityIds)), "uuid")]);
   }
   return out;
 }
@@ -313,12 +280,17 @@ export async function createIVEvent(
   if (!title || title.length > MAX_TITLE_LENGTH) return { error: "invalid_input" };
   if (!validTimes(input.startsAt, input.endsAt)) return { error: "invalid_input" };
 
+  // The id is chosen here so the event's own key can name it.
+  const eventId = crypto.randomUUID();
+  const visibleTo = eventVisibilityToKeys(input.visibility, { eventId, programId: viewer.programId });
+
   // One statement: the event, its meeting record, the creator's invite and
   // the program invite land together.
   const [created] = (await db.execute(sql`
     WITH new_event AS (
-      INSERT INTO events (program_id, title, description, starts_at, ends_at, time_zone, location, status, visibility, created_by)
+      INSERT INTO events (id, program_id, title, description, starts_at, ends_at, time_zone, location, status, visibility, visible_to, created_by)
       VALUES (
+        ${eventId},
         ${viewer.programId},
         ${title},
         ${trimmedOrNull(input.description)},
@@ -328,6 +300,7 @@ export async function createIVEvent(
         ${trimmedOrNull(input.location)},
         'published',
         ${input.visibility},
+        ${sqlArray(visibleTo, "text")},
         ${viewer.userId}
       )
       RETURNING id
@@ -375,7 +348,11 @@ export async function updateIVEvent(
   }
   if (input.timeZone !== undefined) eventSets.push([events.timeZone, sql`${input.timeZone}`]);
   if (input.location !== undefined) eventSets.push([events.location, sql`${trimmedOrNull(input.location)}`]);
-  if (input.visibility !== undefined) eventSets.push([events.visibility, sql`${input.visibility}`]);
+  if (input.visibility !== undefined) {
+    eventSets.push([events.visibility, sql`${input.visibility}`]);
+    const keys = eventVisibilityToKeys(input.visibility, { eventId: existing.event.id, programId: viewer.programId });
+    eventSets.push([events.visibleTo, sqlArray(keys, "text")]);
+  }
 
   const extras = extrasAssignments(input);
   const id = sql`${existing.event.id}::uuid`;
@@ -406,14 +383,6 @@ export async function updateIVEvent(
   return { event: mapIVEvent(updated) };
 }
 
-// A meeting's visibility tier as the nearest Learning Commons document tier.
-const DOCUMENT_VISIBILITY_FOR_EVENT: Record<EventVisibility, IVDocumentVisibility> = {
-  invitees: "private",
-  program: "iv_internal",
-  web: "is_web_public",
-  public: "public",
-};
-
 export async function publishEventToCommons(
   viewer: ResolvedIVViewer,
   eventId: string,
@@ -424,15 +393,16 @@ export async function publishEventToCommons(
   if (!viewer.userId) return { error: "forbidden" };
 
   const row = await loadIVEvent(viewer.programId, eventId);
-  if (!row || (await filterVisibleEvents(viewer, [row])).length === 0) return { error: "not_found" };
+  if (!row || !canSeeIV(viewer, row.event)) return { error: "not_found" };
   const event = mapIVEvent(row);
+  // The minutes reach the meeting's own audience.
+  const docVisibleTo = row.event.visibleTo;
 
   const docType = input.docType ?? "meeting_summary";
   const defaultTitle = docType === "meeting_transcript" ? `${event.title} — Transcript` : `${event.title} — Minutes`;
   const title = input.title?.trim() || defaultTitle;
   const markdownContent =
     input.markdownContent !== undefined ? input.markdownContent : (event.minutesMarkdown ?? event.description ?? "");
-  const docVisibility = DOCUMENT_VISIBILITY_FOR_EVENT[event.visibility];
 
   const [existingDoc] = await db
     .select()
@@ -454,8 +424,7 @@ export async function publishEventToCommons(
       .set({
         title,
         markdownContent,
-        visibility: docVisibility,
-        allowedEntityIds: [],
+        visibleTo: docVisibleTo,
         taggedEntityIds: event.taggedEntityIds,
         updatedAt: new Date(),
       })
@@ -463,7 +432,7 @@ export async function publishEventToCommons(
       .returning();
 
     const uploader = await loadPersonRef(updated.uploadedBy);
-    return { document: mapDocument(updated, uploader) };
+    return { document: mapDocument(viewer, updated, uploader) };
   }
 
   const slug = await allocateUniqueDocumentSlug(viewer.programId, title);
@@ -475,8 +444,7 @@ export async function publishEventToCommons(
       title,
       docType,
       markdownContent,
-      visibility: docVisibility,
-      allowedEntityIds: [],
+      visibleTo: docVisibleTo,
       taggedEntityIds: event.taggedEntityIds,
       eventId: event.id,
       uploadedBy: viewer.userId,
@@ -484,7 +452,7 @@ export async function publishEventToCommons(
     .returning();
 
   const uploader = await loadPersonRef(created.uploadedBy);
-  return { document: mapDocument(created, uploader) };
+  return { document: mapDocument(viewer, created, uploader) };
 }
 
 // Whether eventId names one of the IV program's events, for links from
@@ -519,6 +487,20 @@ export async function createIVDecision(
   const taggedEntityIds = Array.from(new Set(input.taggedEntityIds ?? []));
   const participantIds = Array.from(new Set(input.participantIds ?? []));
 
+  let access = input.access ?? { audience: "program" };
+  if (access && typeof access === "object") {
+    const { audience, entityIds } = access as { audience?: unknown; entityIds?: unknown };
+    if (
+      isAccessAudience(audience) &&
+      audience === "entities" &&
+      (!Array.isArray(entityIds) || entityIds.length === 0)
+    ) {
+      access = { audience, entityIds: taggedEntityIds };
+    }
+  }
+  const visibleTo = await ivVisibleToFromInput(viewer, access);
+  if (!visibleTo) return { error: "invalid_input" };
+
   const [created] = await db
     .insert(ivDecisions)
     .values({
@@ -529,11 +511,11 @@ export async function createIVDecision(
       eventId: input.eventId ?? null,
       taggedEntityIds,
       participantIds,
-      visibility: input.visibility ?? "iv_internal",
+      visibleTo,
       createdBy: viewer.userId,
     })
     .returning();
 
   const author = await loadPersonRef(created.createdBy);
-  return { decision: mapDecision(created, author) };
+  return { decision: mapDecision(viewer, created, author) };
 }

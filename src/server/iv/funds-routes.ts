@@ -1,13 +1,8 @@
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
-import {
-  IV_ENTITY_STAGES,
-  IV_VISIBILITIES,
-  type IVEntityStage,
-  type IVFundMetadata,
-  type IVVisibility,
-} from "@/lib/iv/types";
+import { type AccessInput, parseAccessInput } from "@/lib/access";
+import { IV_ENTITY_STAGES, type IVEntityStage, type IVFundMetadata } from "@/lib/iv/types";
 import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
 import { type ApiVariables, isUuid } from "../auth-middleware";
@@ -34,7 +29,7 @@ type CreateFundBody = {
   subtitleOrThesis?: string | null;
   bodyMarkdown?: string;
   stage?: IVEntityStage;
-  visibility?: IVVisibility;
+  access?: AccessInput;
   coHostIds?: string[];
   widgets?: IVWidgetInstance[];
   metadata?: IVFundMetadata;
@@ -106,9 +101,10 @@ function parseCreateFund(body: unknown): Parsed<CreateFundBody> {
     out.stage = obj.stage;
   }
 
-  if (obj.visibility !== undefined) {
-    if (!isOneOf(IV_VISIBILITIES, obj.visibility)) return { error: "invalid visibility" };
-    out.visibility = obj.visibility;
+  if (obj.access !== undefined) {
+    const access = parseAccessInput(obj.access);
+    if (!access) return { error: "invalid access" };
+    out.access = access;
   }
 
   if (obj.coHostIds !== undefined) {
@@ -144,7 +140,7 @@ export const fundsRoutes = new Hono<{ Variables: ApiVariables }>().post("/", jso
     subtitleOrThesis: input.subtitleOrThesis,
     bodyMarkdown: input.bodyMarkdown,
     stage: input.stage,
-    visibility: input.visibility,
+    access: input.access,
     coHostIds: input.coHostIds,
     widgets: input.widgets,
     metadata: input.metadata,

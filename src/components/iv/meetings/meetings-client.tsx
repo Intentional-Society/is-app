@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
 import { CreateDecisionDialog } from "@/components/iv/meetings/create-decision-dialog";
 import { CreateEventDialog } from "@/components/iv/meetings/create-event-dialog";
@@ -481,7 +482,7 @@ export function MeetingsClient({
                   </div>
                   {d.rationale ? <p className="text-sm text-muted-foreground">{d.rationale}</p> : null}
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>Visibility: {d.visibility}</span>
+                    <span>Visibility: {accessLabel(d.access, "Members of the tagged spaces")}</span>
                     {d.createdBy?.displayName ? <span>· Logged by {d.createdBy.displayName}</span> : null}
                     {linkedEvent ? <span>· Meeting: {linkedEvent.title}</span> : null}
                   </div>

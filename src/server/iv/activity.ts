@@ -5,15 +5,9 @@ import type { IVActivityItem, IVActivityPage, IVActivitySource, IVPersonRef } fr
 
 import { db } from "../db";
 import { comments, events, profilePrograms, profiles } from "../schema";
-import {
-  canViewDocument,
-  canViewEntity,
-  listUserEntityMemberships,
-  type ResolvedIVViewer,
-  visibleEventIds,
-} from "./access";
+import { canSeeIV, type ResolvedIVViewer } from "./access";
 import { COMMENTABLE_TYPE, targetTypeOf } from "./comments";
-import { canViewMeetingRecord, isIVProgramEvent } from "./meetings";
+import { isIVProgramEvent } from "./meetings";
 import { ivDecisions, ivDocuments, ivEntities, ivEntityMembers, ivEntityVersions, ivTransactions } from "./schema";
 
 // The IV activity feed (docs/design-iv-activity-feed.md): one item per
@@ -76,7 +70,6 @@ const newestFirst = (col: AnyPgColumn, key: SQL) => [sql`${msTime(col)} DESC`, s
 type Ctx = {
   viewer: ResolvedIVViewer;
   programId: string;
-  memberEntityIds: Set<string>;
 };
 
 type ActorRow = {
@@ -186,7 +179,7 @@ const entityCreated: SourceDef = async (ctx, bound, limit) => {
       entityType: ivEntities.entityType,
       slug: ivEntities.slug,
       title: ivEntities.title,
-      visibility: ivEntities.visibility,
+      visibleTo: ivEntities.visibleTo,
       createdBy: ivEntities.createdBy,
       ...actorColumns,
     })
@@ -203,15 +196,7 @@ const entityCreated: SourceDef = async (ctx, bound, limit) => {
     .limit(limit);
   return rows.map((r) => {
     const actor = actorFor(r, ctx);
-    const visible =
-      actor !== undefined &&
-      canViewEntity({
-        visibility: r.visibility,
-        entityId: r.entityId,
-        createdBy: r.createdBy,
-        viewer: ctx.viewer,
-        memberEntityIds: ctx.memberEntityIds,
-      });
+    const visible = actor !== undefined && canSeeIV(ctx.viewer, r);
     return {
       at: r.at,
       key: r.key,
@@ -237,7 +222,7 @@ const entityJoined: SourceDef = async (ctx, bound, limit) => {
       entityType: ivEntities.entityType,
       slug: ivEntities.slug,
       title: ivEntities.title,
-      visibility: ivEntities.visibility,
+      visibleTo: ivEntities.visibleTo,
       createdBy: ivEntities.createdBy,
       ...actorColumns,
     })
@@ -257,15 +242,7 @@ const entityJoined: SourceDef = async (ctx, bound, limit) => {
     .limit(limit);
   return rows.map((r) => {
     const actor = actorFor(r, ctx);
-    const visible =
-      actor !== undefined &&
-      canViewEntity({
-        visibility: r.visibility,
-        entityId: r.entityId,
-        createdBy: r.createdBy,
-        viewer: ctx.viewer,
-        memberEntityIds: ctx.memberEntityIds,
-      });
+    const visible = actor !== undefined && canSeeIV(ctx.viewer, r);
     return {
       at: r.at,
       key: r.key,
@@ -291,7 +268,7 @@ const entityUpdated: SourceDef = async (ctx, bound, limit) => {
       entityType: ivEntities.entityType,
       slug: ivEntities.slug,
       title: ivEntities.title,
-      visibility: ivEntities.visibility,
+      visibleTo: ivEntities.visibleTo,
       createdBy: ivEntities.createdBy,
       ...actorColumns,
     })
@@ -311,15 +288,7 @@ const entityUpdated: SourceDef = async (ctx, bound, limit) => {
     .limit(limit);
   return rows.map((r) => {
     const actor = actorFor(r, ctx);
-    const visible =
-      actor !== undefined &&
-      canViewEntity({
-        visibility: r.visibility,
-        entityId: r.entityId,
-        createdBy: r.createdBy,
-        viewer: ctx.viewer,
-        memberEntityIds: ctx.memberEntityIds,
-      });
+    const visible = actor !== undefined && canSeeIV(ctx.viewer, r);
     return {
       at: r.at,
       key: r.key,
@@ -344,7 +313,7 @@ async function loadCommentTargets(
 ): Promise<Map<string, CommentTarget>> {
   const out = new Map<string, CommentTarget>();
   const idsOf = (type: string) => [...new Set(refs.filter((r) => r.targetType === type).map((r) => r.targetId))];
-  const { viewer, memberEntityIds, programId } = ctx;
+  const { viewer, programId } = ctx;
 
   const entityIds = idsOf("entity");
   if (entityIds.length > 0) {
@@ -355,13 +324,7 @@ async function loadCommentTargets(
         and(inArray(ivEntities.id, entityIds), eq(ivEntities.programId, programId), isNull(ivEntities.archivedAt)),
       );
     for (const e of rows) {
-      const ok = canViewEntity({
-        visibility: e.visibility,
-        entityId: e.id,
-        createdBy: e.createdBy,
-        viewer,
-        memberEntityIds,
-      });
+      const ok = canSeeIV(viewer, e);
       out.set(`entity:${e.id}`, ok ? { label: e.title, href: entityHref(e.entityType, e.slug) } : null);
     }
   }
@@ -369,12 +332,11 @@ async function loadCommentTargets(
   const eventIds = idsOf("event");
   if (eventIds.length > 0) {
     const rows = await db
-      .select({ id: events.id, title: events.title, visibility: events.visibility })
+      .select({ id: events.id, title: events.title, visibleTo: events.visibleTo, createdBy: events.createdBy })
       .from(events)
       .where(and(inArray(events.id, eventIds), isIVProgramEvent(programId)));
-    const visible = await visibleEventIds(viewer, rows);
     for (const e of rows) {
-      out.set(`event:${e.id}`, visible.has(e.id) ? { label: e.title, href: "/iv/meetings" } : null);
+      out.set(`event:${e.id}`, canSeeIV(viewer, e) ? { label: e.title, href: "/iv/meetings" } : null);
     }
   }
 
@@ -385,13 +347,7 @@ async function loadCommentTargets(
       .from(ivDocuments)
       .where(and(inArray(ivDocuments.id, documentIds), eq(ivDocuments.programId, programId)));
     for (const d of rows) {
-      const ok = canViewDocument({
-        visibility: d.visibility,
-        allowedEntityIds: d.allowedEntityIds,
-        uploadedBy: d.uploadedBy,
-        viewer,
-        memberEntityIds,
-      });
+      const ok = canSeeIV(viewer, { visibleTo: d.visibleTo, createdBy: d.uploadedBy });
       out.set(`document:${d.id}`, ok ? { label: d.title, href: `/iv/commons/${d.slug}` } : null);
     }
   }
@@ -403,13 +359,7 @@ async function loadCommentTargets(
       .from(ivDecisions)
       .where(and(inArray(ivDecisions.id, decisionIds), eq(ivDecisions.programId, programId)));
     for (const d of rows) {
-      const ok = canViewDocument({
-        visibility: d.visibility,
-        allowedEntityIds: [],
-        uploadedBy: d.createdBy,
-        viewer,
-        memberEntityIds,
-      });
+      const ok = canSeeIV(viewer, d);
       out.set(
         `decision:${d.id}`,
         ok ? { label: `the decision "${truncate(d.summary, 80)}"`, href: "/iv/meetings" } : null,
@@ -473,8 +423,7 @@ const documentAdded: SourceDef = async (ctx, bound, limit) => {
       key,
       slug: ivDocuments.slug,
       title: ivDocuments.title,
-      visibility: ivDocuments.visibility,
-      allowedEntityIds: ivDocuments.allowedEntityIds,
+      visibleTo: ivDocuments.visibleTo,
       uploadedBy: ivDocuments.uploadedBy,
       ...actorColumns,
     })
@@ -485,15 +434,7 @@ const documentAdded: SourceDef = async (ctx, bound, limit) => {
     .limit(limit);
   return rows.map((r) => {
     const actor = actorFor(r, ctx);
-    const visible =
-      actor !== undefined &&
-      canViewDocument({
-        visibility: r.visibility,
-        allowedEntityIds: r.allowedEntityIds,
-        uploadedBy: r.uploadedBy,
-        viewer: ctx.viewer,
-        memberEntityIds: ctx.memberEntityIds,
-      });
+    const visible = actor !== undefined && canSeeIV(ctx.viewer, { visibleTo: r.visibleTo, createdBy: r.uploadedBy });
     return {
       at: r.at,
       key: r.key,
@@ -518,7 +459,8 @@ const eventScheduled: SourceDef = async (ctx, bound, limit) => {
       id: events.id,
       title: events.title,
       startsAt: events.startsAt,
-      visibility: events.visibility,
+      visibleTo: events.visibleTo,
+      createdBy: events.createdBy,
       ...actorColumns,
     })
     .from(events)
@@ -526,14 +468,13 @@ const eventScheduled: SourceDef = async (ctx, bound, limit) => {
     .where(and(isIVProgramEvent(ctx.programId), olderThan(events.createdAt, key, bound)))
     .orderBy(...newestFirst(events.createdAt, key))
     .limit(limit);
-  const visible = await visibleEventIds(ctx.viewer, rows);
   return rows.map((r) => {
     const actor = actorFor(r, ctx);
     return {
       at: r.at,
       key: r.key,
       item:
-        actor !== undefined && visible.has(r.id)
+        actor !== undefined && canSeeIV(ctx.viewer, r)
           ? item("event_scheduled", r.key, r.at, {
               actor: actor ?? null,
               verb: "scheduled",
@@ -553,8 +494,7 @@ const decisionRecorded: SourceDef = async (ctx, bound, limit) => {
       at: msIso(ivDecisions.decidedAt),
       key,
       summary: ivDecisions.summary,
-      visibility: ivDecisions.visibility,
-      taggedEntityIds: ivDecisions.taggedEntityIds,
+      visibleTo: ivDecisions.visibleTo,
       createdBy: ivDecisions.createdBy,
       ...actorColumns,
     })
@@ -565,15 +505,7 @@ const decisionRecorded: SourceDef = async (ctx, bound, limit) => {
     .limit(limit);
   return rows.map((r) => {
     const actor = actorFor(r, ctx);
-    const visible =
-      actor !== undefined &&
-      canViewMeetingRecord({
-        visibility: r.visibility,
-        taggedEntityIds: r.taggedEntityIds,
-        authorId: r.createdBy,
-        viewer: ctx.viewer,
-        memberEntityIds: ctx.memberEntityIds,
-      });
+    const visible = actor !== undefined && canSeeIV(ctx.viewer, r);
     return {
       at: r.at,
       key: r.key,
@@ -616,15 +548,7 @@ const moneyMoved: SourceDef = async (ctx, bound, limit) => {
       .from(ivEntities)
       .where(and(inArray(ivEntities.id, targetIds), isNull(ivEntities.archivedAt)));
     for (const e of entities) {
-      if (
-        canViewEntity({
-          visibility: e.visibility,
-          entityId: e.id,
-          createdBy: e.createdBy,
-          viewer: ctx.viewer,
-          memberEntityIds: ctx.memberEntityIds,
-        })
-      ) {
+      if (canSeeIV(ctx.viewer, e)) {
         targets.set(e.id, { label: e.title, href: entityHref(e.entityType, e.slug) });
       }
     }
@@ -688,11 +612,7 @@ export async function listIVActivity(
   const cursor = opts.cursor === null ? null : decodeActivityCursor(opts.cursor);
   if (opts.cursor !== null && !cursor) return { error: "bad_cursor" };
 
-  const ctx: Ctx = {
-    viewer,
-    programId: viewer.programId,
-    memberEntityIds: await listUserEntityMemberships(viewer.userId),
-  };
+  const ctx: Ctx = { viewer, programId: viewer.programId };
   const limit = Math.min(Math.max(1, Math.floor(opts.limit)), ACTIVITY_PAGE_MAX);
 
   const perSource = await Promise.all(

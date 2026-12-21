@@ -1,19 +1,15 @@
-import { and, count, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
+import { accessKey, keysToAccess, PUBLIC_KEY } from "@/lib/access";
 import type { IVAtAGlanceStats, IVPortalOverview, IVPublicOverview } from "@/lib/iv/types";
 import { defaultDashboardWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
 
 import { db } from "../db";
 import { events, profilePrograms, profiles } from "../schema";
-import {
-  canViewDocument,
-  canViewEntity,
-  listUserEntityMemberships,
-  type ResolvedIVProgram,
-  type ResolvedIVViewer,
-} from "./access";
+import { ivAccessOf, ivVisibleTo, type ResolvedIVProgram, type ResolvedIVViewer } from "./access";
 import { type ComputedEntityFinancialsMap, computeEntityFinancials } from "./balances";
-import { filterVisibleEvents, isIVProgramEvent, mapIVEvent, selectIVEvents } from "./meetings";
+import { isIVProgramEvent, mapDecision, mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
 import { ivDecisions, ivDocuments, ivEntities, ivEntityMembers, ivProfileExtensions } from "./schema";
 
 async function computeAtAGlanceWithFinancials(
@@ -89,6 +85,8 @@ async function computeAtAGlanceWithFinancials(
   };
 }
 
+const isPublic = (visibleTo: AnyPgColumn) => sql`${PUBLIC_KEY} = ANY(${visibleTo})`;
+
 async function countMembersByEntityIds(entityIds: string[]): Promise<Map<string, number>> {
   if (entityIds.length === 0) return new Map();
   const rows = await db
@@ -97,7 +95,7 @@ async function countMembersByEntityIds(entityIds: string[]): Promise<Map<string,
       total: count(),
     })
     .from(ivEntityMembers)
-    .where(inArray(ivEntityMembers.entityId, entityIds))
+    .where(and(inArray(ivEntityMembers.entityId, entityIds), isNotNull(ivEntityMembers.profileId)))
     .groupBy(ivEntityMembers.entityId);
   return new Map(rows.map((r) => [r.entityId, Number(r.total)]));
 }
@@ -125,9 +123,7 @@ export async function getIVPublicOverview(program: ResolvedIVProgram | null): Pr
   const entityRows = await db
     .select()
     .from(ivEntities)
-    .where(
-      and(eq(ivEntities.programId, program.id), eq(ivEntities.visibility, "public"), isNull(ivEntities.archivedAt)),
-    )
+    .where(and(eq(ivEntities.programId, program.id), isPublic(ivEntities.visibleTo), isNull(ivEntities.archivedAt)))
     .orderBy(desc(ivEntities.updatedAt))
     .limit(6);
 
@@ -141,12 +137,12 @@ export async function getIVPublicOverview(program: ResolvedIVProgram | null): Pr
     })
     .from(ivDocuments)
     .leftJoin(profiles, eq(profiles.id, ivDocuments.uploadedBy))
-    .where(and(eq(ivDocuments.programId, program.id), eq(ivDocuments.visibility, "public")))
+    .where(and(eq(ivDocuments.programId, program.id), isPublic(ivDocuments.visibleTo)))
     .orderBy(desc(ivDocuments.createdAt))
     .limit(4);
 
   const eventRows = await selectIVEvents()
-    .where(and(isIVProgramEvent(program.id), eq(events.visibility, "public"), gte(events.startsAt, sql`now()`)))
+    .where(and(isIVProgramEvent(program.id), isPublic(events.visibleTo), gte(events.startsAt, sql`now()`)))
     .orderBy(events.startsAt)
     .limit(4);
 
@@ -172,7 +168,7 @@ export async function getIVPublicOverview(program: ResolvedIVProgram | null): Pr
         themeColor: e.themeColor,
         stage: e.stage as IVPublicOverview["featuredEntities"][number]["stage"],
         affiliation: e.affiliation as IVPublicOverview["featuredEntities"][number]["affiliation"],
-        visibility: e.visibility as IVPublicOverview["featuredEntities"][number]["visibility"],
+        access: keysToAccess(e.visibleTo, program.id),
         metadata: e.metadata ?? {},
         ...(e.entityType === "fund"
           ? { financials: financials.funds.get(e.id) }
@@ -193,8 +189,7 @@ export async function getIVPublicOverview(program: ResolvedIVProgram | null): Pr
       markdownContent: doc.markdownContent,
       externalUrl: doc.externalUrl,
       storagePath: doc.storagePath,
-      visibility: doc.visibility as IVPublicOverview["featuredStories"][number]["visibility"],
-      allowedEntityIds: doc.allowedEntityIds,
+      access: keysToAccess(doc.visibleTo, program.id),
       taggedEntityIds: doc.taggedEntityIds,
       eventId: doc.eventId,
       uploadedBy: doc.uploadedBy ? { id: doc.uploadedBy, displayName: uploaderDisplayName, slug: uploaderSlug } : null,
@@ -235,26 +230,19 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
   }
 
   const { stats, financials } = await computeAtAGlanceWithFinancials(viewer.programId);
-  const memberEntityIds = await listUserEntityMemberships(viewer.userId);
-
-  const allEntities = await db
+  const visibleEntities = await db
     .select()
     .from(ivEntities)
-    .where(and(eq(ivEntities.programId, viewer.programId), isNull(ivEntities.archivedAt)))
+    .where(
+      and(eq(ivEntities.programId, viewer.programId), isNull(ivEntities.archivedAt), ivVisibleTo(viewer, ivEntities)),
+    )
     .orderBy(desc(ivEntities.updatedAt));
 
-  const visibleEntities = allEntities.filter((e) =>
-    canViewEntity({
-      visibility: e.visibility,
-      entityId: e.id,
-      createdBy: e.createdBy,
-      viewer,
-      memberEntityIds,
-    }),
-  );
-
+  // Spaces the viewer belongs to, directly or through a group, or created.
   const myEntitiesRows = visibleEntities.filter(
-    (e) => memberEntityIds.has(e.id) || (viewer.userId !== null && e.createdBy === viewer.userId),
+    (e) =>
+      viewer.accessKeys.includes(accessKey("entity", e.id)) ||
+      (viewer.userId !== null && e.createdBy === viewer.userId),
   );
   const displayEntities = (myEntitiesRows.length > 0 ? myEntitiesRows : visibleEntities).slice(0, 6);
   const memberCounts = await countMembersByEntityIds(displayEntities.map((e) => e.id));
@@ -267,27 +255,14 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
     })
     .from(ivDecisions)
     .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
-    .where(eq(ivDecisions.programId, viewer.programId))
+    .where(and(eq(ivDecisions.programId, viewer.programId), ivVisibleTo(viewer, ivDecisions)))
     .orderBy(desc(ivDecisions.decidedAt))
-    .limit(10);
-
-  const visibleDecisions = decisionRows
-    .filter(({ decision }) =>
-      canViewDocument({
-        visibility: decision.visibility,
-        allowedEntityIds: [],
-        uploadedBy: decision.createdBy,
-        viewer,
-        memberEntityIds,
-      }),
-    )
-    .slice(0, 5);
+    .limit(5);
 
   const eventRows = await selectIVEvents()
-    .where(and(isIVProgramEvent(viewer.programId), gte(events.startsAt, sql`now()`)))
+    .where(and(visibleIVEvents(viewer, viewer.programId), gte(events.startsAt, sql`now()`)))
     .orderBy(events.startsAt)
-    .limit(8);
-  const visibleEvents = (await filterVisibleEvents(viewer, eventRows)).slice(0, 4);
+    .limit(4);
 
   const configuredWidgets = viewer.dashboardConfig?.widgets;
   const dashboardWidgets =
@@ -315,7 +290,7 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
         themeColor: e.themeColor,
         stage: e.stage as IVPortalOverview["myEntities"][number]["stage"],
         affiliation: e.affiliation as IVPortalOverview["myEntities"][number]["affiliation"],
-        visibility: e.visibility as IVPortalOverview["myEntities"][number]["visibility"],
+        access: ivAccessOf(viewer, e.visibleTo),
         metadata: e.metadata ?? {},
         ...(e.entityType === "fund"
           ? { financials: financials.funds.get(e.id) }
@@ -328,19 +303,14 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
         updatedAt: e.updatedAt.toISOString(),
       };
     }),
-    recentDecisions: visibleDecisions.map(({ decision, authorDisplayName, authorSlug }) => ({
-      id: decision.id,
-      summary: decision.summary,
-      rationale: decision.rationale,
-      decidedAt: decision.decidedAt.toISOString(),
-      eventId: decision.eventId,
-      taggedEntityIds: decision.taggedEntityIds,
-      visibility: decision.visibility as IVPortalOverview["recentDecisions"][number]["visibility"],
-      createdBy: decision.createdBy
-        ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug }
-        : null,
-    })),
-    upcomingEvents: visibleEvents.map(mapIVEvent),
+    recentDecisions: decisionRows.map(({ decision, authorDisplayName, authorSlug }) =>
+      mapDecision(
+        viewer,
+        decision,
+        decision.createdBy ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug } : null,
+      ),
+    ),
+    upcomingEvents: eventRows.map(mapIVEvent),
   };
 }
 

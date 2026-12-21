@@ -54,7 +54,7 @@ describe("IV system, dual-layer treasury & admin API", () => {
         slug: uniqueSlug("fund-alpha"),
         title: "Fund Alpha",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
         widgets: [{ id: "existing-fin", type: "financial_summary", title: "Financials", config: {} }],
       })
       .returning({ id: ivEntities.id });
@@ -68,7 +68,7 @@ describe("IV system, dual-layer treasury & admin API", () => {
         slug: uniqueSlug("venture-beta"),
         title: "Venture Beta",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
         widgets: [],
       })
       .returning({ id: ivEntities.id });
@@ -348,7 +348,7 @@ describe("IV system, dual-layer treasury & admin API", () => {
         title: "Fund Beta",
         bodyMarkdown: "Original fund body",
         stage: "active",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
         widgets: [],
       })
       .returning({ id: ivEntities.id });
@@ -361,7 +361,7 @@ describe("IV system, dual-layer treasury & admin API", () => {
         slug: uniqueSlug("fund-archived"),
         title: "Archived Fund",
         stage: "closed",
-        visibility: "iv_internal",
+        visibleTo: [`program:${ivProgramId}`],
         archivedAt: new Date(),
         widgets: [],
       })

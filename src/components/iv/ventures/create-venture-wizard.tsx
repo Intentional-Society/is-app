@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AccessSelect } from "@/components/iv/access-select";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
@@ -18,16 +19,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
-import {
-  IV_AFFILIATIONS,
-  IV_ENTITY_STAGES,
-  IV_VISIBILITIES,
-  type IVAffiliation,
-  type IVEntityStage,
-  type IVVisibility,
-} from "@/lib/iv/types";
+import { IV_AFFILIATIONS, IV_ENTITY_STAGES, type IVAffiliation, type IVEntityStage } from "@/lib/iv/types";
 import { IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
 
@@ -50,14 +45,6 @@ const STAGE_LABELS: Record<IVEntityStage, string> = {
 const AFFILIATION_LABELS: Record<IVAffiliation, string> = {
   internal_iv: "Internal IV Venture",
   external_peripheral: "External / Peripheral Project",
-};
-
-const VISIBILITY_LABELS: Record<IVVisibility, string> = {
-  private: "Private (Owners & Co-Hosts)",
-  members_only: "Venture Members Only",
-  iv_internal: "IV Internal (All IV Participants)",
-  is_web_public: "IS Web Public (All IS Members)",
-  public: "Public (Anyone on the Web)",
 };
 
 function buildDefaultWidgetInstance(type: IVWidgetType): IVWidgetInstance {
@@ -112,7 +99,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
   const [title, setTitle] = useState("");
   const [affiliation, setAffiliation] = useState<IVAffiliation>("internal_iv");
   const [stage, setStage] = useState<IVEntityStage>("idea");
-  const [visibility, setVisibility] = useState<IVVisibility>("iv_internal");
+  const [visibility, setVisibility] = useState<AccessAudience>("program");
   const [subtitleOrThesis, setSubtitleOrThesis] = useState("");
 
   const [fundingGoalInput, setFundingGoalInput] = useState("");
@@ -131,7 +118,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
     setTitle("");
     setAffiliation("internal_iv");
     setStage("idea");
-    setVisibility("iv_internal");
+    setVisibility("program");
     setSubtitleOrThesis("");
     setFundingGoalInput("");
     setRevenueGenerating(false);
@@ -224,7 +211,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
             bodyMarkdown,
             stage,
             affiliation,
-            visibility,
+            access: { audience: visibility },
             coHostIds: coHosts.map((m) => m.id),
             widgets,
             metadata: {
@@ -309,18 +296,12 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="wizard-venture-visibility">Visibility</Label>
-              <select
+              <AccessSelect
                 id="wizard-venture-visibility"
                 value={visibility}
-                onChange={(e) => setVisibility(e.target.value as IVVisibility)}
-                className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                {IV_VISIBILITIES.map((vis) => (
-                  <option key={vis} value={vis}>
-                    {VISIBILITY_LABELS[vis]}
-                  </option>
-                ))}
-              </select>
+                onChange={setVisibility}
+                entitiesLabel="This venture's members"
+              />
             </div>
 
             <div className="flex flex-col gap-1.5">
