@@ -122,6 +122,7 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 - `docs/design-iv-activity-feed.md` — the IV activity feed: sources, visibility rules, paging, the widget and `/iv/activity`
 - `docs/feature-message-box.md` — the message box program feature: tables, who can read/post/delete, the prompt, routes
 - `docs/design-invites.md` — single-use and admin-only multi-use invite codes, referral, delete rules
+- `docs/design-signin-return.md` — returning a member to the page they asked for after sign-in (design only, not built)
 - `docs/design-relations.md` — the relationship web (schema, flows, rationale)
 - `docs/design-buttondown.md` — Buttondown sync (program tag mirror, cron, write policy)
 - `docs/design-richtext.md` — rich text: markdown storage, react-markdown render, MDXEditor authoring

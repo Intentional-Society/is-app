@@ -1,10 +1,9 @@
-import type { Metadata, Route } from "next";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
 import { titleFor } from "@/lib/page-titles";
-import { safeRedirectPath } from "@/lib/safe-redirect";
 import { getServerUser } from "@/lib/supabase/server-user";
 
 import { SigninForm } from "./signin-form";
@@ -31,18 +30,16 @@ function localInbucketUrl() {
 }
 
 type SigninPageProps = {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string }>;
 };
 
 export default async function SigninPage({ searchParams }: SigninPageProps) {
-  const { error, next } = await searchParams;
-  const nextPath = safeRedirectPath(next);
-
   const user = await getServerUser();
   if (user) {
-    redirect(nextPath as Route);
+    redirect("/");
   }
 
+  const { error } = await searchParams;
   const errorMessage = error ? ERROR_MESSAGES[error] : undefined;
 
   return (
@@ -69,7 +66,7 @@ export default async function SigninPage({ searchParams }: SigninPageProps) {
           {errorMessage}
         </p>
       )}
-      <SigninForm next={nextPath} />
+      <SigninForm />
       <p className="text-base text-muted-foreground">
         Have an invite code?{" "}
         <Link href="/signup" className="underline text-muted-foreground hover:text-foreground">

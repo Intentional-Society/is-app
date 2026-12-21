@@ -3,7 +3,6 @@ import { and, eq, sql } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { log } from "next-axiom";
 
-import { safeRedirectPath } from "@/lib/safe-redirect";
 import { flushSentry } from "@/lib/sentry-flush";
 import { createClient } from "@/lib/supabase/server";
 import { db } from "@/server/db";
@@ -39,17 +38,11 @@ const escapeHtml = (s: string): string =>
 // as Microsoft Safe Links) prefetch with GET, and verifying on GET let them
 // spend the single-use token before the member's click (`otp_expired`, #325).
 // Scanners don't submit forms. <noscript> offers a Continue button.
-const transitPage = (params: {
-  tokenHash: string;
-  type: AllowedType;
-  invite: string | null;
-  next: string | null;
-}): NextResponse => {
+const transitPage = (params: { tokenHash: string; type: AllowedType; invite: string | null }): NextResponse => {
   const fields = [
     `<input type="hidden" name="token_hash" value="${escapeHtml(params.tokenHash)}">`,
     `<input type="hidden" name="type" value="${params.type}">`,
     params.invite ? `<input type="hidden" name="invite" value="${escapeHtml(params.invite)}">` : "",
-    params.next ? `<input type="hidden" name="next" value="${escapeHtml(params.next)}">` : "",
   ].join("");
 
   const html = `<!doctype html>
@@ -90,15 +83,12 @@ export function GET(request: NextRequest): NextResponse {
   const tokenHash = request.nextUrl.searchParams.get("token_hash");
   const type = request.nextUrl.searchParams.get("type");
   const invite = request.nextUrl.searchParams.get("invite");
-  const rawNext = request.nextUrl.searchParams.get("next");
-  const safeNext = rawNext ? safeRedirectPath(rawNext) : null;
-  const next = safeNext && safeNext !== "/" ? safeNext : null;
 
   if (!tokenHash || !isAllowedType(type)) {
     return NextResponse.redirect(new URL("/signin?error=missing_token", request.url));
   }
 
-  return transitPage({ tokenHash, type, invite, next });
+  return transitPage({ tokenHash, type, invite });
 }
 
 // Verifies, from the transit form's submit. Redirects are 303, so the browser
@@ -124,7 +114,6 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
   const type = field("type");
   if (!tokenHash || !isAllowedType(type)) return redirect("/signin?error=missing_token");
   const invite = field("invite");
-  const nextPath = safeRedirectPath(field("next"));
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
@@ -149,7 +138,7 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
       return redirect("/signin?error=profile_error");
     }
     if (result.created) await tryAutoSubscribe(data.user.id);
-    return redirect(nextPath);
+    return redirect("/");
   }
 
   const displayName = (data.user.user_metadata?.displayName as string | undefined) ?? null;
@@ -190,7 +179,7 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
 
   // Outside the transaction, so a failure can't undo the redemption.
   if (result.wasNewProfile) await tryAutoSubscribe(userId);
-  return redirect(nextPath);
+  return redirect("/");
 }
 
 // Single-use: the profile insert and the redemption land together. The profile
