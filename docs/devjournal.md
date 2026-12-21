@@ -14,6 +14,10 @@ Hono's runtime adapters now ship as separate `@hono/*` packages, so the API rout
 
 Admins can create one shareable invite link with a required, adjustable expiry (default one week). Every invited signup now records its invite in `profiles.referred_by_invite`, and a used invite can't be deleted, only revoked. See `docs/design-invites.md`.
 
+## 2026-12-12 | Darrell (with Opus 5.5) | Developer notes folder
+
+`docs/dev-notes/` is the shared place for working notes: a folder per GitHub handle plus `shared/`. Rules and decisions still go in AGENTS.md, the strategy and design docs, and this journal.
+
 ## 2026-11-29 | James (with Opus 5.5) | /shipit can run without prompts
 
 The `gh pr merge` ask rule is now a PreToolUse hook that prompts by default. Create the gitignored `.claude/skip-merge-confirm.local` and typing `/shipit` becomes the approval, unless a doubt check hits. A typed `no-confirm` on `/shipit`, `/pr` or `/commit` skips the commit and PR description approvals, so `/shipit no-confirm` merges unattended.
