@@ -21,7 +21,7 @@ The **Intentional Ventures (IV) Platform** is a modular workspace nested inside 
 
 | Capability                         | Color / Owner   | Status in `is-app`                                                                           | Implementation Strategy                                                                                                         |
 | ---------------------------------- | --------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Auth, Sessions & Invites           | Orange (IS Web) | Built (`auth.users`, `invites`, `requireAuth`)                                               | Inherited directly; `/api/iv/public` is the only public IV endpoint.                                                            |
+| Auth, Sessions & Invites           | Orange (IS Web) | Built (`auth.users`, `invites`, `requireAuth`)                                               | Inherited directly; every IV page and endpoint needs a signed-in member.                                                        |
 | Member Profiles & Directory        | Orange (IS Web) | Built (`profiles`, `/members`, `/me`)                                                        | Reused directly; `iv_profile_extensions` adds `(profile_id, program_id)` IV role & `dashboard_config`.                          |
 | Network Map & Connections          | Orange (IS Web) | Built (`relations`, `/myweb`)                                                                | Reused directly; future overlay adds IV program/entity filters on top of `/myweb`.                                              |
 | Program Enrollment & Admin         | Orange (IS Web) | Built (`programs`, `profile_programs`, `program_features`)                                   | Active IV membership = `profile_programs.leftAt IS NULL` for a program with `"intentional-ventures"` attached.                  |
@@ -60,10 +60,12 @@ Who sees an entity, decision, document or meeting follows its `visible_to` keys 
 
 | Viewer Tier            | How Resolved                                                                 | Special Access                                                           |
 | ---------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `visitor` (signed out) | No Supabase session                                                          | `/iv` Public Homepage + `/api/iv/public` only.                           |
-| `is_member`            | Signed-in IS Web user, not enrolled in IV program                            | Sees public overview; `/iv/system` returns `403`.                        |
+| `visitor` (signed out) | No Supabase session                                                          | None: every IV page redirects to `/signin`.                              |
+| `is_member`            | Signed-in IS Web user, not enrolled in IV program                            | Browses items shared with them; no dashboard or treasury.                |
 | `iv_participant`       | Active `profile_programs` row (`leftAt IS NULL`) for IV program              | Full `/iv` Dashboard, Funds, Ventures, Meetings, Commons, Treasury view. |
 | `iv_admin`             | Non-E2E-capped `profiles.is_admin` OR (`isParticipant && iv_role = 'admin'`) | Sees every IV object except creator-only ones; global edit & moderation. |
+
+**Public homepage (not built).** A signed-out `/iv` is a later feature. Until then, items shared as `public` reach signed-in members only. The public page needs its own payload: totals computed from public funds alone, no names of hidden or deactivated members, and no meeting location, board, notes or recording links.
 
 Note: Site admins flagged as E2E accounts (`isE2EAccount`) are capped so unreviewed branch tests cannot escalate privileges (`src/server/auth-middleware.ts`).
 

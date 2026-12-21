@@ -58,8 +58,6 @@ export const PUBLIC_PATHS: readonly (string | RegExp)[] = [
   "/api/version",
   // Checked before a prospective member has a session.
   /^\/api\/invites\/[^/]+\/check$/,
-  // Intentional Ventures public homepage overview.
-  "/api/iv/public",
   // Gated by the CI token header.
   "/api/_test/reset",
   // Gated by the CRON_SECRET bearer.

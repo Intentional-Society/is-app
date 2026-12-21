@@ -3,26 +3,16 @@ import { loadMe, serverApiClient } from "@/lib/api-server";
 import type { IVViewerTier } from "@/lib/iv/types";
 
 export default async function IVLayout({ children }: { children: React.ReactNode }) {
-  const me = await loadMe();
+  // Each page redirects a signed-out visitor to /signin.
+  if (!(await loadMe())) return children;
 
-  let tier: IVViewerTier = "visitor";
+  let tier: IVViewerTier = "is_member";
   let programSlug: string | null = null;
-
-  if (me) {
-    const res = await serverApiClient.api.iv.portal.$get();
-    if (res.ok) {
-      const data = await res.json();
-      tier = data.viewer.tier;
-      programSlug = data.viewer.programSlug;
-    } else {
-      tier = "is_member";
-    }
-  } else {
-    const res = await serverApiClient.api.iv.public.$get();
-    if (res.ok) {
-      const data = await res.json();
-      programSlug = data.programSlug;
-    }
+  const res = await serverApiClient.api.iv.portal.$get();
+  if (res.ok) {
+    const { viewer } = await res.json();
+    tier = viewer.tier;
+    programSlug = viewer.programSlug;
   }
 
   return (

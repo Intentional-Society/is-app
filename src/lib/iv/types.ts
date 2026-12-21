@@ -230,15 +230,6 @@ export type IVTreasurySummary = {
   transactions: IVTransactionSummary[];
 };
 
-export type IVPublicOverview = {
-  configured: boolean;
-  programSlug: string | null;
-  stats: Pick<IVAtAGlanceStats, "activeMembers" | "fundsCount" | "venturesCount" | "totalCommitted" | "totalDisbursed">;
-  featuredEntities: IVEntitySummary[];
-  featuredStories: IVDocumentSummary[];
-  upcomingPublicEvents: IVEventSummary[];
-};
-
 export type IVPortalOverview = {
   viewer: IVViewerContext;
   stats: IVAtAGlanceStats;

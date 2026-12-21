@@ -1,16 +1,15 @@
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
-import { accessKey, keysToAccess, PUBLIC_KEY } from "@/lib/access";
-import type { IVAtAGlanceStats, IVPortalOverview, IVPublicOverview } from "@/lib/iv/types";
+import { accessKey } from "@/lib/access";
+import type { IVAtAGlanceStats, IVPortalOverview } from "@/lib/iv/types";
 import { defaultDashboardWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
 
 import { db } from "../db";
 import { events, profilePrograms, profiles } from "../schema";
-import { ivAccessOf, ivVisibleTo, type ResolvedIVProgram, type ResolvedIVViewer } from "./access";
+import { ivAccessOf, ivVisibleTo, type ResolvedIVViewer } from "./access";
 import { type ComputedEntityFinancialsMap, computeEntityFinancials } from "./balances";
-import { isIVProgramEvent, mapDecision, mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
-import { ivDecisions, ivDocuments, ivEntities, ivEntityMembers, ivProfileExtensions } from "./schema";
+import { mapDecision, mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
+import { ivDecisions, ivEntities, ivEntityMembers, ivProfileExtensions } from "./schema";
 
 async function computeAtAGlanceWithFinancials(
   programId: string,
@@ -85,8 +84,6 @@ async function computeAtAGlanceWithFinancials(
   };
 }
 
-const isPublic = (visibleTo: AnyPgColumn) => sql`${PUBLIC_KEY} = ANY(${visibleTo})`;
-
 async function countMembersByEntityIds(entityIds: string[]): Promise<Map<string, number>> {
   if (entityIds.length === 0) return new Map();
   const rows = await db
@@ -98,106 +95,6 @@ async function countMembersByEntityIds(entityIds: string[]): Promise<Map<string,
     .where(and(inArray(ivEntityMembers.entityId, entityIds), isNotNull(ivEntityMembers.profileId)))
     .groupBy(ivEntityMembers.entityId);
   return new Map(rows.map((r) => [r.entityId, Number(r.total)]));
-}
-
-export async function getIVPublicOverview(program: ResolvedIVProgram | null): Promise<IVPublicOverview> {
-  if (!program) {
-    return {
-      configured: false,
-      programSlug: null,
-      stats: {
-        activeMembers: 0,
-        fundsCount: 0,
-        venturesCount: 0,
-        totalCommitted: 0,
-        totalDisbursed: 0,
-      },
-      featuredEntities: [],
-      featuredStories: [],
-      upcomingPublicEvents: [],
-    };
-  }
-
-  const { stats, financials } = await computeAtAGlanceWithFinancials(program.id);
-
-  const entityRows = await db
-    .select()
-    .from(ivEntities)
-    .where(and(eq(ivEntities.programId, program.id), isPublic(ivEntities.visibleTo), isNull(ivEntities.archivedAt)))
-    .orderBy(desc(ivEntities.updatedAt))
-    .limit(6);
-
-  const memberCounts = await countMembersByEntityIds(entityRows.map((e) => e.id));
-
-  const docRows = await db
-    .select({
-      doc: ivDocuments,
-      uploaderDisplayName: profiles.displayName,
-      uploaderSlug: profiles.slug,
-    })
-    .from(ivDocuments)
-    .leftJoin(profiles, eq(profiles.id, ivDocuments.uploadedBy))
-    .where(and(eq(ivDocuments.programId, program.id), isPublic(ivDocuments.visibleTo)))
-    .orderBy(desc(ivDocuments.createdAt))
-    .limit(4);
-
-  const eventRows = await selectIVEvents()
-    .where(and(isIVProgramEvent(program.id), isPublic(events.visibleTo), gte(events.startsAt, sql`now()`)))
-    .orderBy(events.startsAt)
-    .limit(4);
-
-  return {
-    configured: true,
-    programSlug: program.slug,
-    stats: {
-      activeMembers: stats.activeMembers,
-      fundsCount: stats.fundsCount,
-      venturesCount: stats.venturesCount,
-      totalCommitted: stats.totalCommitted,
-      totalDisbursed: stats.totalDisbursed,
-    },
-    featuredEntities: entityRows.map((e) => {
-      const ventureFin = financials.ventures.get(e.id);
-      return {
-        id: e.id,
-        entityType: e.entityType as IVPublicOverview["featuredEntities"][number]["entityType"],
-        slug: e.slug,
-        title: e.title,
-        subtitleOrThesis: e.subtitleOrThesis,
-        coverImageUrl: e.coverImageUrl,
-        themeColor: e.themeColor,
-        stage: e.stage as IVPublicOverview["featuredEntities"][number]["stage"],
-        affiliation: e.affiliation as IVPublicOverview["featuredEntities"][number]["affiliation"],
-        access: keysToAccess(e.visibleTo, program.id),
-        metadata: e.metadata ?? {},
-        ...(e.entityType === "fund"
-          ? { financials: financials.funds.get(e.id) }
-          : {
-              approvedFunding: ventureFin?.approvedFunding ?? 0,
-              disbursedFunding: ventureFin?.disbursedFunding ?? 0,
-            }),
-        memberCount: memberCounts.get(e.id) ?? 0,
-        createdAt: e.createdAt.toISOString(),
-        updatedAt: e.updatedAt.toISOString(),
-      };
-    }),
-    featuredStories: docRows.map(({ doc, uploaderDisplayName, uploaderSlug }) => ({
-      id: doc.id,
-      slug: doc.slug,
-      title: doc.title,
-      docType: doc.docType as IVPublicOverview["featuredStories"][number]["docType"],
-      markdownContent: doc.markdownContent,
-      externalUrl: doc.externalUrl,
-      storagePath: doc.storagePath,
-      access: keysToAccess(doc.visibleTo, program.id),
-      taggedEntityIds: doc.taggedEntityIds,
-      eventId: doc.eventId,
-      uploadedBy: doc.uploadedBy ? { id: doc.uploadedBy, displayName: uploaderDisplayName, slug: uploaderSlug } : null,
-      createdAt: doc.createdAt.toISOString(),
-      updatedAt: doc.updatedAt.toISOString(),
-    })),
-    upcomingPublicEvents: eventRows.map(mapIVEvent),
-  };
 }
 
 export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVPortalOverview> {

@@ -19,18 +19,17 @@ type IVNavHref =
 type NavItem = {
   href: IVNavHref;
   label: string;
-  requiresAuth?: boolean;
   requiresParticipant?: boolean;
 };
 
 const NAV_ITEMS: readonly NavItem[] = [
   { href: "/iv", label: "Overview" },
-  { href: "/iv/funds", label: "Funds", requiresAuth: true },
-  { href: "/iv/ventures", label: "Ventures", requiresAuth: true },
-  { href: "/iv/meetings", label: "Meetings & Decisions", requiresAuth: true },
-  { href: "/iv/commons", label: "Learning Commons", requiresAuth: true },
-  { href: "/iv/offers", label: "Offers & Needs", requiresAuth: true },
-  { href: "/iv/network", label: "Network Map", requiresAuth: true },
+  { href: "/iv/funds", label: "Funds" },
+  { href: "/iv/ventures", label: "Ventures" },
+  { href: "/iv/meetings", label: "Meetings & Decisions" },
+  { href: "/iv/commons", label: "Learning Commons" },
+  { href: "/iv/offers", label: "Offers & Needs" },
+  { href: "/iv/network", label: "Network Map" },
   { href: "/iv/system", label: "IV System & Treasury", requiresParticipant: true },
 ];
 
@@ -40,10 +39,8 @@ function tierBadge(tier: IVViewerTier): string {
       return "IV Admin";
     case "iv_participant":
       return "IV Member";
-    case "is_member":
-      return "IS Web Public";
     default:
-      return "Public Preview";
+      return "IS Web Public";
   }
 }
 
@@ -57,14 +54,9 @@ export function IVShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const isSignedIn = tier !== "visitor";
   const isParticipant = tier === "iv_participant" || tier === "iv_admin";
 
-  const visibleLinks = NAV_ITEMS.filter((item) => {
-    if (item.requiresParticipant) return isParticipant;
-    if (item.requiresAuth) return isSignedIn;
-    return true;
-  });
+  const visibleLinks = NAV_ITEMS.filter((item) => !item.requiresParticipant || isParticipant);
 
   return (
     <div className="min-h-screen w-full pt-12">
@@ -81,53 +73,26 @@ export function IVShell({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              {isParticipant ? (
+              <Link
+                href="/myweb"
+                className="rounded-md border border-border px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                IS Web Map
+              </Link>
+              {programSlug ? (
                 <Link
-                  href="/iv?view=public"
+                  href={`/programs/${programSlug}`}
                   className="rounded-md border border-border px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                  Preview Public Page
+                  Program Page
                 </Link>
               ) : null}
-              {isSignedIn ? (
-                <>
-                  <Link
-                    href="/myweb"
-                    className="rounded-md border border-border px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    IS Web Map
-                  </Link>
-                  {programSlug ? (
-                    <Link
-                      href={`/programs/${programSlug}`}
-                      className="rounded-md border border-border px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                      Program Page
-                    </Link>
-                  ) : null}
-                  <Link
-                    href="/"
-                    className="rounded-md bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:opacity-90"
-                  >
-                    ← IS Web Home
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <Link
-                    href={`/signin?next=${encodeURIComponent(pathname || "/iv")}`}
-                    className="rounded-md bg-primary px-3 py-1 font-medium text-primary-foreground hover:opacity-90"
-                  >
-                    Sign in to IS Web
-                  </Link>
-                  <Link
-                    href="/signup"
-                    className="rounded-md border border-border px-3 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    Join with Invite
-                  </Link>
-                </>
-              )}
+              <Link
+                href="/"
+                className="rounded-md bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:opacity-90"
+              >
+                ← IS Web Home
+              </Link>
             </div>
           </div>
 
