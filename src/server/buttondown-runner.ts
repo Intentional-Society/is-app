@@ -35,8 +35,7 @@ export type RunButtondownSyncOptions = {
 };
 
 export type RunResult =
-  | { status: "ok"; summary: SyncRunSummary }
-  | { status: "skipped"; reason: "api_key_missing" | "lock_held" };
+  { status: "ok"; summary: SyncRunSummary } | { status: "skipped"; reason: "api_key_missing" | "lock_held" };
 
 // The fingerprint gives each member their own issue; Sentry's default
 // grouping (message + stack) would merge every member into one.

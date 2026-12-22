@@ -20,8 +20,7 @@ afterEach(() => {
 });
 
 type Call =
-  | { command?: string; description?: string; name?: string; file?: string; questions?: unknown }
-  | { text: string };
+  { command?: string; description?: string; name?: string; file?: string; questions?: unknown } | { text: string };
 
 function transcript(calls: Call[]) {
   return calls

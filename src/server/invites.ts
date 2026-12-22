@@ -292,8 +292,7 @@ export const redeemMultiUseInvite = async (params: {
 };
 
 export type CheckInviteResult =
-  | { valid: true; note: string }
-  | { valid: false; reason: "not_found" | Exclude<InviteStatus, "active"> };
+  { valid: true; note: string } | { valid: false; reason: "not_found" | Exclude<InviteStatus, "active"> };
 
 export const checkInvite = async (code: string): Promise<CheckInviteResult> => {
   const [row] = await db

@@ -16,10 +16,7 @@ export type ProfileFormValues = {
 };
 
 export type ProfileFormStatus =
-  | { kind: "idle" }
-  | { kind: "submitting" }
-  | { kind: "success" }
-  | { kind: "error"; message: string };
+  { kind: "idle" } | { kind: "submitting" } | { kind: "success" } | { kind: "error"; message: string };
 
 export function useProfileForm(initial: ProfileFormValues) {
   const [displayName, setDisplayName] = useState(initial.displayName);
