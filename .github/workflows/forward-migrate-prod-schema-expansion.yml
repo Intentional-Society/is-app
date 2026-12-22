@@ -14,6 +14,12 @@ run-name: "Expand prod schema for ${{ inputs.ref }}"
 # drizzle-kit migrate after approval. Splitting them lets the reviewer
 # see the migration SQL and refuse early on a destructive pattern,
 # rather than approving first and discovering the workflow self-rejects.
+#
+# What the reviewer approves is what runs. `prep` resolves the ref to a
+# commit, and `migrate` takes only the drizzle/ folder from that commit;
+# the script and its dependencies come from main. So a push after the
+# review changes nothing, and the branch's own code never runs with the
+# prod URL.
 
 on:
   workflow_dispatch:
@@ -36,6 +42,8 @@ jobs:
       # the clickable link on the approval card. Falls back to the repo
       # root when the dispatched ref has no open PR (e.g., direct SHA).
       pr_url: ${{ steps.lookup.outputs.pr_url }}
+      # The reviewed commit.
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,14 +53,20 @@ jobs:
           # steps below.
           fetch-depth: 0
 
+      - name: Pin the commit under review
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Look up PR for ref
         id: lookup
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Through env, so a ref is never parsed as shell.
+          REF: ${{ inputs.ref }}
         run: |
           set -e
           pr=$(gh pr list --repo "${{ github.repository }}" \
-                          --head "${{ inputs.ref }}" \
+                          --head "$REF" \
                           --state open \
                           --json url --jq '.[0].url' \
                 || true)
@@ -63,6 +77,9 @@ jobs:
           echo "PR: $pr"
 
       - name: Show migrations to be applied
+        env:
+          REF: ${{ inputs.ref }}
+          SHA: ${{ steps.commit.outputs.sha }}
         run: |
           set -e
           # No explicit `git fetch origin main` here — actions/checkout
@@ -83,7 +100,8 @@ jobs:
           {
             echo "## Migrations to apply"
             echo ""
-            echo "**Dispatched ref:** \`${{ inputs.ref }}\`"
+            echo "**Dispatched ref:** \`$REF\`"
+            echo "**Commit:** \`$SHA\`"
             echo "**PR:** ${{ steps.lookup.outputs.pr_url }}"
             echo ""
             echo "### Changed files"
@@ -127,7 +145,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: main
+      - name: Take the reviewed migrations
+        env:
+          SHA: ${{ needs.prep.outputs.sha }}
+        run: |
+          set -e
+          git fetch --depth=1 origin "$SHA"
+          rm -rf drizzle
+          git checkout "$SHA" -- drizzle
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
