@@ -63,7 +63,7 @@ This single command:
 
 1. Checks whether the local Supabase stack is already running (`supabase status`)
 2. Starts Supabase containers if they aren't up yet (`supabase start`) — this pulls images and may take a minute on first run
-3. Applies any pending Drizzle migrations (`drizzle-kit migrate`)
+3. Applies any pending Drizzle migrations (`scripts/migrate.mjs`)
 4. Starts the Next.js development server on **http://localhost:3000**
 
 Supabase containers keep running after Ctrl+C. The Next.js server does not.

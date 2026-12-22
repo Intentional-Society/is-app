@@ -53,7 +53,7 @@ Never combine an expand and a contract in a single deploy — that's the window 
 
 ### When migrations run
 
-Database migrations run as part of Vercel's production build command (`vercel.json`): `drizzle-kit migrate` executes before `next build`, gated by `VERCEL_ENV=production` so preview deploys skip it. This guarantees the database schema is updated before the new code goes live.
+Database migrations run as part of Vercel's production build command (`vercel.json`): `scripts/migrate.mjs` applies pending Drizzle migrations before `next build`, gated by `VERCEL_ENV=production` so preview deploys skip it. This guarantees the database schema is updated before the new code goes live.
 
 Because migrations always run first, the only timing constraint to think about is:
 
@@ -61,7 +61,7 @@ Because migrations always run first, the only timing constraint to think about i
 
 The expand-contract pattern naturally satisfies this: the expand phase adds schema that the old code ignores, and the contract phase only removes schema that the new code no longer references.
 
-**Preview caveat.** Preview deploys skip `drizzle-kit migrate` and share the production database, so they run new code against an un-migrated schema. Adding a column to `src/server/schema.ts` therefore breaks the branch's preview broadly: Drizzle expands every `db.select().from(table)` to all of the table's schema columns, so every select-all on that table 500s — not just code that reads the new column. (The page shows a generic "Application error"; the real `column "X" does not exist` is hidden in production builds.) Production itself wouldn't break — its build runs the migration before `next build` — but the preview stays broken until the schema is expanded with `npm run prod:db:expand` (see "Running each phase on this stack" below).
+**Preview caveat.** Preview deploys skip migrations and share the production database, so they run new code against an un-migrated schema. Adding a column to `src/server/schema.ts` therefore breaks the branch's preview broadly: Drizzle expands every `db.select().from(table)` to all of the table's schema columns, so every select-all on that table 500s — not just code that reads the new column. (The page shows a generic "Application error"; the real `column "X" does not exist` is hidden in production builds.) Production itself wouldn't break — its build runs the migration before `next build` — but the preview stays broken until the schema is expanded with `npm run prod:db:expand` (see "Running each phase on this stack" below).
 
 ### Writing safe migrations
 
@@ -74,13 +74,13 @@ Every migration must be safe to run against a database that is actively serving 
 
 ### Running each phase on this stack
 
-**Expand can't be a schema-only PR.** Drizzle's schema is code: `db.select().from(profiles)` compiles to `SELECT <every column in the schema object>`. The moment you add a column to `src/server/schema.ts`, every select-all query enumerates it — there is no "schema only, no code" change. And since preview deploys skip `drizzle-kit migrate` and share the prod DB, such a PR selects a column prod doesn't have yet, so every page running a select-all 500s.
+**Expand can't be a schema-only PR.** Drizzle's schema is code: `db.select().from(profiles)` compiles to `SELECT <every column in the schema object>`. The moment you add a column to `src/server/schema.ts`, every select-all query enumerates it — there is no "schema only, no code" change. And since preview deploys skip migrations and share the prod DB, such a PR selects a column prod doesn't have yet, so every page running a select-all 500s.
 
 So the expand runs against the **database**, ahead of the code PR:
 
 **Expand** — `npm run prod:db:expand` dispatches the `forward-migrate-prod-schema-expansion` workflow against your pushed branch. It pauses on a review gate — a maintainer approves before prod credentials are injected — then applies the branch's migration to the production database. This is safe ahead of merge because additive migrations only _add_: the currently deployed code enumerates only the columns it already knows, so a new one is invisible to it. (Expand-only for that reason — a drop or rename would break the still-running old code; those go through Contract.)
 
-**Migrate** — a single PR that adds the column to `src/server/schema.ts`, commits the `npx drizzle-kit generate` output, and uses the column. Expand has already run, so the PR's preview and e2e hit a prod DB that has the column and pass. On merge, the production build's `drizzle-kit migrate` re-runs but the migration is already recorded — a no-op. (The textbook "Expand PR then Migrate PR" split collapses into this one PR, because there is no viable schema-only PR to separate out.)
+**Migrate** — a single PR that adds the column to `src/server/schema.ts`, commits the `npx drizzle-kit generate` output, and uses the column. Expand has already run, so the PR's preview and e2e hit a prod DB that has the column and pass. On merge, the production build's `scripts/migrate.mjs` step runs but the migration is already recorded — a no-op. (The textbook "Expand PR then Migrate PR" split collapses into this one PR, because there is no viable schema-only PR to separate out.)
 
 **Contract** — removing old schema _can_ be a clean PR: dropping a column from `schema.ts` makes select-all queries stop enumerating it, which is safe against a database that still has the column. The preview can't prove the drop is safe (prod still has the old schema), so the TypeScript compiler is the verification mechanism:
 
