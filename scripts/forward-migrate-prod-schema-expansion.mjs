@@ -46,7 +46,10 @@ if (localSha !== remoteSha) {
 
 console.log(`Dispatching forward-migrate-prod-schema-expansion against ref=${branch}`);
 try {
-  execSync(`gh workflow run forward-migrate-prod-schema-expansion.yml -f ref=${branch}`, { stdio: "inherit" });
+  // --ref main: prod-db accepts runs from main only (docs/doc-github.md).
+  execSync(`gh workflow run forward-migrate-prod-schema-expansion.yml --ref main -f ref=${branch}`, {
+    stdio: "inherit",
+  });
 } catch {
   console.error("gh CLI failed. Is `gh` installed and authed? See docs/setup-dev-machine.md.");
   process.exit(1);

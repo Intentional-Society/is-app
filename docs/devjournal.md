@@ -8,7 +8,7 @@ Each entry: **Date** | **Author** | **Title**, followed by at most 360 character
 
 ## 2026-12-22 | James (with Opus 5.6) | Schema expansion runs exactly what was reviewed
 
-`npm run prod:db:expand` now applies the `drizzle/` folder of the commit shown for approval, with the migrate script and dependencies from `main`. If you push after dispatching, dispatch again.
+`npm run prod:db:expand` now applies the `drizzle/` folder of the commit shown for approval, with the migrate script and dependencies from `main`. If you push after dispatching, dispatch again. It refuses a branch whose new migrations aren't all newer than `main`'s; rebase and regenerate them.
 
 ## 2026-12-22 | James (with Opus 5.6) | TypeScript 7
 
