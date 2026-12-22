@@ -37,7 +37,7 @@
     "@base-ui/react": "^1.10.0",
     "@hono/node-server": "^2.1.13",
     "@hono/vercel": "^1.0.1",
-    "@mdxeditor/editor": "^4.6.4",
+    "@mdxeditor/editor": "^4.6.5",
     "@sentry/nextjs": "^10.78.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
