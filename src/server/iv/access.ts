@@ -41,7 +41,8 @@ export const listIVPrograms = (): Promise<ResolvedIVProgram[]> =>
     .where(and(eq(programFeatures.featureKey, INTENTIONAL_VENTURES_FEATURE), isNull(programs.archivedAt)))
     .orderBy(asc(programs.createdAt));
 
-// The IV platform serves one program: the oldest one with the feature attached.
+// The IV platform serves one program. The feature is single-program
+// (src/lib/program-features.ts), so admins can't attach it to a second.
 export async function resolveIVProgram(): Promise<ResolvedIVProgram | null> {
   return (await listIVPrograms())[0] ?? null;
 }

@@ -214,3 +214,49 @@ describe("listIVPrograms", () => {
     expect(ids).not.toContain(detached);
   });
 });
+
+describe("attaching the IV feature, which one program may have", () => {
+  type Listed = { features: Array<{ key: string; attached: boolean }> };
+  let admin: string;
+
+  beforeEach(async () => {
+    admin = await createUser({ displayName: "Site Admin", isAdmin: true });
+  });
+
+  afterEach(cleanup);
+
+  const featuresUrl = (id: string) => `/api/admin/programs/${id}/features`;
+  const ivOn = async (id: string) =>
+    ((await (await app.request(featuresUrl(id))).json()) as Listed).features.find(
+      (f) => f.key === INTENTIONAL_VENTURES_FEATURE,
+    )?.attached;
+  const put = async (id: string) =>
+    (await app.request(`${featuresUrl(id)}/${INTENTIONAL_VENTURES_FEATURE}`, { method: "PUT" })).status;
+  const hold = async (archivedAt: Date | null) => {
+    const id = await createProgram({ name: "Holder", archivedAt });
+    await db.insert(programFeatures).values({ programId: id, featureKey: INTENTIONAL_VENTURES_FEATURE });
+    return id;
+  };
+
+  it("hides it from other programs and refuses to attach it to them", async () => {
+    const holder = await hold(null);
+    const other = await createProgram({ name: "Other" });
+    authAs(admin);
+
+    expect(await ivOn(holder)).toBe(true);
+    expect(await ivOn(other)).toBeUndefined();
+    expect(await put(other)).toBe(409);
+    expect(await db.select().from(programFeatures).where(eq(programFeatures.programId, other))).toEqual([]);
+    // Attaching it again where it already is stays a no-op.
+    expect(await put(holder)).toBe(200);
+  });
+
+  it("counts an archived holder", async () => {
+    await hold(new Date());
+    const other = await createProgram({ name: "Other" });
+    authAs(admin);
+
+    expect(await ivOn(other)).toBeUndefined();
+    expect(await put(other)).toBe(409);
+  });
+});

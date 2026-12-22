@@ -3,8 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ComponentType } from "react";
 
+import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
-import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { AdminProgramFeature } from "@/lib/api-types";
 import { MESSAGE_BOX_FEATURE } from "@/lib/program-features";
@@ -40,13 +40,15 @@ export function ProgramFeaturesPanel({ programId }: { programId: string }) {
       const res = vars.attach
         ? await apiClient.api.admin.programs[":id"].features[":key"].$put({ param })
         : await apiClient.api.admin.programs[":id"].features[":key"].$delete({ param });
+      if (res.status === 409) throw new Error("Another program already has this feature.");
       if (!res.ok) throw new Error("Failed to update the feature.");
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: featuresQueryKey(programId) });
       // Member-side caches of the program page now list a different feature set.
       queryClient.invalidateQueries({ queryKey: ["programs"] });
+      // Awaited, so the confirm step closes on the refetched state.
+      return queryClient.invalidateQueries({ queryKey: featuresQueryKey(programId) });
     },
   });
 
@@ -72,15 +74,17 @@ export function ProgramFeaturesPanel({ programId }: { programId: string }) {
                     <span className="font-medium">{feature.name}</span>{" "}
                     <span className="text-muted-foreground">— {feature.description}</span>
                   </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="xs"
-                    disabled={toggleMutation.isPending}
-                    onClick={() => toggleMutation.mutate({ key: feature.key, attach: !feature.attached })}
-                  >
-                    {feature.attached ? "Turn off" : "Turn on"}
-                  </Button>
+                  <div className="flex shrink-0 gap-2">
+                    <ConfirmButton
+                      label={feature.attached ? "Turn off" : "Turn on"}
+                      confirmLabel={feature.attached ? "Yes, turn off" : "Yes, turn on"}
+                      pendingLabel={feature.attached ? "Turning off…" : "Turning on…"}
+                      size="xs"
+                      triggerVariant="secondary"
+                      pending={toggleMutation.isPending}
+                      onConfirm={() => toggleMutation.mutateAsync({ key: feature.key, attach: !feature.attached })}
+                    />
+                  </div>
                 </div>
                 {Settings && feature.attached && <Settings programId={programId} />}
               </li>
