@@ -7,14 +7,7 @@ import type { IVViewerTier } from "@/lib/iv/types";
 import { cn } from "@/lib/utils";
 
 type IVNavHref =
-  | "/iv"
-  | "/iv/funds"
-  | "/iv/ventures"
-  | "/iv/meetings"
-  | "/iv/commons"
-  | "/iv/offers"
-  | "/iv/network"
-  | "/iv/system";
+  "/iv" | "/iv/funds" | "/iv/ventures" | "/iv/meetings" | "/iv/commons" | "/iv/offers" | "/iv/network" | "/iv/system";
 
 type NavItem = {
   href: IVNavHref;
