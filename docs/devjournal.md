@@ -6,6 +6,10 @@ Each entry: **Date** | **Author** | **Title**, followed by at most 360 character
 
 ---
 
+## 2026-12-22 | James (with Opus 5.6) | TypeScript 7
+
+`typescript` is now 7.1, the Go rewrite. Code that uses the compiler API imports it from `typescript/ast` and `typescript/sync`, since `typescript` itself now exports only the version. Dependabot's 7.0.x hold is gone.
+
 ## 2026-12-22 | James (with Opus 5.6) | Invited accounts are created on the server
 
 Supabase's own signup is now off in prod and locally; `/signup` creates accounts through `POST /api/invites/:code/signup`. After pulling, run `npm run dev:db:stop` then `npm run dev`, or the new signup tests fail. See `docs/doc-supabase.md`.

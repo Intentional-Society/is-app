@@ -9,20 +9,18 @@ import { isBuiltin } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  createSourceFile,
-  forEachChild,
   isCallExpression,
   isExportDeclaration,
   isExternalModuleReference,
   isIdentifier,
   isImportDeclaration,
   isImportEqualsDeclaration,
-  isStringLiteralLike,
+  isStringLiteralLikeNode,
   type Node,
-  ScriptTarget,
   SyntaxKind,
-} from "typescript";
-import { describe, expect, it } from "vitest";
+} from "typescript/ast";
+import { API } from "typescript/sync";
+import { afterAll, describe, expect, it } from "vitest";
 
 import { buildE2eCiManifest, E2E_CI_DEPS } from "../../../scripts/e2e-ci-deps.mjs";
 
@@ -153,6 +151,11 @@ describe("the repo's lockfile", () => {
 
 type FoundImport = { specifier: string; typeOnly: boolean };
 
+// The parser is a native process behind this client, so the file shares one
+// and closes it at the end.
+const typescript = new API();
+afterAll(() => typescript.close());
+
 // Every module a source file loads, read from its syntax tree: import and
 // export-from statements, `import x = require()`, `import()` and
 // `require()`. `typeOnly` marks an `import type` / `export type` statement,
@@ -161,14 +164,17 @@ type FoundImport = { specifier: string; typeOnly: boolean };
 const importsOf = (fileName: string, source: string): FoundImport[] => {
   const found: FoundImport[] = [];
   const visit = (node: Node): void => {
-    if (isImportDeclaration(node) && isStringLiteralLike(node.moduleSpecifier)) {
-      found.push({ specifier: node.moduleSpecifier.text, typeOnly: node.importClause?.isTypeOnly ?? false });
-    } else if (isExportDeclaration(node) && node.moduleSpecifier && isStringLiteralLike(node.moduleSpecifier)) {
+    if (isImportDeclaration(node) && isStringLiteralLikeNode(node.moduleSpecifier)) {
+      found.push({
+        specifier: node.moduleSpecifier.text,
+        typeOnly: node.importClause?.phaseModifier === SyntaxKind.TypeKeyword,
+      });
+    } else if (isExportDeclaration(node) && node.moduleSpecifier && isStringLiteralLikeNode(node.moduleSpecifier)) {
       found.push({ specifier: node.moduleSpecifier.text, typeOnly: node.isTypeOnly });
     } else if (isImportEqualsDeclaration(node) && isExternalModuleReference(node.moduleReference)) {
       const { expression } = node.moduleReference;
       found.push({
-        specifier: isStringLiteralLike(expression) ? expression.text : "<computed>",
+        specifier: isStringLiteralLikeNode(expression) ? expression.text : "<computed>",
         typeOnly: node.isTypeOnly,
       });
     } else if (
@@ -180,13 +186,14 @@ const importsOf = (fileName: string, source: string): FoundImport[] => {
       // A computed specifier can't be checked, so it is reported as one
       // no package matches.
       found.push({
-        specifier: argument && isStringLiteralLike(argument) ? argument.text : "<computed>",
+        specifier: argument && isStringLiteralLikeNode(argument) ? argument.text : "<computed>",
         typeOnly: false,
       });
     }
-    forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  visit(createSourceFile(fileName, source, ScriptTarget.Latest));
+  using parsed = typescript.createSourceFile(fileName, source);
+  visit(parsed.sourceFile);
   return found;
 };
 
