@@ -11,3 +11,6 @@ export const HINTS_PER_INVITE_LIMIT = 20;
 // codes; the signup form uses it to gate the submit button until a full
 // code is present.
 export const INVITE_CODE_LENGTH = 10;
+
+// The name typed at signup, which the sign-in email greets the recipient by.
+export const MAX_SIGNUP_NAME_LENGTH = 100;

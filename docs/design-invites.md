@@ -24,7 +24,7 @@ Status: as built; multi-use invites added 2026-12-12. Authors: James and Claude.
 
 **Referral.** Every invited signup sets `profiles.referred_by_invite`, a foreign key to `invites.id` with `ON DELETE RESTRICT`. `profiles.referred_by`, the inviter's profile id, stays as a separate column for easy querying: single-use signups set it and multi-use signups leave it null. The migration backfills `referred_by_invite` for existing redemptions from `invites.redeemed_by`, taking the latest `redeemed_at` per profile.
 
-**Signup flow.** It is the same for both kinds: `/signup?code=…` prefills the code, `GET /api/invites/:code/check` validates it and returns the note, and the magic link carries the code to `/auth/callback`, which redeems it.
+**Signup flow.** It is the same for both kinds: `/signup?code=…` prefills the code, `GET /api/invites/:code/check` validates it and returns the note, `POST /api/invites/:code/signup` checks it again and creates the account, and the magic link carries the code to `/auth/callback`, which redeems it.
 
 **Revoke.** Revoking stops further redemptions. It is idempotent, and an invite's creator or an admin can revoke it.
 

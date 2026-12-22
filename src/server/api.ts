@@ -33,11 +33,13 @@ import { db } from "./db";
 import {
   checkInvite,
   createInvite,
+  createInvitedAccount,
   createMultiUseInvite,
   deleteInvite,
   getInvitesForCreator,
   listAllInvitesForAdmin,
   parseInviteBody,
+  parseInviteSignupBody,
   parseMultiUseInviteBody,
   revokeInvite,
 } from "./invites";
@@ -589,6 +591,13 @@ const api = new Hono<{ Variables: ApiVariables }>()
     return c.json({ ok: true });
   })
   .get("/invites/:code/check", async (c) => c.json(await checkInvite(c.req.param("code"))))
+  .post("/invites/:code/signup", jsonBody(parseInviteSignupBody), async (c) => {
+    const result = await createInvitedAccount({ code: c.req.param("code"), ...c.req.valid("json") });
+    if ("error" in result) {
+      return c.json(result, ({ invalid_invite: 409, invalid_email: 400 } as const)[result.error]);
+    }
+    return c.json({ ok: true });
+  })
   .get("/members", async (c) => c.json({ members: await listMembers() }))
   .get("/members/:id", async (c) => {
     const profile = await getProfileForMember(c.req.param("id"));

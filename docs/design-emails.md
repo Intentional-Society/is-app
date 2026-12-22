@@ -26,22 +26,12 @@ reachable:
 | `magic_link`      | `/signin` and `/signup` (both existing and new emails) |
 | `recovery`        | `/forgot-password`                                     |
 
-`signInWithOtp` — the only account-creation path (`/signup`) — renders
-`magic_link` for both returning and brand-new emails, so one magic-link body
-has to read naturally as both "sign in" and "first-time sign up." This holds
-because **email confirmations are off** (prod dashboard → Authentication →
-Email; local `supabase/config.toml` → `enable_confirmations = false`). With
-confirmations _on_, a first-time email gets the `confirmation` template instead
-([discussion #28947](https://github.com/orgs/supabase/discussions/28947)) — the
-unstyled-signup-email bug (#366).
-
-Confirmations are off **by design**: account creation is OTP-only, so the link
-click already proves the recipient controls the inbox and sets
-`email_confirmed_at` — a separate confirmation step adds no security on this
-path. Adding a `signUp({ email, password })` flow is the one change that would
-flip the decision; that PR re-enables confirmations and authors a styled
-`confirmation.html`. Full rationale: `docs/doc-supabase.md` → Authentication →
-Email.
+`/signup` creates the account on the server, already confirmed, and then
+requests the same link as `/signin`. So one magic-link body goes to both
+returning and brand-new emails, and has to read naturally as both "sign in" and
+"first-time sign up." Why accounts are created that way, and why Supabase's
+signup and email confirmation settings are both off: `docs/doc-supabase.md` →
+`/signin` vs `/signup`, and Authentication.
 
 The other templates (`invite`, `confirmation`, `email_change`,
 `reauthentication`) aren't reached by current flows and stay on Supabase
@@ -197,7 +187,7 @@ Supabase substitutes Go-template variables before sending. The ones in use:
 - `{{ .SiteURL }}` — hosted site URL (`https://app.intentionalsociety.org`
   in prod). Useful for footer links.
 - `{{ .Data.displayName }}` — `auth.users.user_metadata.displayName`.
-  Populated by `/signup` (`signInWithOtp` `options.data`) and by the
+  Populated by `/signup` (when the server creates the account) and by the
   CSV importer; absent on admin-created users. Kept fresh after signup by
   `PUT /me` (`syncDisplayNameToAuthMetadata`), which mirrors a profile
   displayName edit back into `user_metadata`. Always wrap with

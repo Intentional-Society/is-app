@@ -113,10 +113,9 @@ export function SigninForm() {
         // Templates link to `.RedirectTo` (docs/design-emails.md), so a
         // preview deploy's email returns to the preview, not prod.
         emailRedirectTo: `${window.location.origin}/auth/callback?type=email`,
-        // No sign-up here: bots and typos don't pile up auth users, and a
-        // pre-created row can't swallow the displayName /signup sets. The 422
-        // for an unknown email is shown as is; hiding it wouldn't stop
-        // enumeration, which the Network tab reveals anyway.
+        // Accounts come only from an invite (docs/doc-supabase.md). The 422 for
+        // an unknown email is shown as is; hiding it wouldn't stop enumeration,
+        // which the Network tab reveals anyway.
         shouldCreateUser: false,
       },
     });
