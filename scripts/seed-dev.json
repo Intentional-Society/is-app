@@ -640,14 +640,21 @@
     },
     {
       "id": "00000000-0000-0000-0000-0000000000a7",
-      "slug": "iv",
+      "slug": "intentional-ventures",
       "name": "Intentional Ventures",
-      "description": "(LOCAL DEV) Members coordinating ventures, funding pools and shared learning. Participants can open the IV dashboard at /iv."
+      "description": "(LOCAL DEV) Collaborative workspace for Intentional Ventures funds, ventures, sessions, decision logs, and learning commons."
     }
   ],
-  "programFeatures": [{ "programId": "00000000-0000-0000-0000-0000000000a3", "featureKey": "message-box" }],
+  "programFeatures": [
+    { "programId": "00000000-0000-0000-0000-0000000000a3", "featureKey": "message-box" },
+    { "programId": "00000000-0000-0000-0000-0000000000a7", "featureKey": "intentional-ventures" }
+  ],
   "profilePrograms": [
     { "profileId": "00000000-0000-0000-0000-000000000001", "programId": "00000000-0000-0000-0000-0000000000a7" },
+    { "profileId": "00000000-0000-0000-0000-000000000002", "programId": "00000000-0000-0000-0000-0000000000a7" },
+    { "profileId": "00000000-0000-0000-0000-000000000003", "programId": "00000000-0000-0000-0000-0000000000a7" },
+    { "profileId": "00000000-0000-0000-0000-000000000005", "programId": "00000000-0000-0000-0000-0000000000a7" },
+    { "profileId": "00000000-0000-0000-0000-000000000006", "programId": "00000000-0000-0000-0000-0000000000a7" },
     { "profileId": "00000000-0000-0000-0000-000000000001", "programId": "00000000-0000-0000-0000-0000000000a1" },
     { "profileId": "00000000-0000-0000-0000-000000000002", "programId": "00000000-0000-0000-0000-0000000000a1" },
     { "profileId": "00000000-0000-0000-0000-000000000003", "programId": "00000000-0000-0000-0000-0000000000a1" },

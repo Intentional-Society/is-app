@@ -4,6 +4,7 @@
 // features is data: the `program_features` table.
 
 export const MESSAGE_BOX_FEATURE = "message-box";
+export const INTENTIONAL_VENTURES_FEATURE = "intentional-ventures";
 
 export type ProgramFeatureDefinition = {
   key: string;
@@ -16,6 +17,12 @@ export const PROGRAM_FEATURES: readonly ProgramFeatureDefinition[] = [
     key: MESSAGE_BOX_FEATURE,
     name: "Message box",
     description: "Participants can leave short messages on the program page.",
+  },
+  {
+    key: INTENTIONAL_VENTURES_FEATURE,
+    name: "Intentional Ventures",
+    description:
+      "Collaborative workspace for IV funds, ventures, sessions, decision logs, treasury, and learning commons.",
   },
 ];
 

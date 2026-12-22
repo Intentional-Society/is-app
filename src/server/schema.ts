@@ -283,6 +283,10 @@ export const comments = pgTable(
     // Table name of the target resource, e.g. 'wishes'.
     commentableType: text("commentable_type").notNull(),
     commentableId: uuid("commentable_id").notNull(),
+    // Set on a reply (IV threads); deleting a comment deletes its replies.
+    parentCommentId: uuid("parent_comment_id").references((): AnyPgColumn => comments.id, {
+      onDelete: "cascade",
+    }),
     authorId: uuid("author_id")
       .notNull()
       .references(() => profiles.id, { onDelete: "cascade" }),
@@ -342,6 +346,10 @@ export const events = pgTable(
     location: text("location"),
     status: text("status").notNull().default("draft"),
     visibility: text("visibility").notNull(),
+    // Access keys for who can see the event (docs/design-access-control.md).
+    // Replaces `visibility`, which stays until a contract migration drops it;
+    // until then writers fill both.
+    visibleTo: text("visible_to").array().notNull().default(sql`'{}'::text[]`),
     createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -384,3 +392,15 @@ export const eventInvitees = pgTable(
     check("event_invitees_one_target", sql`num_nonnulls(${table.profileId}, ${table.programId}) = 1`),
   ],
 ).enableRLS();
+
+export {
+  ivDecisions,
+  ivDocuments,
+  ivEntities,
+  ivEntityMembers,
+  ivEntityRelations,
+  ivEntityVersions,
+  ivEvents,
+  ivProfileExtensions,
+  ivTransactions,
+} from "./iv/schema";

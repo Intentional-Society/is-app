@@ -116,8 +116,13 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 - `docs/design-profile-pictures.md` — avatar uploads, storage bucket, signed URLs
 - `docs/design-programs.md` — programs and participants, plus program features (registry, attachment, access rule)
 - `docs/design-events.md` — events and their invitee lists (status, visibility tiers); recurrence and RSVPs still in design
+- `docs/design-access-control.md` — who can see an object: `visible_to` access keys, explicit membership graph, viewer-key expansion
+- `docs/architecture-iv.md` — Intentional Ventures (IV) platform architecture, Orange (IS Web) vs. Blue (IV) boundary, and widget contract
+- `docs/plan-iv-dev.md` — Intentional Ventures parallel multi-builder development plan and phased roadmap
+- `docs/design-iv-activity-feed.md` — the IV activity feed: sources, visibility rules, paging, the widget and `/iv/activity`
 - `docs/feature-message-box.md` — the message box program feature: tables, who can read/post/delete, the prompt, routes
 - `docs/design-invites.md` — single-use and admin-only multi-use invite codes, referral, delete rules
+- `docs/design-signin-return.md` — returning a member to the page they asked for after sign-in (design only, not built)
 - `docs/design-relations.md` — the relationship web (schema, flows, rationale)
 - `docs/design-buttondown.md` — Buttondown sync (program tag mirror, cron, write policy)
 - `docs/design-richtext.md` — rich text: markdown storage, react-markdown render, MDXEditor authoring

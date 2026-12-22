@@ -32,7 +32,7 @@ Whether an event has happened is derived from its end time; nobody marks it. A d
 
 ### Visibility
 
-Each tier includes the one before:
+`visible_to` access keys are replacing these tiers ([design-access-control.md](design-access-control.md#events)); `visibility` stays until a contract migration drops it. Each tier includes the one before:
 
 - **invitees** — people on the event's invitee list
 - **program** — plus the owning program's current participants. Requires a program.
