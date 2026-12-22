@@ -20,7 +20,7 @@ state that a deploy can pull out from under the user.
   the production alias to it atomically. In-flight requests on old serverless
   instances drain on their own; new requests hit the new deployment. There is no
   "restart" window — the serverless model has no long-lived process to bounce. If
-  the production build fails (including the `drizzle-kit migrate` step that runs
+  the production build fails (including the `scripts/migrate.mjs` step that runs
   first), the alias never flips and the previous deployment keeps serving traffic
   (`docs/doc-vercel.md`).
 - **Auth continuity (stateless JWT).** The Supabase JWT lives client-side; Hono

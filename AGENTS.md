@@ -67,7 +67,7 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 
 - **ci.yml**: lint + functional tests on every PR (required to pass)
 - **e2e.yml**: Playwright against Vercel preview URL, triggered by `deployment_status` event. Not a required GitHub check, but team policy requires it green before merging to `main`.
-- Vercel auto-deploys `main` to production; the build command runs `drizzle-kit migrate` before `next build` on production deploys only (gated by `VERCEL_ENV`)
+- Vercel auto-deploys `main` to production; the build command runs `scripts/migrate.mjs` before `next build` on production deploys only (gated by `VERCEL_ENV`)
 - `main`'s ruleset requires up-to-date branches: after one PR in a batch merges, each remaining PR needs `gh pr update-branch` and a fresh CI round.
 - "Approve workflows to run" on a bot-opened PR (e.g. `chore/npm-audit-fix`) is not a review gate; approve it.
 ## Testing
