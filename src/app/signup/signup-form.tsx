@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
-import { INVITE_CODE_LENGTH } from "@/lib/invite-limits";
+import { INVITE_CODE_LENGTH, MAX_SIGNUP_NAME_LENGTH } from "@/lib/invite-limits";
 import { createClient } from "@/lib/supabase/client";
 
 type Step =
@@ -23,6 +23,20 @@ const REASON_MESSAGES: Record<string, string> = {
   revoked: "That invite has been revoked by the member who created it.",
   expired: "That invite has expired.",
   redeemed: "That invite has already been used.",
+};
+
+// Creates the account behind the invite. Returns a message on failure.
+const createAccount = async (code: string, email: string, displayName: string): Promise<string | null> => {
+  const res = await apiClient.api.invites[":code"].signup.$post({
+    param: { code },
+    json: { email, displayName },
+  });
+  if (res.ok) return null;
+  // A 500's body is text, not JSON.
+  const body = (await res.json().catch(() => null)) as { error?: string; reason?: string } | null;
+  if (body?.reason) return REASON_MESSAGES[body.reason] ?? "That invite is no longer valid.";
+  if (body?.error === "invalid_email") return "That email address doesn't look right.";
+  return "Something went wrong creating your account. Please try again.";
 };
 
 export function SignupForm({ initialCode, intro }: { initialCode: string; intro: string }) {
@@ -75,12 +89,18 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
     setStep({ kind: "submitting", code, note });
 
     try {
+      const failure = await createAccount(code, email, displayName);
+      if (failure) {
+        setStep({ kind: "error", message: failure, code, note });
+        return;
+      }
+
       const supabase = createClient();
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
           emailRedirectTo: `${window.location.origin}/auth/callback?type=email&invite=${code}`,
-          data: { displayName: displayName.trim() || null },
+          shouldCreateUser: false,
         },
       });
       if (error) {
@@ -119,6 +139,7 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
           type="text"
           required
           autoComplete="name"
+          maxLength={MAX_SIGNUP_NAME_LENGTH}
           value={displayName}
           onChange={(event) => setDisplayName(event.target.value)}
           disabled={submitting}

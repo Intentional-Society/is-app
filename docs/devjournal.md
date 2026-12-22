@@ -6,6 +6,10 @@ Each entry: **Date** | **Author** | **Title**, followed by at most 360 character
 
 ---
 
+## 2026-12-22 | James (with Opus 5.6) | Invited accounts are created on the server
+
+Supabase's own signup is now off in prod and locally; `/signup` creates accounts through `POST /api/invites/:code/signup`. After pulling, run `npm run dev:db:stop` then `npm run dev`, or the new signup tests fail. See `docs/doc-supabase.md`.
+
 ## 2026-12-15 | James (with Opus 5.5) | Hono 5
 
 Hono's runtime adapters now ship as separate `@hono/*` packages, so the API route imports `handle` from `@hono/vercel`, a new dependency. In Hono 5, `c.req.json()` returns `unknown` and `c.json(undefined)` throws.

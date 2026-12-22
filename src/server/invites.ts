@@ -2,8 +2,9 @@ import { randomInt } from "node:crypto";
 import { and, asc, count, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { INVITE_CODE_LENGTH, MIN_NOTE_LENGTH } from "@/lib/invite-limits";
+import { INVITE_CODE_LENGTH, MAX_SIGNUP_NAME_LENGTH, MIN_NOTE_LENGTH } from "@/lib/invite-limits";
 import { isRelationValue, type RelationValue } from "@/lib/relation-value";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
@@ -307,6 +308,50 @@ export const checkInvite = async (code: string): Promise<CheckInviteResult> => {
   if (!row) return { valid: false, reason: "not_found" };
   const status = deriveStatus(row);
   return status === "active" ? { valid: true, note: row.note } : { valid: false, reason: status };
+};
+
+// A POST /api/invites/:code/signup body. GoTrue validates the email's format.
+export const parseInviteSignupBody = (body: unknown): Parsed<{ email: string; displayName: string }> => {
+  const obj = asObject(body);
+  if (!obj) return NOT_AN_OBJECT;
+  if (typeof obj.email !== "string") return { error: "email must be a string" };
+  if (typeof obj.displayName !== "string") return { error: "displayName must be a string" };
+  const displayName = obj.displayName.trim();
+  if (displayName.length > MAX_SIGNUP_NAME_LENGTH) {
+    return { error: `displayName must be at most ${MAX_SIGNUP_NAME_LENGTH} characters` };
+  }
+  return { email: obj.email.trim(), displayName };
+};
+
+export type CreateInvitedAccountResult =
+  | { ok: true }
+  | { error: "invalid_invite"; reason: Extract<CheckInviteResult, { valid: false }>["reason"] }
+  | { error: "invalid_email" };
+
+// Creates the auth user for an invited signup. Supabase's own signup is off, so
+// this is the only way an account is made (docs/doc-supabase.md). It opens no
+// session and leaves the invite unspent: /auth/callback redeems it once the
+// emailed link proves the inbox.
+export const createInvitedAccount = async (params: {
+  code: string;
+  email: string;
+  displayName: string;
+}): Promise<CreateInvitedAccountResult> => {
+  const check = await checkInvite(params.code);
+  if (!check.valid) return { error: "invalid_invite", reason: check.reason };
+
+  const { error } = await supabaseAdmin.auth.admin.createUser({
+    email: params.email,
+    // GoTrue treats a sign-in link for an unconfirmed user as a signup, which
+    // is off. There is no password, so the link is still the only way in.
+    email_confirm: true,
+    user_metadata: { displayName: params.displayName || null },
+  });
+  // An existing account, such as a second try or a member following an invite,
+  // goes on to the sign-in link like a new one.
+  if (!error || error.code === "email_exists") return { ok: true };
+  if (error.code === "validation_failed") return { error: "invalid_email" };
+  throw new Error(`createInvitedAccount: auth createUser failed: ${error.message}`);
 };
 
 export type AdminInviteRow = {

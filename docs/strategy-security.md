@@ -218,7 +218,7 @@ If a secret is suspected compromised, rotate it immediately using the steps belo
 
 ## `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY`
 
-**Impact if leaked:** Valid for `auth/v1` endpoints only — it cannot reach application data because the Supabase Data API is disabled. An attacker could submit OTP requests against real email addresses, but cannot read or write member data.
+**Impact if leaked:** Valid for `auth/v1` endpoints only — it cannot reach application data because the Supabase Data API is disabled. An attacker could request sign-in links for existing members' addresses, but cannot create an account (Supabase signups are off, see `docs/doc-supabase.md`) or read or write member data.
 
 **To rotate:** Generate a new key in the Supabase dashboard → Project Settings → API → Reset publishable key. Update Vercel env vars and re-deploy.
 

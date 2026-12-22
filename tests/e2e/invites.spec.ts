@@ -2,8 +2,8 @@ import { expect, test } from "./helpers/fixtures";
 import { TIMEOUT_MS } from "./helpers/session";
 
 // The `member` reset deletes the account's invites, so counts hold across
-// retries. /signup's email step is stubbed; functional tests cover the
-// callback.
+// retries. /signup's account and email steps are stubbed, since e2e runs
+// against prod data; functional tests cover them and the callback.
 
 test.describe("invites — authed member flow", () => {
   test.use({ user: "member" });
@@ -90,8 +90,9 @@ test.describe("/signup — unauthed invite flow", () => {
       const guestPage = await guestContext.newPage();
 
       try {
-        // Only the OTP call; the invite check hits the real app. A regex,
-        // since the glob wouldn't match the ?redirect_to= query string.
+        // The account and OTP calls; the invite check hits the real app.
+        await guestPage.route(`**/api/invites/${code}/signup`, (route) => route.fulfill({ json: { ok: true } }));
+        // A regex, since a glob wouldn't match the ?redirect_to= query string.
         await guestPage.route(/\/auth\/v1\/otp(\?|$)/, (route) =>
           route.fulfill({
             status: 200,

@@ -18,12 +18,12 @@ PKCE is still the configured client `flowType` and still governs session cookies
 
 ## `/signin` vs `/signup` — who creates the user row
 
-`/signin` calls `signInWithOtp({ email, options: { shouldCreateUser: false } })`. `/signup` omits `shouldCreateUser` (defaults to `true`) and passes `options: { data: { displayName } }`, which GoTrue stores as `raw_user_meta_data` on user creation. The callback reads `user_metadata.displayName` to populate the `profiles` row.
+Only the server creates accounts. `/signup` posts the invite code, email and display name to `POST /api/invites/:code/signup`, which checks the invite and calls `supabaseAdmin.auth.admin.createUser` (`createInvitedAccount` in `src/server/invites.ts`). The form then asks for the link the way `/signin` does, with `signInWithOtp({ email, options: { shouldCreateUser: false } })`.
 
-Two reasons to keep `/signin` non-creating:
-
-1. **Spam / accidental rows.** Without `shouldCreateUser: false`, any bot or typo-er submitting an unknown email to `/signin` creates a row in `auth.users` with empty metadata. Closing that off means `/signup` is the only path to user creation.
-2. **Display-name integrity.** GoTrue only applies `options.data` on user _creation_, never on subsequent sign-ins. If a visitor had ever pre-existed (even from a mistyped `/signin`), the display name they type on `/signup` would silently fail to reach `user_metadata` and their profile would land with `display_name = NULL`.
+- **The browser sends the link**, so GoTrue's per-IP rate limits count the visitor, not our server.
+- **The account is created confirmed** (`email_confirm: true`). GoTrue treats a link request for an unconfirmed user as a signup, and signups are off. The account has no password, so the emailed link is still the only way into it.
+- **The display name** goes into `user_metadata` at creation; the callback reads it to populate the `profiles` row. For an email that already has an account the route changes nothing and answers the same, so the first name stands.
+- **The invite stays unspent** until `/auth/callback` redeems it.
 
 Tradeoff: GoTrue returns HTTP 422 (`otp_disabled`) for unknown emails and 200 for known ones, so the `/otp` endpoint is an account-enumeration oracle at the network layer. The sign-in form surfaces the 422 as a human-readable "no account found" message rather than swallowing it — UI-level hiding wouldn't change the network-visible signal, and silently showing "check your email" confuses genuine typo-ers. Closing enumeration for real would require proxying OTP through our own endpoint (shuttling a PKCE challenge round-trip) or adding CAPTCHA.
 
@@ -95,13 +95,17 @@ The `/**` wildcard covers the `emailRedirectTo` targets all three forms pass —
 - **Email (magic link):** enabled — primary sign-in path.
 - **Email + password:** enabled — backs the password-reset flow at `/forgot-password` and the change-password form in profile edit. Sign-in via password is also possible from `/signin` for any member who has set one.
 
+### Authentication → "Allow new users to sign up" is off
+
+Off in prod and locally (`supabase/config.toml` → `[auth] enable_signup = false`). GoTrue's endpoints are public and the publishable key ships in the browser bundle, so this setting is what keeps account creation behind an invite; the forms can't enforce it. The secret key's `createUser` is unaffected. Existing members' links, passwords and password resets are unaffected too, as long as the account is confirmed. `tests/functional/server/invite-signup.test.ts` checks the local setting; nothing checks prod's, which is readable as `disable_signup` at `/auth/v1/settings`.
+
 ### Authentication → Email — "Confirm email" is off
 
 The **Confirm email** toggle (Authentication → Email provider) is **off** in prod, matching local (`supabase/config.toml` → `enable_confirmations = false`). With it on, a brand-new email at `/signup` received Supabase's stock, unstyled `confirmation` template instead of the branded `magic_link` one (#366).
 
-Off is safe here because account creation is OTP-only: `signInWithOtp` is the sole path to a user row, and clicking the emailed link both creates the account and sets `email_confirmed_at` — the click already proves inbox ownership, which is the whole job of a confirmation step. Every account lands confirmed regardless of the toggle, and the password surfaces (`signInWithPassword`, `updateUser({ password })`) only act on accounts already created — and thus already confirmed — via OTP.
+Off is safe only because signups are off (above): with signups on and this off, GoTrue gives anyone a session for any address. Accounts are created confirmed, and the emailed link proves inbox ownership before anyone gets a session.
 
-Supabase's [general-configuration guide](https://supabase.com/docs/guides/auth/general-configuration) advises keeping confirmations on; that guidance targets the `signUp({ email, password })` default, where a user could otherwise hold a session without proving email ownership. The app has no such path. Adding one is the single condition that flips this decision — re-enable the toggle and author a styled `confirmation.html` (`docs/design-emails.md` → Templates in scope) in that same change.
+Supabase's [general-configuration guide](https://supabase.com/docs/guides/auth/general-configuration) advises keeping confirmations on, for projects with open signup. Opening signup here means turning this on and authoring a styled `confirmation.html` (`docs/design-emails.md` → Templates in scope) in the same change.
 
 ### Authentication → SMTP
 
@@ -139,7 +143,7 @@ Design and rationale: `docs/design-emails.md`.
 ### API keys
 
 - **Publishable default key:** exposed to the browser as `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY`
-- **Secret key:** used server-side by `src/lib/supabase/admin.ts` for avatar Storage operations (upload, signing, delete) and by the e2e session helper; exposed as `SUPABASE_SECRET_KEY`. Never sent to the browser.
+- **Secret key:** used server-side by `src/lib/supabase/admin.ts` for auth admin calls (creating invited accounts, deleting members) and Storage operations; exposed as `SUPABASE_SECRET_KEY`. Never sent to the browser.
 
 Both are set as Vercel environment variables (see `docs/doc-vercel.md`), not committed to the repo.
 

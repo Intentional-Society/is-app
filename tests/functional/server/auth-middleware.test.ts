@@ -75,6 +75,7 @@ describe("API auth middleware", () => {
     expect(PUBLIC_PATHS).toEqual([
       "/api/version",
       /^\/api\/invites\/[^/]+\/check$/,
+      /^\/api\/invites\/[^/]+\/signup$/,
       "/api/_test/reset",
       "/api/cron/buttondown-sync",
     ]);
