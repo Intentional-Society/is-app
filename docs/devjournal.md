@@ -6,6 +6,10 @@ Each entry: **Date** | **Author** | **Title**, followed by at most 360 character
 
 ---
 
+## 2026-12-22 | James (with Opus 5.6) | Schema expansion runs exactly what was reviewed
+
+`npm run prod:db:expand` now applies the `drizzle/` folder of the commit shown for approval, with the migrate script and dependencies from `main`. If you push after dispatching, dispatch again. It refuses a branch whose new migrations aren't all newer than `main`'s; rebase and regenerate them.
+
 ## 2026-12-22 | James (with Opus 5.6) | TypeScript 7
 
 `typescript` is now 7.1, the Go rewrite. Code that uses the compiler API imports it from `typescript/ast` and `typescript/sync`, since `typescript` itself now exports only the version. Dependabot's 7.0.x hold is gone.

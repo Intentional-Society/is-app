@@ -14,6 +14,13 @@ run-name: "Expand prod schema for ${{ inputs.ref }}"
 # drizzle-kit migrate after approval. Splitting them lets the reviewer
 # see the migration SQL and refuse early on a destructive pattern,
 # rather than approving first and discovering the workflow self-rejects.
+#
+# What the reviewer approves is what runs. `prep` resolves the ref to a
+# commit, and `migrate` takes only the drizzle/ folder from that commit;
+# the script and its dependencies come from main. So a push after the
+# review changes nothing, and the branch's own code never runs with the
+# prod URL. `prep` also refuses a branch whose journal would run anything
+# but the new .sql files it shows.
 
 on:
   workflow_dispatch:
@@ -36,6 +43,8 @@ jobs:
       # the clickable link on the approval card. Falls back to the repo
       # root when the dispatched ref has no open PR (e.g., direct SHA).
       pr_url: ${{ steps.lookup.outputs.pr_url }}
+      # The reviewed commit.
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,24 +54,34 @@ jobs:
           # steps below.
           fetch-depth: 0
 
+      - name: Pin the commit under review
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Look up PR for ref
         id: lookup
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Through env, so a ref is never parsed as shell.
+          REF: ${{ inputs.ref }}
         run: |
           set -e
-          pr=$(gh pr list --repo "${{ github.repository }}" \
-                          --head "${{ inputs.ref }}" \
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" \
+                          --head "$REF" \
                           --state open \
                           --json url --jq '.[0].url' \
                 || true)
           if [ -z "$pr" ]; then
-            pr="https://github.com/${{ github.repository }}"
+            pr="https://github.com/$GITHUB_REPOSITORY"
           fi
           echo "pr_url=$pr" >> "$GITHUB_OUTPUT"
           echo "PR: $pr"
 
       - name: Show migrations to be applied
+        env:
+          REF: ${{ inputs.ref }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          PR_URL: ${{ steps.lookup.outputs.pr_url }}
         run: |
           set -e
           # No explicit `git fetch origin main` here — actions/checkout
@@ -83,8 +102,9 @@ jobs:
           {
             echo "## Migrations to apply"
             echo ""
-            echo "**Dispatched ref:** \`${{ inputs.ref }}\`"
-            echo "**PR:** ${{ steps.lookup.outputs.pr_url }}"
+            echo "**Dispatched ref:** \`$REF\`"
+            echo "**Commit:** \`$SHA\`"
+            echo "**PR:** $PR_URL"
             echo ""
             echo "### Changed files"
             echo '```'
@@ -100,6 +120,58 @@ jobs:
               echo '```'
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # drizzle/meta/_journal.json, not the folder listing, decides which
+      # .sql files run, and drizzle silently skips an entry dated before the
+      # newest one already applied. So main's journal must be unchanged at
+      # the start of the branch's, and each entry after it must be newer and
+      # have its own new .sql file. Inline, because the checkout here is the
+      # branch's code.
+      - name: Check the journal runs only the migrations shown
+        run: |
+          node --input-type=module <<'EOF'
+          import { execFileSync } from "node:child_process";
+
+          const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
+          const journal = (ref) => JSON.parse(git("show", `${ref}:drizzle/meta/_journal.json`)).entries;
+          const problems = [];
+
+          const main = journal("origin/main");
+          const branch = journal("HEAD");
+          const added = branch.slice(main.length);
+          if (JSON.stringify(branch.slice(0, main.length)) !== JSON.stringify(main)) {
+            problems.push("The journal doesn't start with main's entries. Rebase on main; never edit or remove an existing entry.");
+          }
+
+          let newest = main.at(-1)?.when ?? 0;
+          for (const { tag, when } of added) {
+            if (!(Number.isInteger(when) && when > newest)) {
+              problems.push(`${tag} is dated ${when}, not after ${newest}, so drizzle would skip it. Rebase and regenerate it.`);
+            }
+            newest = Math.max(newest, when);
+          }
+
+          // Raw lines: ":<old mode> <new mode> <old sha> <new sha> <status>\t<path>".
+          const changes = git("diff", "--raw", "--no-renames", "origin/main", "HEAD", "--", "drizzle/*.sql");
+          const newFiles = [];
+          for (const line of changes.split("\n").filter(Boolean)) {
+            const [meta, path] = line.split("\t");
+            const [, mode, , , status] = meta.split(" ");
+            if (status === "A" && mode === "100644") newFiles.push(path);
+            else problems.push(`${path} is not a plain new file (status ${status}, mode ${mode}).`);
+          }
+          const expected = added.map(({ tag }) => `drizzle/${tag}.sql`);
+          for (const path of expected.filter((p) => !newFiles.includes(p))) {
+            problems.push(`The journal runs ${path}, which is not a new file.`);
+          }
+          for (const path of newFiles.filter((p) => !expected.includes(p))) {
+            problems.push(`${path} is new but has no journal entry, so it would not run.`);
+          }
+
+          for (const p of problems) console.log(`::error::${p}`);
+          if (problems.length > 0) process.exit(1);
+          console.log(`Journal adds only: ${added.map((e) => e.tag).join(", ")}`);
+          EOF
 
       - name: Guard against destructive migrations
         run: |
@@ -127,7 +199,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: main
+      - name: Take the reviewed migrations
+        env:
+          SHA: ${{ needs.prep.outputs.sha }}
+        run: |
+          set -e
+          git fetch --depth=1 origin "$SHA"
+          rm -rf drizzle
+          git checkout "$SHA" -- drizzle
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
