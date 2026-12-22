@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 
 import { isProgramFeatureKey, PROGRAM_FEATURES, type ProgramFeatureDefinition } from "@/lib/program-features";
@@ -72,28 +72,51 @@ export const listAttachedFeatureKeys = async (programId: string): Promise<string
   return rows.map((r) => r.featureKey).filter(isProgramFeatureKey);
 };
 
+const SINGLE_PROGRAM_KEYS = PROGRAM_FEATURES.filter((f) => f.singleProgram).map((f) => f.key);
+
+// The single-program features some other program has, archived ones included:
+// unarchiving would otherwise bring back a second holder.
+const listKeysTakenElsewhere = async (programId: string): Promise<Set<string>> => {
+  const rows = await db
+    .select({ featureKey: programFeatures.featureKey })
+    .from(programFeatures)
+    .where(and(inArray(programFeatures.featureKey, SINGLE_PROGRAM_KEYS), ne(programFeatures.programId, programId)));
+  return new Set(rows.map((r) => r.featureKey));
+};
+
 export type AdminProgramFeature = ProgramFeatureDefinition & { attached: boolean };
 
-// Every registry feature with whether it is attached to this program, for
-// the toggles on /admin/programs/[id].
+// The registry features this program has or could have, for the toggles on
+// /admin/programs/[id]. A single-program feature another program has is left
+// out, unless this one has it too, so it can still be turned off.
 export const listFeaturesForAdmin = async (
   programId: string,
 ): Promise<{ features: AdminProgramFeature[] } | { error: "not_found" }> => {
   if (!(await programExists(programId))) return { error: "not_found" };
   const attached = new Set(await listAttachedFeatureKeys(programId));
-  return { features: PROGRAM_FEATURES.map((f) => ({ ...f, attached: attached.has(f.key) })) };
+  const taken = await listKeysTakenElsewhere(programId);
+  return {
+    features: PROGRAM_FEATURES.filter((f) => attached.has(f.key) || !taken.has(f.key)).map((f) => ({
+      ...f,
+      attached: attached.has(f.key),
+    })),
+  };
 };
 
 // Idempotent attach/detach. Detaching leaves the feature's data in place.
+// "in_use" when another program has a single-program feature.
 export const setFeatureAttached = async (
   programId: string,
   featureKey: string,
   attached: boolean,
-): Promise<{ ok: true } | { error: "not_found" | "unknown_feature" }> => {
+): Promise<{ ok: true } | { error: "not_found" | "unknown_feature" | "in_use" }> => {
   if (!isProgramFeatureKey(featureKey)) return { error: "unknown_feature" };
   if (!(await programExists(programId))) return { error: "not_found" };
 
   if (attached) {
+    const alreadyHere = (await listAttachedFeatureKeys(programId)).includes(featureKey);
+    if (alreadyHere) return { ok: true };
+    if ((await listKeysTakenElsewhere(programId)).has(featureKey)) return { error: "in_use" };
     await db.insert(programFeatures).values({ programId, featureKey }).onConflictDoNothing();
   } else {
     await db

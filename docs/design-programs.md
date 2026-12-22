@@ -60,7 +60,9 @@ A row means attached. Detaching deletes the row and leaves the feature's data in
 
 Attachments live in the database because a feature can attach to several programs, and code has no stable per-environment handle on a program: prod IDs are random UUIDs and slugs are editable.
 
-Admins attach and detach features on `/admin/programs/[id]`, which lists every registry feature with a toggle, backed by `PUT` and `DELETE /api/admin/programs/:id/features/:key`. `GET /api/admin/programs/:id/features` feeds that list. `scripts/seed-dev.json` attaches features to seed programs locally (the `programFeatures` key).
+Admins attach and detach features on `/admin/programs/[id]`, which lists the registry features with a toggle and a confirm step, backed by `PUT` and `DELETE /api/admin/programs/:id/features/:key`. `GET /api/admin/programs/:id/features` feeds that list. `scripts/seed-dev.json` attaches features to seed programs locally (the `programFeatures` key).
+
+A registry entry marked `singleProgram` can be attached to one program at a time. While a program has it, archived or not, other programs' admin pages leave it out and the `PUT` returns `409 in_use`. Intentional Ventures is one: its code serves a single program, so a second attachment could move the whole workspace to the wrong participants.
 
 ### Access rule
 

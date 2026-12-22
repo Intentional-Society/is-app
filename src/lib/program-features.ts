@@ -10,6 +10,8 @@ export type ProgramFeatureDefinition = {
   key: string;
   name: string;
   description: string;
+  // At most one program may have it. Admins aren't offered it on any other.
+  singleProgram?: true;
 };
 
 export const PROGRAM_FEATURES: readonly ProgramFeatureDefinition[] = [
@@ -23,6 +25,7 @@ export const PROGRAM_FEATURES: readonly ProgramFeatureDefinition[] = [
     name: "Intentional Ventures",
     description:
       "Collaborative workspace for IV funds, ventures, sessions, decision logs, treasury, and learning commons.",
+    singleProgram: true,
   },
 ];
 

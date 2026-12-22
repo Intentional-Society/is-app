@@ -244,7 +244,7 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
   })
   .put("/programs/:id/features/:key", async (c) => {
     const result = await setFeatureAttached(c.req.param("id"), c.req.param("key"), true);
-    if ("error" in result) return c.json(result, 404);
+    if ("error" in result) return c.json(result, result.error === "in_use" ? 409 : 404);
     return c.json({ ok: true });
   })
   .delete("/programs/:id/features/:key", async (c) => {
