@@ -92,3 +92,20 @@ export type ArchivedMessageBoxMessage = InferResponseType<
 >["messages"][number];
 
 export type IVEntityUpdate = InferRequestType<(typeof apiClient.api.iv.entities)[":slug"]["$patch"]>["json"];
+
+type MixerApi = typeof apiClient.api.admin.mixer;
+
+export type MixerProgram = InferResponseType<MixerApi["programs"]["$get"], 200>["programs"][number];
+
+export type MixerRoundDetail = InferResponseType<MixerApi["rounds"][":id"]["$get"], 200>;
+
+export type MixerPerson = MixerRoundDetail["participants"][number];
+
+export type MixerGroupCheck = InferResponseType<MixerApi["rounds"][":id"]["check"]["$post"], 200>["checks"][number];
+
+export type MixerFairnessRow = InferResponseType<
+  MixerApi["programs"][":id"]["fairness"]["$get"],
+  200
+>["roster"][number];
+
+export type MixerPersonHistory = InferResponseType<MixerApi["people"][":id"]["history"]["$get"], 200>;

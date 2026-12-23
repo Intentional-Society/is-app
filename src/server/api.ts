@@ -47,6 +47,30 @@ import { isIvParticipant } from "./iv";
 import { ivRoutes } from "./iv/router";
 import { deleteMemberAccount, listActiveMemberEmails, listMembersAdmin, setAdminStatus } from "./members-admin";
 import { messageBoxAdminRoutes, messageBoxRoutes } from "./message-box-routes";
+import {
+  checkGroups,
+  commitRound,
+  createRound,
+  deleteDraftRound,
+  getFairness,
+  getPairHistory,
+  getPersonHistory,
+  getRound,
+  listMixerPeople,
+  listMixerPrograms,
+  parseGroups,
+  parseGroupUpdate,
+  parseMixerSettings,
+  parsePairingUpdate,
+  parseParticipants,
+  parseRoundCreate,
+  saveGroups,
+  setMixerSettings,
+  setParticipants,
+  suggestGroups,
+  updateGroupNotes,
+  updatePairing,
+} from "./mixer";
 import { asObject, fieldParser, isBoolean, NOT_AN_OBJECT, type Parsed } from "./parse";
 import {
   deactivateProfile,
@@ -151,10 +175,86 @@ const adminSync = (write: boolean) => async (c: ApiContext) =>
     }),
   );
 
+// Answers a mixer result: 404 for a missing row, 409 when the round's state
+// forbids the action, 400 for input that names the wrong people.
+const MIXER_ERROR_STATUS = {
+  not_found: 404,
+  not_draft: 409,
+  round_exists: 409,
+  no_groups: 409,
+  group_too_small: 409,
+  unknown_profile: 400,
+  not_participant: 400,
+  duplicate_person: 400,
+} as const;
+type MixerError = { error: keyof typeof MIXER_ERROR_STATUS };
+const mixerError = (c: ApiContext, result: MixerError) => c.json(result, MIXER_ERROR_STATUS[result.error]);
+
+// Mixer rounds (docs/design-mixer.md), mounted at /admin/mixer.
+const mixerRoutes = new Hono<{ Variables: ApiVariables }>()
+  .get("/programs", async (c) => c.json({ programs: await listMixerPrograms() }))
+  .put("/programs/:id", uuidParams("id"), jsonBody(parseMixerSettings), async (c) => {
+    const result = await setMixerSettings(c.req.param("id"), c.req.valid("json"));
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  })
+  .post("/rounds", jsonBody(parseRoundCreate), async (c) => {
+    const result = await createRound(c.req.valid("json"), c.get("user").id);
+    return "error" in result ? mixerError(c, result) : c.json(result, 201);
+  })
+  .get("/rounds/:id", uuidParams("id"), async (c) => {
+    const result = await getRound(c.req.param("id"));
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  })
+  .delete("/rounds/:id", uuidParams("id"), async (c) => {
+    const result = await deleteDraftRound(c.req.param("id"));
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  })
+  .put("/rounds/:id/participants", uuidParams("id"), jsonBody(parseParticipants), async (c) => {
+    const result = await setParticipants(c.req.param("id"), c.req.valid("json"));
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  })
+  .post("/rounds/:id/suggest", uuidParams("id"), async (c) => {
+    const result = await suggestGroups(c.req.param("id"));
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  })
+  // Checks the groups in the body, saved or not, so a draft can be checked as it is edited.
+  .post("/rounds/:id/check", uuidParams("id"), jsonBody(parseGroups), async (c) =>
+    c.json({ checks: await checkGroups(c.req.valid("json").groups) }),
+  )
+  .put("/rounds/:id/groups", uuidParams("id"), jsonBody(parseGroups), async (c) => {
+    const result = await saveGroups(c.req.param("id"), c.req.valid("json").groups);
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  })
+  .post("/rounds/:id/commit", uuidParams("id"), async (c) => {
+    const result = await commitRound(c.req.param("id"));
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  })
+  .patch("/pairings/:id", uuidParams("id"), jsonBody(parsePairingUpdate), async (c) => {
+    const result = await updatePairing(c.req.param("id"), c.req.valid("json"));
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  })
+  .patch("/groups/:id", uuidParams("id"), jsonBody(parseGroupUpdate), async (c) => {
+    const result = await updateGroupNotes(c.req.param("id"), c.req.valid("json").notes);
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  })
+  .get("/people", async (c) => c.json({ people: await listMixerPeople() }))
+  .get("/people/:id/history", uuidParams("id"), async (c) => {
+    const result = await getPersonHistory(c.req.param("id"));
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  })
+  .get("/pairs/:a/:b", uuidParams("a", "b"), async (c) =>
+    c.json(await getPairHistory(c.req.param("a"), c.req.param("b"))),
+  )
+  .get("/programs/:id/fairness", uuidParams("id"), async (c) => {
+    const result = await getFairness(c.req.param("id"));
+    return "error" in result ? mixerError(c, result) : c.json(result);
+  });
+
 // Mounted under the main api's requireAuth, so handlers here have an
 // authenticated admin.
 const adminRoutes = new Hono<{ Variables: ApiVariables }>()
   .use("*", requireAdmin)
+  .route("/mixer", mixerRoutes)
   .get("/appsettings", async (c) => c.json({ appSettings: await getAppSettings() }))
   .get("/hints", async (c) => c.json({ hints: await listPendingHints() }))
   .get("/programs", async (c) => c.json({ programs: await listAllProgramsForAdmin() }))
