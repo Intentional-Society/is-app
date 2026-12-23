@@ -404,3 +404,124 @@ export {
   ivProfileExtensions,
   ivTransactions,
 } from "./iv/schema";
+
+// ---- Mixer (docs/design-mixer.md) ----
+// Admins run rounds that put a program's participants into small groups with
+// no repeats. `mixer_pairings` is the only history store.
+
+// A row makes the program a mixer.
+export const mixerSettings = pgTable(
+  "mixer_settings",
+  {
+    programId: uuid("program_id")
+      .primaryKey()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    defaultGroupSize: integer("default_group_size").notNull().default(2),
+    cadence: text("cadence"),
+  },
+  (table) => [check("mixer_settings_group_size", sql`${table.defaultGroupSize} >= 2`)],
+).enableRLS();
+
+// Someone who can be put in a group: a member (profileId) or a record-only
+// person from the imported history who has no app account (name).
+export const mixerPeople = pgTable(
+  "mixer_people",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    profileId: uuid("profile_id")
+      .unique()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    name: text("name"),
+  },
+  (table) => [check("mixer_people_member_or_name", sql`(${table.profileId} IS NULL) != (${table.name} IS NULL)`)],
+).enableRLS();
+
+// Draft while committedAt is NULL. The display name is derived:
+// "<program name> · <period> <year>". `period` is Q1–Q4, a month, or a day
+// and month for imported one-off rounds.
+export const mixerRounds = pgTable(
+  "mixer_rounds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    programId: uuid("program_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    period: text("period").notNull(),
+    year: integer("year").notNull(),
+    createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "set null" }),
+    committedAt: timestamp("committed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique("mixer_rounds_program_period_year_key").on(table.programId, table.period, table.year)],
+).enableRLS();
+
+// Who is in for this round.
+export const mixerRoundParticipants = pgTable(
+  "mixer_round_participants",
+  {
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => mixerRounds.id, { onDelete: "cascade" }),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => mixerPeople.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.roundId, table.personId] })],
+).enableRLS();
+
+// `notes` is about the whole group; a note about one pair goes on the pairing.
+export const mixerGroups = pgTable(
+  "mixer_groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => mixerRounds.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    notes: text("notes"),
+  },
+  (table) => [index("mixer_groups_round_idx").on(table.roundId)],
+).enableRLS();
+
+export const mixerGroupMembers = pgTable(
+  "mixer_group_members",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => mixerGroups.id, { onDelete: "cascade" }),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => mixerPeople.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.groupId, table.personId] })],
+).enableRLS();
+
+// Written at commit, one row per pair in a group, with personA < personB so a
+// pair has one row. Only met = true counts as a connection; a no-show pair
+// stays free to be matched again.
+export const mixerPairings = pgTable(
+  "mixer_pairings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => mixerRounds.id, { onDelete: "cascade" }),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => mixerGroups.id, { onDelete: "cascade" }),
+    personAId: uuid("person_a_id")
+      .notNull()
+      .references(() => mixerPeople.id, { onDelete: "cascade" }),
+    personBId: uuid("person_b_id")
+      .notNull()
+      .references(() => mixerPeople.id, { onDelete: "cascade" }),
+    met: boolean("met").notNull().default(true),
+    notes: text("notes"),
+  },
+  (table) => [
+    unique("mixer_pairings_round_pair_key").on(table.roundId, table.personAId, table.personBId),
+    check("mixer_pairings_ordered", sql`${table.personAId} < ${table.personBId}`),
+    index("mixer_pairings_person_a_idx").on(table.personAId),
+    index("mixer_pairings_person_b_idx").on(table.personBId),
+  ],
+).enableRLS();
