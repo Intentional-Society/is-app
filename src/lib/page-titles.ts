@@ -24,6 +24,7 @@ export const PAGE_TITLES = {
   "/admin/programs": { title: "Admin · Programs", crumb: "Admin programs" },
   "/admin/invites": { title: "Admin · Invites", crumb: "Admin invites" },
   "/admin/signins": { title: "Admin · Sign-ins", crumb: "Admin sign-ins" },
+  "/admin/mixer": { title: "Admin · Mixer", crumb: "Admin mixer" },
   "/signin": { title: "Sign in" },
   "/signup": { title: "Sign up" },
   "/forgot-password": { title: "Forgot password" },
@@ -52,6 +53,7 @@ export function titleFor(pathname: keyof typeof PAGE_TITLES): string {
 // parent section's label. Longest prefix first.
 const CRUMB_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ["/admin/programs/", "Admin programs"],
+  ["/admin/mixer/", "Admin mixer"],
   ["/programs/", "Programs"],
   ["/members/", "Member"],
   ["/iv/funds/", "Funds"],

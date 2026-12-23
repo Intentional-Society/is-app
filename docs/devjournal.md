@@ -6,6 +6,10 @@ Each entry: **Date** | **Author** | **Title**, followed by at most 360 character
 
 ---
 
+## 2026-12-23 | Ola (with Fable 5.2) | Mixer rounds in the admin dashboard
+
+Admins run Gumball Machine and pod rounds at `/admin/mixer`: pick participants, get suggested groups with no repeats, commit, then untick pairs who didn't meet. It replaces the Mixer Tracker sheet; `scripts/import-mixer-history.ts` imports the sheet's history and is a dry run unless `--write` is passed. See `docs/design-mixer.md`.
+
 ## 2026-12-22 | James (with Opus 5.6) | Schema expansion runs exactly what was reviewed
 
 `npm run prod:db:expand` now applies the `drizzle/` folder of the commit shown for approval, with the migrate script and dependencies from `main`. If you push after dispatching, dispatch again. It refuses a branch whose new migrations aren't all newer than `main`'s; rebase and regenerate them.

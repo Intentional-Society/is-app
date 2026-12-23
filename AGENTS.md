@@ -121,6 +121,7 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 - `docs/architecture-iv.md` — Intentional Ventures (IV) platform architecture, Orange (IS Web) vs. Blue (IV) boundary, and widget contract
 - `docs/plan-iv-dev.md` — Intentional Ventures parallel multi-builder development plan and phased roadmap
 - `docs/design-iv-activity-feed.md` — the IV activity feed: sources, visibility rules, paging, the widget and `/iv/activity`
+- `docs/design-mixer.md` — mixer rounds for Gumball Machine and the pods (schema, the pairing rule, sheet import)
 - `docs/feature-message-box.md` — the message box program feature: tables, who can read/post/delete, the prompt, routes
 - `docs/design-invites.md` — single-use and admin-only multi-use invite codes, referral, delete rules
 - `docs/design-signin-return.md` — returning a member to the page they asked for after sign-in (design only, not built)

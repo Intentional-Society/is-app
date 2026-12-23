@@ -48,6 +48,7 @@ export default async function AdminPage() {
 
       <AdminSection title="Programs">
         <AdminLink href="/admin/programs">Manage programs →</AdminLink>
+        <AdminLink href="/admin/mixer">Run mixer rounds →</AdminLink>
       </AdminSection>
 
       <AdminSection title="Invites">
