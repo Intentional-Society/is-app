@@ -16,7 +16,9 @@ The palette draws from `www.intentionalsociety.org`:
 
 Dark mode (`.dark { … }` block in the same file) mirrors the palette with values inverted in lightness — same hues, same roles. It activates via a `dark` class on `<html>`, driven by the member's light/dark/system preference: the selector on `/me#settings` writes it to localStorage (`isweb-theme`) and applies it live (`src/lib/theme.ts`), and an inline `<head>` script (`src/components/theme-script.tsx`) re-applies it before first paint on every load so there's no light flash. "System" follows `prefers-color-scheme`, including live OS changes. For a one-off dark subtree (e.g. a component demo), adding `class="dark"` to any wrapper still works.
 
-`--card`, `--chart-1..5`, and `--sidebar-*` are defined but currently unused. They're kept because they're part of the shadcn token surface — future component installs will rely on them.
+`--chart-*` and `--sidebar-*` are part of the shadcn token surface; components installed later rely on them, though little or nothing uses them today.
+
+The `--wt-*` tokens are the wishing tree's own greens, for the `/wishes` panel. Give a new area its own colours the same way, as named light and dark tokens, rather than writing hex values in class names.
 
 A small naming-inversion note: `--primary` (the CSS token, dusty teal brand color) is the _fill_ of the `secondary` Button variant — not the `primary` variant. The Button variant naming was deliberately flipped from shadcn's convention so the everyday workhorse button is called "primary"; the CSS token names follow shadcn unchanged. Keep the two name systems separate in your head.
 
@@ -45,6 +47,30 @@ Conventions for prose, descending:
 The `@layer base` rule in `globals.css` makes a plain `<p>` resolve to `text-base`, so most paragraphs don't need a size class at all.
 
 Button size variants align with the same names: `size="xs"` → `text-xs`, `size="sm"` → `text-sm`, default → `text-base`, `size="lg"` → `text-lg`. Heights step up with the text size.
+
+## Building a page
+
+These components carry the app's recurring looks, so a restyle is one edit. Reach for them before writing the classes by hand.
+
+| Component        | Use it for                                                                 |
+| ---------------- | -------------------------------------------------------------------------- |
+| `Page`           | A signed-in page: the title band, breadcrumb and centred column            |
+| `CenteredPage`   | A page without the site header: signing in, the 404                        |
+| `SectionHeading` | A section's heading: `variant="title"`, or the quieter uppercase `"label"` |
+| `Panel`          | A bordered box of controls, with an optional title                         |
+| `Field`          | One form control with its label and hint                                   |
+| `FormStatusLine` | What a form's save came to, with `useFormStatus`                           |
+| `QueryView`      | A query's loading, error, empty and loaded states                          |
+| `HelperText`     | Secondary text: hints, notes, "Nothing here yet.", timestamps              |
+| `ErrorText`      | An error, announced to screen readers; renders nothing without a message   |
+| `TextLink`       | A link in running text, internal or external                               |
+| `Avatar`         | A member's photo or initials, by `size`; link it with `memberHref`         |
+| `Badge`          | A short tag beside a name                                                  |
+| `Tour`           | A guided tour                                                              |
+
+All live in `src/components` (`Badge` in `src/components/ui`, with the shadcn primitives). An admin page starts with `await requireAdminUser()`, any other members-only page with `await requireUser()`.
+
+`globals.css` sets `<p>` in the serif face, so swapping a `<p>` for a `<div>` or `<span>` changes the typeface.
 
 ## Button variants — mental model
 
