@@ -78,7 +78,8 @@ export function CommentsThread({
   const comments: IVCommentItem[] = data?.comments ?? [];
   const canComment = data?.canComment ?? false;
 
-  // A reply whose parent the viewer can't see stands on its own.
+  // A reply whose parent the viewer can't see stands on its own, and takes no
+  // replies: threads are two levels deep.
   const visibleIds = new Set(comments.map((c) => c.id));
   const parentOf = (c: IVCommentItem) =>
     c.parentCommentId && visibleIds.has(c.parentCommentId) ? c.parentCommentId : null;
@@ -120,7 +121,7 @@ export function CommentsThread({
                     </HelperText>
                   </div>
                   <div className="flex items-center gap-2">
-                    {canComment ? (
+                    {canComment && !comment.parentCommentId ? (
                       <Button
                         type="button"
                         variant="ghost"

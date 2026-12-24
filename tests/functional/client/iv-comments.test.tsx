@@ -74,6 +74,8 @@ it("shows a reply whose parent is hidden from the viewer", async () => {
   );
   renderWithQuery(<CommentsThread targetType="entity" targetId="e1" />);
   expect(await screen.findByText("Orphan")).toBeInTheDocument();
+  // A reply to a reply would show for no one who sees the parent.
+  expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
 });
 
 describe("deleting a comment", () => {
