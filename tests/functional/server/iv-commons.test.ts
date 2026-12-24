@@ -324,6 +324,22 @@ describe("IV Learning Commons & storage API", () => {
     expect(bigRes.status).toBe(400);
   });
 
+  it("lists an excerpt of each document, and opens the whole", async () => {
+    authAs(ivUploaderUser);
+    const markdownContent = "word ".repeat(1000);
+    const title = `Long transcript ${ivProgramId}`;
+    const created = await app.request("/api/iv/commons", jsonInit("POST", { title, markdownContent }));
+    const { document } = (await created.json()) as { document: { slug: string } };
+
+    const list = await app.request("/api/iv/commons");
+    const { documents } = (await list.json()) as { documents: { slug: string; markdownContent: string }[] };
+    expect(documents.find((d) => d.slug === document.slug)?.markdownContent).toHaveLength(500);
+    const one = await app.request(`/api/iv/commons/${document.slug}`);
+    expect(((await one.json()) as { document: { markdownContent: string } }).document.markdownContent).toBe(
+      markdownContent,
+    );
+  });
+
   it("exports accessible documents as text/markdown attachment via GET /api/iv/commons/:slug/export.md", async () => {
     authAs(ivUploaderUser);
     const createRes = await app.request(

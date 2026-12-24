@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, ilike, or, type SQL, sql } from "drizzle-orm";
 
 import { ACCESS_AUDIENCE_LABELS, type AccessInput } from "@/lib/access";
 import type { IVDocumentDetail, IVDocumentSummary, IVDocumentType } from "@/lib/iv/types";
@@ -49,10 +49,19 @@ function canEditDocument(uploadedBy: string | null, viewer: ResolvedIVViewer): b
   return viewer.isIVAdmin || uploadedBy === viewer.userId;
 }
 
+// The list shows three lines of each document. A transcript can be very long.
+const excerpt = sql<string>`left(${ivDocuments.markdownContent}, 500)`;
+
 // Documents with their uploader; toDocumentSummary shapes a row.
-const selectDocuments = () =>
+const selectDocuments = (
+  markdownContent: SQL<string> | typeof ivDocuments.markdownContent = ivDocuments.markdownContent,
+) =>
   db
-    .select({ doc: ivDocuments, uploaderDisplayName: profiles.displayName, uploaderSlug: profiles.slug })
+    .select({
+      doc: { ...getTableColumns(ivDocuments), markdownContent },
+      uploaderDisplayName: profiles.displayName,
+      uploaderSlug: profiles.slug,
+    })
     .from(ivDocuments)
     .leftJoin(profiles, eq(profiles.id, ivDocuments.uploadedBy));
 
@@ -108,7 +117,7 @@ export async function listIVDocuments(filter: ListDocumentsFilter): Promise<IVDo
     if (searchCond) conditions.push(searchCond);
   }
 
-  const rows = await selectDocuments()
+  const rows = await selectDocuments(excerpt)
     .where(and(...conditions))
     .orderBy(desc(ivDocuments.updatedAt))
     .limit(50);
