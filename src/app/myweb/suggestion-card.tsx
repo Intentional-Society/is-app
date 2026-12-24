@@ -63,32 +63,15 @@ export function SuggestionCard({
   onClick,
 }: {
   candidate: RelationCandidate;
-  onClick?: (candidate: RelationCandidate) => void;
+  onClick: (candidate: RelationCandidate) => void;
 }) {
-  const interactive = onClick !== undefined;
-  const handleClick = interactive ? () => onClick(candidate) : undefined;
   const reason = reasonText(candidate.reason);
 
   return (
-    <article
-      onClick={handleClick}
-      onKeyDown={
-        interactive
-          ? (e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onClick(candidate);
-              }
-            }
-          : undefined
-      }
-      role={interactive ? "button" : undefined}
-      tabIndex={interactive ? 0 : undefined}
-      className={`relative flex w-full flex-col items-center gap-1 overflow-hidden rounded border border-border p-2 text-center ${
-        interactive
-          ? "cursor-pointer hover:bg-muted/50 focus:bg-muted/50 focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          : ""
-      }`}
+    <button
+      type="button"
+      onClick={() => onClick(candidate)}
+      className="relative flex w-full cursor-pointer flex-col items-center gap-1 overflow-hidden rounded border border-border p-2 text-center hover:bg-muted/50 focus:bg-muted/50 focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {reason && <ReasonIndicator text={reason} />}
       <Avatar name={candidate.displayName} url={candidate.avatarUrl} size="12" />
@@ -98,6 +81,6 @@ export function SuggestionCard({
           {candidate.location}
         </HelperText>
       )}
-    </article>
+    </button>
   );
 }
