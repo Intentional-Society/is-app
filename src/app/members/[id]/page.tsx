@@ -6,7 +6,6 @@ import { Avatar } from "@/components/avatar";
 import { HelperText } from "@/components/helper-text";
 import { Markdown } from "@/components/markdown";
 import { Page } from "@/components/page";
-import { QueryProvider } from "@/components/query-provider";
 import { TextLink } from "@/components/text-link";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import type { MemberProfile } from "@/lib/api-types";
@@ -65,77 +64,75 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
   const isOwnProfile = me.id === profile.id;
 
   return (
-    <QueryProvider>
-      <Page
-        title={profile.displayName ?? "Member"}
-        subtitle={<HelperText>Member since {memberSince}</HelperText>}
-        fallback="/members"
-      >
-        {isOwnProfile ? (
-          // Square, the same footprint as the mini-map on others' profiles.
+    <Page
+      title={profile.displayName ?? "Member"}
+      subtitle={<HelperText>Member since {memberSince}</HelperText>}
+      fallback="/members"
+    >
+      {isOwnProfile ? (
+        // Square, the same footprint as the mini-map on others' profiles.
+        <Avatar
+          name={profile.displayName}
+          url={profile.avatarUrl}
+          sizes="304px"
+          priority
+          size="fill"
+          className="max-w-[19rem] rounded-sm text-5xl"
+        />
+      ) : (
+        // Photo + mini-map as one unit: stacked on phones, side-by-side on
+        // desktop as two equal squares (the photo matches the map's footprint
+        // at every width). The relation control sits below the map.
+        <div className="flex w-full max-w-2xl flex-col items-center gap-4 sm:flex-row sm:items-start sm:justify-center">
           <Avatar
             name={profile.displayName}
             url={profile.avatarUrl}
             sizes="304px"
             priority
+            // Square, the exact size of the mini-map: same sizing as the map's
+            // column (aspect-square w-full, capped at max-w-[19rem]).
             size="fill"
-            className="max-w-[19rem] rounded-sm text-5xl"
+            className="max-w-[19rem] rounded-sm text-5xl sm:flex-1"
           />
-        ) : (
-          // Photo + mini-map as one unit: stacked on phones, side-by-side on
-          // desktop as two equal squares (the photo matches the map's footprint
-          // at every width). The relation control sits below the map.
-          <div className="flex w-full max-w-2xl flex-col items-center gap-4 sm:flex-row sm:items-start sm:justify-center">
-            <Avatar
-              name={profile.displayName}
-              url={profile.avatarUrl}
-              sizes="304px"
-              priority
-              // Square, the exact size of the mini-map: same sizing as the map's
-              // column (aspect-square w-full, capped at max-w-[19rem]).
-              size="fill"
-              className="max-w-[19rem] rounded-sm text-5xl sm:flex-1"
-            />
-            {/* Column capped narrow so the mini-map reads as a header accent, not its focus. */}
-            <div className="flex w-full max-w-[19rem] flex-col gap-3 sm:flex-1">
-              <ProfileMiniMap profileId={profile.id} memberName={profile.displayName} />
-              <MemberRelationControl memberId={profile.id} memberName={profile.displayName} />
-            </div>
+          {/* Column capped narrow so the mini-map reads as a header accent, not its focus. */}
+          <div className="flex w-full max-w-[19rem] flex-col gap-3 sm:flex-1">
+            <ProfileMiniMap profileId={profile.id} memberName={profile.displayName} />
+            <MemberRelationControl memberId={profile.id} memberName={profile.displayName} />
           </div>
-        )}
+        </div>
+      )}
 
-        <dl className="flex w-full max-w-md flex-col gap-4">
-          <ProfileDetail label="Bio">{profile.bio && <Markdown>{profile.bio}</Markdown>}</ProfileDetail>
-          <ProfileDetail label="Keywords">
-            {profile.keywords.length > 0 ? profile.keywords.join(", ") : null}
+      <dl className="flex w-full max-w-md flex-col gap-4">
+        <ProfileDetail label="Bio">{profile.bio && <Markdown>{profile.bio}</Markdown>}</ProfileDetail>
+        <ProfileDetail label="Keywords">
+          {profile.keywords.length > 0 ? profile.keywords.join(", ") : null}
+        </ProfileDetail>
+        <ProfileDetail label="Location">{profile.location}</ProfileDetail>
+        {profile.currentIntention && (
+          <ProfileDetail label="Current intention">
+            <Markdown>{profile.currentIntention}</Markdown>
+            {profile.intentionUpdatedAt && (
+              <HelperText as="span" size="xs">
+                {new Date(profile.intentionUpdatedAt).toLocaleDateString(undefined, {
+                  month: "long",
+                  year: "numeric",
+                })}
+              </HelperText>
+            )}
           </ProfileDetail>
-          <ProfileDetail label="Location">{profile.location}</ProfileDetail>
-          {profile.currentIntention && (
-            <ProfileDetail label="Current intention">
-              <Markdown>{profile.currentIntention}</Markdown>
-              {profile.intentionUpdatedAt && (
-                <HelperText as="span" size="xs">
-                  {new Date(profile.intentionUpdatedAt).toLocaleDateString(undefined, {
-                    month: "long",
-                    year: "numeric",
-                  })}
-                </HelperText>
-              )}
-            </ProfileDetail>
-          )}
-          <ProfileDetail label="Supplementary info">
-            {profile.supplementaryInfo && <Markdown>{profile.supplementaryInfo}</Markdown>}
-          </ProfileDetail>
-        </dl>
-
-        <MemberWishesList profileId={profile.id} isOwnProfile={isOwnProfile} currentUserId={me.id} />
-
-        {profile.email && (
-          <TextLink href={`mailto:${profile.email}`} className="text-base">
-            Send email
-          </TextLink>
         )}
-      </Page>
-    </QueryProvider>
+        <ProfileDetail label="Supplementary info">
+          {profile.supplementaryInfo && <Markdown>{profile.supplementaryInfo}</Markdown>}
+        </ProfileDetail>
+      </dl>
+
+      <MemberWishesList profileId={profile.id} isOwnProfile={isOwnProfile} currentUserId={me.id} />
+
+      {profile.email && (
+        <TextLink href={`mailto:${profile.email}`} className="text-base">
+          Send email
+        </TextLink>
+      )}
+    </Page>
   );
 }

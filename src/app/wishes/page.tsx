@@ -2,7 +2,6 @@ import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query
 import type { Metadata } from "next";
 
 import { Page } from "@/components/page";
-import { QueryProvider } from "@/components/query-provider";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import { titleFor } from "@/lib/page-titles";
@@ -40,15 +39,13 @@ export default async function WishesPage() {
   ]);
 
   return (
-    <QueryProvider>
-      <HydrationBoundary state={dehydrate(queryClient)}>
-        <Page title="Wishes">
-          <WishesTabs
-            myWishes={<MyWishes currentUserId={user.id} />}
-            discover={<DiscoverWishes currentUserId={user.id} />}
-          />
-        </Page>
-      </HydrationBoundary>
-    </QueryProvider>
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <Page title="Wishes">
+        <WishesTabs
+          myWishes={<MyWishes currentUserId={user.id} />}
+          discover={<DiscoverWishes currentUserId={user.id} />}
+        />
+      </Page>
+    </HydrationBoundary>
   );
 }

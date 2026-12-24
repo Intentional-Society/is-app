@@ -3,7 +3,6 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { HelperText } from "@/components/helper-text";
 import { Page } from "@/components/page";
-import { QueryProvider } from "@/components/query-provider";
 import { SectionHeading } from "@/components/section-heading";
 import { TextLink } from "@/components/text-link";
 import { requireAdminUser, serverApiClient } from "@/lib/api-server";
@@ -59,20 +58,17 @@ export default async function AdminPage() {
         <AdminLink href="/admin/members">Manage members →</AdminLink>
         <AdminLink href="/admin/signins">View sign-ins →</AdminLink>
       </AdminSection>
+      <AdminSection title="Web">
+        <AdminHints />
+      </AdminSection>
 
-      <QueryProvider>
-        <AdminSection title="Web">
-          <AdminHints />
-        </AdminSection>
+      <AdminSection title="Hidden accounts">
+        <AdminHidden />
+      </AdminSection>
 
-        <AdminSection title="Hidden accounts">
-          <AdminHidden />
-        </AdminSection>
-
-        <AdminSection title="Buttondown sync">
-          <ButtondownSyncButtons />
-        </AdminSection>
-      </QueryProvider>
+      <AdminSection title="Buttondown sync">
+        <ButtondownSyncButtons />
+      </AdminSection>
     </Page>
   );
 }
