@@ -279,6 +279,32 @@ describe("IV system, dual-layer treasury & admin API", () => {
     });
   });
 
+  it("subtracts a venture's return from what it was paid", async () => {
+    const paid = { programId: ivProgramId, isPhysicalMovement: true };
+    await db.insert(ivTransactions).values([
+      {
+        ...paid,
+        transactionType: "disbursement",
+        amount: "300.00",
+        sourceEntityId: fundAId,
+        targetEntityId: ventureVId,
+        occurredAt: new Date("2026-01-01"),
+      },
+      {
+        ...paid,
+        transactionType: "return_unspent",
+        amount: "120.00",
+        sourceEntityId: ventureVId,
+        targetEntityId: fundAId,
+        occurredAt: new Date("2026-02-01"),
+      },
+    ]);
+    authAs(ivMemberUser);
+    const { fundFlows } = (await (await app.request("/api/iv/treasury")).json()) as IVTreasuryOverview;
+    expect(fundFlows[0]).toMatchObject({ disbursed: 180, returned: 120 });
+    expect(fundFlows[0].ventureFlows).toEqual([expect.objectContaining({ ventureId: ventureVId, disbursed: 180 })]);
+  });
+
   it("exports RFC-4180 CSV from GET /api/iv/treasury/export.csv", async () => {
     authAs(ivAdminUser);
     await app.request(

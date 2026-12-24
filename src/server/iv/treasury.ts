@@ -229,7 +229,7 @@ export async function getIVTreasurySummary(
           fundReturnedMap.set(targetEntity.id, (fundReturnedMap.get(targetEntity.id) ?? 0) + amountNum);
           if (sourceEntity && sourceEntity.entityType !== "fund") {
             const vf = ensureVentureFlow(targetEntity.id, sourceEntity.id);
-            if (vf) vf.disbursed = Math.max(0, vf.disbursed - amountNum);
+            if (vf) vf.disbursed -= amountNum;
           }
         }
       }
@@ -281,9 +281,9 @@ export async function getIVTreasurySummary(
       const disbursed = Math.max(0, rawDisbursed - returned);
       const allocatedToVentures = Math.max(fundAllocatedOutMap.get(fund.id) ?? 0, disbursed);
       const remaining = Math.max(0, totalPool - Math.max(allocatedToVentures, disbursed));
-      const ventureFlows = Array.from(fundVentureMap.get(fund.id)?.values() ?? []).sort(
-        (a, b) => b.allocated + b.disbursed - (a.allocated + a.disbursed),
-      );
+      const ventureFlows = Array.from(fundVentureMap.get(fund.id)?.values() ?? [])
+        .map((flow) => ({ ...flow, disbursed: Math.max(0, flow.disbursed) }))
+        .sort((a, b) => b.allocated + b.disbursed - (a.allocated + a.disbursed));
 
       return {
         fundId: fund.id,
