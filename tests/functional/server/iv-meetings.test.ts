@@ -353,6 +353,29 @@ describe("IV meetings & decision logs API", () => {
     expect(document.markdownContent).toBe("Agenda: budgets");
   });
 
+  it("keeps a space, and a decision tagged with it, to the space's members when asked to", async () => {
+    authAs(ivHostUser);
+    // Naming no space means the new one itself, and for a decision the tagged ones.
+    const access = { audience: "entities" };
+    const created = await app.request("/api/iv/ventures", jsonInit("POST", { title: "Closed Circle", access }));
+    expect(created.status).toBe(201);
+    const { entity } = (await created.json()) as { entity: { id: string; slug: string } };
+    const logged = await app.request(
+      "/api/iv/meetings/decisions",
+      jsonInit("POST", { summary: "Between us", taggedEntityIds: [entity.id], access }),
+    );
+    expect(logged.status).toBe(201);
+
+    const seenBy = async (user: string) => {
+      authAs(user);
+      const page = await app.request(`/api/iv/entities/${entity.slug}`);
+      const list = (await (await app.request("/api/iv/meetings")).json()) as { decisions: { summary: string }[] };
+      return [page.status, list.decisions.some((d) => d.summary === "Between us")];
+    };
+    expect(await seenBy(ivHostUser)).toEqual([200, true]);
+    expect(await seenBy(ivOtherMemberUser)).toEqual([404, false]);
+  });
+
   it("logs decisions and surfaces them on GET /api/iv/entities/:slug", async () => {
     const ventureSlug = uniqueSlug("decision-venture");
     const [venture] = await db
