@@ -19,7 +19,7 @@ import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { IV_ROLES, type IVAdminMemberRow, type IVRole } from "@/lib/iv/types";
-import { IV_WIDGET_CATALOG, type IVWidgetType } from "@/lib/iv/widgets";
+import { createWidget, IV_WIDGET_CATALOG, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
@@ -111,11 +111,11 @@ export function IVAdminPanel({
     },
   });
 
-  const eligibleWidgets = IV_WIDGET_CATALOG.filter((entry) => entry.surfaces.includes(entityType));
+  const eligibleWidgets = widgetsFor(entityType);
 
   const handleEntityTypeChange = (nextType: "fund" | "venture") => {
     setEntityType(nextType);
-    const nextEligible = IV_WIDGET_CATALOG.filter((entry) => entry.surfaces.includes(nextType));
+    const nextEligible = widgetsFor(nextType);
     if (!nextEligible.some((w) => w.type === widgetType) && nextEligible[0]) {
       setWidgetType(nextEligible[0].type);
     }
@@ -266,7 +266,7 @@ export function IVAdminPanel({
               <Label htmlFor={`${formId}-widget-title`}>Custom Widget Title (optional)</Label>
               <Input
                 id={`${formId}-widget-title`}
-                placeholder={IV_WIDGET_CATALOG.find((w) => w.type === widgetType)?.label ?? "Widget title"}
+                placeholder={createWidget(widgetType, entityType).title}
                 value={widgetTitle}
                 onChange={(e) => setWidgetTitle(e.target.value)}
                 maxLength={120}
