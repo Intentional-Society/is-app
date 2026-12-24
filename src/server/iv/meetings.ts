@@ -401,8 +401,7 @@ export async function publishEventToCommons(
   const docType = input.docType ?? "meeting_summary";
   const defaultTitle = docType === "meeting_transcript" ? `${event.title} — Transcript` : `${event.title} — Minutes`;
   const title = input.title?.trim() || defaultTitle;
-  const markdownContent =
-    input.markdownContent !== undefined ? input.markdownContent : (event.minutesMarkdown ?? event.description ?? "");
+  const markdownContent = input.markdownContent ?? (event.minutesMarkdown || event.description || "");
 
   const [existingDoc] = await db
     .select()

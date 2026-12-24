@@ -116,13 +116,14 @@ function EventCard({
     setPublishedSlug(null);
     setPublishing(true);
     try {
-      const content = canEdit ? minutesDraft : (event.minutesMarkdown ?? event.description ?? "");
       const data = await readJson(
         await apiClient.api.iv.meetings.events[":id"]["publish-to-commons"].$post({
           param: { id: event.id },
           json: {
             docType: publishDocType,
-            markdownContent: content,
+            // Without text of our own, the server uses the saved minutes, or the
+            // description.
+            ...(canEdit && minutesDraft.trim() ? { markdownContent: minutesDraft } : {}),
           },
         }),
         "Could not publish to Learning Commons.",

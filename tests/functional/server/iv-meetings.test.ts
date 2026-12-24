@@ -344,6 +344,15 @@ describe("IV meetings & decision logs API", () => {
     expect(republished.markdownContent).toContain("Updated summary.");
   });
 
+  it("publishes the description when the minutes are empty", async () => {
+    authAs(ivHostUser);
+    const event = await createEvent({ title: "Short sync", description: "Agenda: budgets", minutesMarkdown: "" });
+    const res = await app.request(`/api/iv/meetings/events/${event.id}/publish-to-commons`, jsonInit("POST", {}));
+    expect(res.status).toBe(200);
+    const { document } = (await res.json()) as { document: { markdownContent: string } };
+    expect(document.markdownContent).toBe("Agenda: budgets");
+  });
+
   it("logs decisions and surfaces them on GET /api/iv/entities/:slug", async () => {
     const ventureSlug = uniqueSlug("decision-venture");
     const [venture] = await db
