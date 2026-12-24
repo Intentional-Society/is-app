@@ -37,7 +37,7 @@ Auth tokens are generated at Settings → Auth Tokens in the Sentry dashboard.
 - **Source maps:** uploaded automatically during `next build` when `SENTRY_AUTH_TOKEN` is set
 - **Tunnel route:** `/error-handling` proxies all browser-side Sentry traffic (errors, traces, replay) through our domain to avoid ad blockers
 - **Production deploys only:** both init configs set `enabled` on `VERCEL_ENV === "production"` (inlined into the client bundle via the `env` key in `next.config.ts`). Preview deploys and local dev send nothing — preview e2e runs were generating thousands of tunnel POSTs per run, tripping Vercel traffic-spike alerts
-- **E2E environment:** the post-deploy e2e suite runs headless Chromium against production. `src/lib/sentry-environment.ts` reports anything with a `HeadlessChrome` user agent under the `e2e` environment, so `vercel-production` holds member data only. The client sets it at init (errors, traces, sessions, replays); the server sets it per error event in `beforeSend`, since its environment is per process. Server traces from e2e requests still report as `vercel-production`
+- **E2E environment:** the post-deploy e2e suite runs headless Chromium against production. `src/lib/sentry-environment.ts` reports anything with a `HeadlessChrome` user agent under the `e2e` environment, so `vercel-production` holds member data only. The client sets it at init (errors, traces, sessions, replays); the server sets it on each error and trace as it is sent, since its environment is per process
 
 ## PII Handling
 

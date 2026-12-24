@@ -18,7 +18,13 @@ export const scrubClientEvent = <E extends Event>(event: E): E => {
 };
 
 // What identifies or signs in a member never belongs in a report.
-const PRIVATE_HEADERS = ["authorization", "cookie", "x-supabase-user", "x-ci-reset-token"] as const;
+const PRIVATE_HEADERS = [
+  "authorization",
+  "cookie",
+  "x-supabase-user",
+  "x-ci-reset-token",
+  "x-vercel-oidc-token",
+] as const;
 
 export const scrubServerEvent = <E extends Event>(event: E): E => {
   const { request } = event;

@@ -84,6 +84,7 @@ describe("scrubServerEvent", () => {
           cookie: "sb-access-token=secret",
           "x-supabase-user": "secret",
           "x-ci-reset-token": "secret",
+          "x-vercel-oidc-token": "secret",
           "user-agent": "Mozilla/5.0",
         },
       },
