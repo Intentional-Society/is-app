@@ -187,6 +187,9 @@ export function WebGraphCanvas({
           }}
           nodesConnectable={false}
           elementsSelectable={false}
+          // Enter does nothing on them, so they would only be dead Tab stops.
+          nodesFocusable={false}
+          edgesFocusable={false}
           proOptions={{ hideAttribution: true }}
         >
           {children}

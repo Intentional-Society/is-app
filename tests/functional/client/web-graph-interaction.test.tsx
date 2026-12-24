@@ -172,11 +172,11 @@ describe("hovering", () => {
 
     // The pause lets the pointer reach the number, which holds the preview open.
     fireEvent.mouseLeave(edge("me->ada"));
-    fireEvent.mouseEnter(screen.getByRole("button", { name: "Adjust this relationship" }));
+    fireEvent.mouseEnter(screen.getByRole("button", { name: "Adjust your relationship with ADA" }));
     act(() => vi.advanceTimersByTime(1000));
     expect(shownNumbers()).toEqual(["3"]);
 
-    fireEvent.mouseLeave(screen.getByRole("button", { name: "Adjust this relationship" }));
+    fireEvent.mouseLeave(screen.getByRole("button", { name: "Adjust your relationship with ADA" }));
     act(() => vi.advanceTimersByTime(1000));
     expect(shownNumbers()).toEqual([]);
     vi.useRealTimers();
@@ -214,9 +214,12 @@ describe("clicking an edge", () => {
     expect(onOpenRelating).toHaveBeenCalledOnce();
   });
 
-  it("opens the dialog from the number too", () => {
+  it("opens the dialog from the number too, which Tab reaches only while it shows", () => {
+    const number = screen.getByText("3", { selector: "button[aria-hidden]" });
+    expect(number).toHaveAttribute("tabindex", "-1");
     fireEvent.click(edge("me->ada"));
-    fireEvent.click(screen.getByRole("button", { name: "Adjust this relationship" }));
+    expect(number).toHaveAttribute("tabindex", "0");
+    fireEvent.click(screen.getByRole("button", { name: "Adjust your relationship with ADA" }));
     expect(onOpenRelating).toHaveBeenCalledExactlyOnceWith({ id: "ada", displayName: "ADA", currentValue: 3 });
   });
 });

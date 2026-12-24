@@ -135,7 +135,8 @@ function NumberedEdge({ id, sourceX, sourceY, targetX, targetY, style, data }: E
           onMouseLeave={() => interaction?.endPreviewSoon()}
           disabled={!isClickable}
           aria-hidden={!isVisible}
-          aria-label={isClickable ? "Adjust this relationship" : undefined}
+          tabIndex={isVisible ? 0 : -1}
+          aria-label={isClickable ? `Adjust your relationship with ${data.relateeName ?? "this member"}` : undefined}
           style={{
             position: "absolute",
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
