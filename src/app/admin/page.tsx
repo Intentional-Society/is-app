@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { Page } from "@/components/page";
 import { QueryProvider } from "@/components/query-provider";
+import { TextLink } from "@/components/text-link";
 import { requireAdminUser, serverApiClient } from "@/lib/api-server";
 import { titleFor } from "@/lib/page-titles";
 
@@ -34,38 +34,26 @@ export default async function AdminPage() {
 
       <section className="flex w-full max-w-xl flex-col gap-2">
         <h2 className="text-lg font-semibold">Programs</h2>
-        <Link
-          href="/admin/programs"
-          className="text-sm text-muted-foreground underline hover:text-foreground hover:no-underline"
-        >
+        <TextLink href="/admin/programs" className="text-sm hover:no-underline">
           Manage programs →
-        </Link>
+        </TextLink>
       </section>
 
       <section className="flex w-full max-w-xl flex-col gap-2">
         <h2 className="text-lg font-semibold">Invites</h2>
-        <Link
-          href="/admin/invites"
-          className="text-sm text-muted-foreground underline hover:text-foreground hover:no-underline"
-        >
+        <TextLink href="/admin/invites" className="text-sm hover:no-underline">
           Manage invites →
-        </Link>
+        </TextLink>
       </section>
 
       <section className="flex w-full max-w-xl flex-col gap-2">
         <h2 className="text-lg font-semibold">Members</h2>
-        <Link
-          href="/admin/members"
-          className="text-sm text-muted-foreground underline hover:text-foreground hover:no-underline"
-        >
+        <TextLink href="/admin/members" className="text-sm hover:no-underline">
           Manage members →
-        </Link>
-        <Link
-          href="/admin/signins"
-          className="text-sm text-muted-foreground underline hover:text-foreground hover:no-underline"
-        >
+        </TextLink>
+        <TextLink href="/admin/signins" className="text-sm hover:no-underline">
           View sign-ins →
-        </Link>
+        </TextLink>
       </section>
 
       <QueryProvider>

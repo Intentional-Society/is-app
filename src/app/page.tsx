@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { AppWordmark } from "@/components/app-wordmark";
 import { CenteredPage } from "@/components/page";
 import { RefreshOnStale } from "@/components/refresh-on-stale";
+import { TextLink } from "@/components/text-link";
 import { Button } from "@/components/ui/button";
 import { loadMe } from "@/lib/api-server";
 import { welcomeEntryStep } from "@/lib/welcomeEntryStep";
@@ -18,20 +19,9 @@ function LoggedOutHome() {
       <AppWordmark />
       <p className="w-full max-w-sm text-center text-base text-muted-foreground">
         This site is for network members. Don&apos;t have an invite?{" "}
-        <a
-          href="https://www.intentionalsociety.org/connect#connection-calls"
-          className="underline text-muted-foreground hover:text-foreground"
-        >
-          Join a Connection Call
-        </a>{" "}
+        <TextLink href="https://www.intentionalsociety.org/connect#connection-calls">Join a Connection Call</TextLink>{" "}
         to introduce yourself! In the meantime,{" "}
-        <a
-          href="https://www.intentionalsociety.org/web"
-          className="underline text-muted-foreground hover:text-foreground"
-        >
-          read more here
-        </a>
-        .
+        <TextLink href="https://www.intentionalsociety.org/web">read more here</TextLink>.
       </p>
 
       <div className="flex w-full max-w-sm flex-col gap-3">
@@ -78,12 +68,7 @@ function LoggedInHome({ displayName }: { displayName: string | null }) {
         <p className="mt-2 max-w-md text-center text-base text-muted-foreground">
           We&apos;re actively building across this app still, but please try everything here — especially setting up
           your Web connections! Send any feedback to{" "}
-          <a
-            href="mailto:devteam@mail.intentionalsociety.org"
-            className="underline text-muted-foreground hover:text-foreground"
-          >
-            devteam@mail.intentionalsociety.org
-          </a>
+          <TextLink href="mailto:devteam@mail.intentionalsociety.org">devteam@mail.intentionalsociety.org</TextLink>
         </p>
       </div>
 

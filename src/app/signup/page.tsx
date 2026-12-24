@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
 import { CenteredPage } from "@/components/page";
+import { TextLink } from "@/components/text-link";
 import { titleFor } from "@/lib/page-titles";
 import { getServerUser } from "@/lib/supabase/server-user";
 
@@ -33,10 +33,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
         intro="You've been invited to join! If your link has prefilled the code below, just hit the 'Sign up!' button to get going. Otherwise, paste in the invite code."
       />
       <p className="text-base text-muted-foreground">
-        Already a member?{" "}
-        <Link href="/signin" className="underline text-muted-foreground hover:text-foreground">
-          Sign in
-        </Link>
+        Already a member? <TextLink href="/signin">Sign in</TextLink>
       </p>
     </CenteredPage>
   );

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
 import { CenteredPage } from "@/components/page";
+import { TextLink } from "@/components/text-link";
 import { titleFor } from "@/lib/page-titles";
 import { getServerUser } from "@/lib/supabase/server-user";
 
@@ -69,10 +69,7 @@ export default async function SigninPage({ searchParams }: SigninPageProps) {
       )}
       <SigninForm />
       <p className="text-base text-muted-foreground">
-        Have an invite code?{" "}
-        <Link href="/signup" className="underline text-muted-foreground hover:text-foreground">
-          Sign up
-        </Link>
+        Have an invite code? <TextLink href="/signup">Sign up</TextLink>
       </p>
     </CenteredPage>
   );

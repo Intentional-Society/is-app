@@ -6,6 +6,7 @@ import { Avatar } from "@/components/avatar";
 import { Markdown } from "@/components/markdown";
 import { Page } from "@/components/page";
 import { QueryProvider } from "@/components/query-provider";
+import { TextLink } from "@/components/text-link";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import type { MemberProfile } from "@/lib/api-types";
 
@@ -127,12 +128,9 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
         <MemberWishesList profileId={profile.id} isOwnProfile={isOwnProfile} currentUserId={me.id} />
 
         {profile.email && (
-          <a
-            href={`mailto:${profile.email}`}
-            className="text-base text-muted-foreground underline hover:text-foreground"
-          >
+          <TextLink href={`mailto:${profile.email}`} className="text-base">
             Send email
-          </a>
+          </TextLink>
         )}
       </Page>
     </QueryProvider>

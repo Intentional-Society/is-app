@@ -2,9 +2,9 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutList, TreePine } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 
+import { TextLink } from "@/components/text-link";
 import { apiClient } from "@/lib/api";
 import type { MemberWish } from "@/lib/api-types";
 
@@ -75,9 +75,9 @@ export function MemberWishesList({
             </div>
           )}
           {isOwnProfile && (
-            <Link href="/wishes" className="text-xs text-muted-foreground underline hover:text-foreground">
+            <TextLink href="/wishes" className="text-xs">
               Manage
-            </Link>
+            </TextLink>
           )}
         </div>
       </div>
@@ -86,9 +86,7 @@ export function MemberWishesList({
         isOwnProfile ? (
           <p className="font-serif text-base">
             <span className="text-muted-foreground">No active wishes yet. </span>
-            <Link href="/wishes" className="text-muted-foreground underline hover:text-foreground">
-              Make one?
-            </Link>
+            <TextLink href="/wishes">Make one?</TextLink>
           </p>
         ) : (
           <p className="font-serif text-base text-muted-foreground">No wishes right now.</p>

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
 import { CenteredPage } from "@/components/page";
+import { TextLink } from "@/components/text-link";
 import { titleFor } from "@/lib/page-titles";
 import { getServerUser } from "@/lib/supabase/server-user";
 
@@ -26,9 +26,7 @@ export default async function ForgotPasswordPage() {
       </p>
       <ForgotPasswordForm />
       <p className="text-base text-muted-foreground">
-        <Link href="/signin" className="underline text-muted-foreground hover:text-foreground">
-          Back to sign in
-        </Link>
+        <TextLink href="/signin">Back to sign in</TextLink>
       </p>
     </CenteredPage>
   );
