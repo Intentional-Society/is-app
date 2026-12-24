@@ -1,11 +1,11 @@
 import { Hono } from "hono";
-import { validator } from "hono/validator";
 
 import { parseAccessInput } from "@/lib/access";
 import { type EventVisibility, isEventVisibility, isValidTimeZone } from "@/lib/events";
 import { isOneOf, isUuid } from "@/lib/guards";
 
 import type { ApiVariables } from "../auth-middleware";
+import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { resolveIVProgram, resolveIVViewer } from "./access";
 import {
@@ -20,28 +20,7 @@ import {
   updateIVEvent,
 } from "./meetings";
 
-const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
 const PUBLISH_DOC_TYPES = ["meeting_summary", "meeting_transcript"] as const;
-
-const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
-  validator("json", (body, c) => {
-    const mediaType = c.req.header("content-type")?.split(";")[0].trim() ?? "";
-    if (!JSON_MEDIA_TYPE.test(mediaType)) return c.json({ error: "Content-Type must be application/json" }, 400);
-    const parsed = parse(body);
-    if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
-    return parsed;
-  });
-
-const optionalJsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
-  validator("json", (body, c) => {
-    const mediaType = c.req.header("content-type")?.split(";")[0].trim() ?? "";
-    if (mediaType && !JSON_MEDIA_TYPE.test(mediaType)) {
-      return c.json({ error: "Content-Type must be application/json" }, 400);
-    }
-    const parsed = parse(mediaType ? body : {});
-    if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
-    return parsed;
-  });
 
 function parseUuidArray(value: unknown, fieldName: string): Parsed<string[]> {
   if (!Array.isArray(value)) return { error: `${fieldName} must be an array` };
@@ -253,7 +232,7 @@ export const meetingsRoutes = new Hono<{ Variables: ApiVariables }>()
     }
     return c.json({ event: result.event });
   })
-  .post("/events/:id/publish-to-commons", optionalJsonBody(parsePublishToCommons), async (c) => {
+  .post("/events/:id/publish-to-commons", jsonBody(parsePublishToCommons, { optional: true }), async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
     const program = await resolveIVProgram();

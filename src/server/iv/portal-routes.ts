@@ -1,26 +1,15 @@
 import { Hono } from "hono";
-import { validator } from "hono/validator";
 
 import { isUuid } from "@/lib/guards";
 import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
 import type { ApiVariables } from "../auth-middleware";
+import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { resolveIVProgram, resolveIVViewer } from "./access";
 import { sanitizeWidgets } from "./entities";
 import { getIVNetworkGraph } from "./network";
 import { getIVPortalOverview, updateIVDashboardWidgets } from "./overview";
-
-const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
-
-const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
-  validator("json", (body, c) => {
-    const mediaType = c.req.header("content-type")?.split(";")[0].trim() ?? "";
-    if (!JSON_MEDIA_TYPE.test(mediaType)) return c.json({ error: "Content-Type must be application/json" }, 400);
-    const parsed = parse(body);
-    if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
-    return parsed;
-  });
 
 function parseDashboardUpdate(body: unknown): Parsed<{ widgets: IVWidgetInstance[] }> {
   const obj = asObject(body);

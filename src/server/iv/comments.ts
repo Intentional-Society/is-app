@@ -1,6 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
-import { validator } from "hono/validator";
 
 import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_COMMENT_TARGETS, type IVCommentItem, type IVCommentTargetType } from "@/lib/iv/types";
@@ -8,13 +7,13 @@ import { IV_COMMENT_TARGETS, type IVCommentItem, type IVCommentTargetType } from
 import type { ApiVariables } from "../auth-middleware";
 import { attachAvatarUrls } from "../avatars";
 import { db } from "../db";
+import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { comments, events, profiles } from "../schema";
 import { canSeeIV, type ResolvedIVViewer, resolveIVProgram, resolveIVViewer } from "./access";
 import { isIVProgramEvent } from "./meetings";
 import { ivDecisions, ivDocuments, ivEntities } from "./schema";
 
-const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
 const MAX_COMMENT_LENGTH = 4000;
 
 // IV comments live in the shared `comments` table, whose commentable_type is
@@ -28,15 +27,6 @@ export const COMMENTABLE_TYPE = {
 
 export const targetTypeOf = (commentableType: string): IVCommentTargetType | undefined =>
   IV_COMMENT_TARGETS.find((t) => COMMENTABLE_TYPE[t] === commentableType);
-
-const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
-  validator("json", (body, c) => {
-    const mediaType = c.req.header("content-type")?.split(";")[0].trim() ?? "";
-    if (!JSON_MEDIA_TYPE.test(mediaType)) return c.json({ error: "Content-Type must be application/json" }, 400);
-    const parsed = parse(body);
-    if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
-    return parsed;
-  });
 
 const isTargetType = (v: unknown): v is IVCommentTargetType => isOneOf(IV_COMMENT_TARGETS, v);
 

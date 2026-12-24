@@ -7,10 +7,9 @@ import {
 import type { User } from "@supabase/supabase-js";
 import { waitUntil } from "@vercel/functions";
 import { eq, sql } from "drizzle-orm";
-import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import { validator } from "hono/validator";
 import { log } from "next-axiom";
 
 import { appVersion, urgentReleasedAt } from "@/lib/changelog";
@@ -31,6 +30,7 @@ import {
   syncWriteEnabled,
 } from "./buttondown-runner";
 import { db } from "./db";
+import { jsonBody, uuidParams } from "./http";
 import {
   checkInvite,
   createInvite,
@@ -138,30 +138,6 @@ import {
 } from "./wishes";
 
 type ApiContext = Context<{ Variables: ApiVariables }>;
-
-// Hono's own test for a JSON media type.
-const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
-
-// The JSON body run through `parse`; a parse error answers 400. Going through
-// hono/validator also types the RPC client's `json` input. The validator hands
-// a non-JSON Content-Type an empty body without reading it, so that is a 400
-// here rather than a silent no-op.
-const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
-  validator("json", (body, c) => {
-    const mediaType = c.req.header("content-type")?.split(";")[0].trim() ?? "";
-    if (!JSON_MEDIA_TYPE.test(mediaType)) return c.json({ error: "Content-Type must be application/json" }, 400);
-    const parsed = parse(body);
-    if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
-    return parsed;
-  });
-
-// 400s unless each named path param is a UUID.
-const uuidParams =
-  (...names: string[]): MiddlewareHandler =>
-  async (c, next) => {
-    if (names.every((name) => isUuid(c.req.param(name)))) return next();
-    return c.json({ error: `${names.join(" and ")} must be ${names.length > 1 ? "UUIDs" : "a UUID"}` }, 400);
-  };
 
 // Loads the :id wish into c.get("wish"). A wish the viewer can't see (its
 // author is hidden or deactivated) is a 404, as are a malformed and an unknown id.

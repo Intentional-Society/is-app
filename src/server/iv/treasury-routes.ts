@@ -1,11 +1,11 @@
 import { Hono } from "hono";
-import { validator } from "hono/validator";
 
 import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_ROLES, IV_TRANSACTION_TYPES, type IVRole, type IVTransactionType } from "@/lib/iv/types";
 import { IV_WIDGET_TYPES, type IVWidgetType } from "@/lib/iv/widgets";
 
 import type { ApiVariables } from "../auth-middleware";
+import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { resolveIVProgram, resolveIVViewer } from "./access";
 import { enrollIVMember, injectWidgetGlobally, listIVAdminMembers, updateIVMemberRole } from "./admin";
@@ -16,18 +16,8 @@ import {
   recordIVTransaction,
 } from "./treasury";
 
-const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
 const AMOUNT_RE = /^\d+(\.\d{1,2})?$/;
 const CURRENCY_RE = /^[A-Za-z]{3,10}$/;
-
-const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
-  validator("json", (body, c) => {
-    const mediaType = c.req.header("content-type")?.split(";")[0].trim() ?? "";
-    if (!JSON_MEDIA_TYPE.test(mediaType)) return c.json({ error: "Content-Type must be application/json" }, 400);
-    const parsed = parse(body);
-    if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
-    return parsed;
-  });
 
 function parseOptionalUuid(value: unknown, field: string): Parsed<{ value: string | null | undefined }> {
   if (value === undefined) return { value: undefined };
