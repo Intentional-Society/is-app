@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
@@ -59,5 +59,23 @@ describe("SigninForm", () => {
     typeEmail("stranger@example.test");
     click("Send sign-in link");
     expect(await screen.findByRole("alert")).toHaveTextContent("No account found for that email");
+  });
+
+  it("says when a resend fails, and leaves the button to try again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    auth.signInWithOtp.mockResolvedValue({ error: null });
+    typeEmail("member@example.test");
+    click("Send sign-in link");
+    await screen.findByText("member@example.test");
+    for (let s = 0; s < 60; s++) await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    auth.signInWithOtp.mockResolvedValueOnce({ error: { message: "email rate limit exceeded" } });
+    click("Resend email");
+    expect(await screen.findByRole("alert")).toHaveTextContent("email rate limit exceeded");
+    expect(screen.queryByText("Link resent.")).toBeNull();
+    click("Resend email");
+    expect(await screen.findByText("Link resent.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    vi.useRealTimers();
   });
 });
