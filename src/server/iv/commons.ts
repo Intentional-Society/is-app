@@ -45,7 +45,7 @@ export type UpdateIVDocumentInput = {
 };
 
 function canEditDocument(uploadedBy: string | null, viewer: ResolvedIVViewer): boolean {
-  return viewer.isIVAdmin || (viewer.userId !== null && uploadedBy === viewer.userId);
+  return viewer.isIVAdmin || uploadedBy === viewer.userId;
 }
 
 // Documents with their uploader; toDocumentSummary shapes a row.
@@ -120,7 +120,7 @@ export async function createIVDocument(
   input: CreateIVDocumentInput,
 ): Promise<{ document: IVDocumentDetail } | { error: "forbidden" | "not_configured" | "invalid_input" }> {
   if (!viewer.programId) return { error: "not_configured" };
-  if ((!viewer.isParticipant && !viewer.isIVAdmin) || !viewer.userId) return { error: "forbidden" };
+  if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
 
   const title = input.title.trim();
   if (!title || title.length > 200) return { error: "invalid_input" };
@@ -311,7 +311,7 @@ export async function publishEventToCommons(
   input: PublishEventToCommonsInput,
 ): Promise<{ document: IVDocumentSummary } | { error: "forbidden" | "not_found" }> {
   if (!viewer.programId) return { error: "not_found" };
-  if ((!viewer.isParticipant && !viewer.isIVAdmin) || !viewer.userId) return { error: "forbidden" };
+  if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
 
   const eventRow = await loadIVEvent(viewer.programId, eventId);
   if (!eventRow || !canSeeIV(viewer, eventRow.event)) return { error: "not_found" };

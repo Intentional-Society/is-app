@@ -158,7 +158,6 @@ export async function createIVEntity(
 ): Promise<{ entity: IVEntitySummary } | { error: "forbidden" | "not_configured" | "invalid_input" }> {
   if (!viewer.programId) return { error: "not_configured" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
-  if (!viewer.userId) return { error: "forbidden" };
 
   const slug = await allocateUniqueEntitySlug(viewer.programId, input.title);
   const widgets =
@@ -287,7 +286,7 @@ export async function getIVEntityBySlug(
     computeEntityFinancials(viewer.programId),
   ]);
 
-  const callerMember = viewer.userId ? memberRows.find((m) => m.id === viewer.userId) : undefined;
+  const callerMember = memberRows.find((m) => m.id === viewer.userId);
 
   const otherIds = Array.from(
     new Set(relationRows.map((r) => (r.sourceEntityId === row.id ? r.targetEntityId : r.sourceEntityId))),
@@ -374,7 +373,6 @@ export type UpdateIVEntityInput = {
 };
 
 async function canEdit(viewer: ResolvedIVViewer, entity: { id: string; createdBy: string | null }): Promise<boolean> {
-  if (!viewer.userId) return false;
   const [member] = await db
     .select({ role: ivEntityMembers.role })
     .from(ivEntityMembers)

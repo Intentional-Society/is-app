@@ -58,12 +58,11 @@ All 9 `iv_*` tables live in `src/server/iv/schema.ts`, are re-exported from `src
 
 Who sees an entity, decision, document or meeting follows its `visible_to` keys ([design-access-control.md](design-access-control.md)). The tiers below decide which IV pages a viewer can open:
 
-| Viewer Tier            | How Resolved                                                                 | Special Access                                                           |
-| ---------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `visitor` (signed out) | No Supabase session                                                          | None: every IV page redirects to `/signin`.                              |
-| `is_member`            | Signed-in IS Web user, not enrolled in IV program                            | Browses items shared with them; no dashboard or treasury.                |
-| `iv_participant`       | Active `profile_programs` row (`leftAt IS NULL`) for IV program              | Full `/iv` Dashboard, Funds, Ventures, Meetings, Commons, Treasury view. |
-| `iv_admin`             | Non-E2E-capped `profiles.is_admin` OR (`isParticipant && iv_role = 'admin'`) | Sees every IV object except creator-only ones; global edit & moderation. |
+| Viewer Tier      | How Resolved                                                                 | Special Access                                                           |
+| ---------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `is_member`      | Signed-in IS Web user, not enrolled in IV program                            | Browses items shared with them; no dashboard or treasury.                |
+| `iv_participant` | Active `profile_programs` row (`leftAt IS NULL`) for IV program              | Full `/iv` Dashboard, Funds, Ventures, Meetings, Commons, Treasury view. |
+| `iv_admin`       | Non-E2E-capped `profiles.is_admin` OR (`isParticipant && iv_role = 'admin'`) | Sees every IV object except creator-only ones; global edit & moderation. |
 
 **Public homepage (not built).** A signed-out `/iv` is a later feature. Until then, items shared as `public` reach signed-in members only. The public page needs its own payload: totals computed from public funds alone, no names of hidden or deactivated members, and no meeting location, board, notes or recording links.
 

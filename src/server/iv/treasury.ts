@@ -43,7 +43,7 @@ const MAX_LISTED = 100;
 
 async function canViewerRecordAnyTransaction(viewer: ResolvedIVViewer): Promise<boolean> {
   if (viewer.isIVAdmin) return true;
-  if (!viewer.programId || !viewer.userId || !viewer.isParticipant) return false;
+  if (!viewer.programId || !viewer.isParticipant) return false;
 
   const hosted = await db
     .select({ id: ivEntities.id })
@@ -148,7 +148,6 @@ export async function recordIVTransaction(
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
 
   if (!viewer.isIVAdmin) {
-    if (!viewer.userId) return { error: "forbidden" };
     const candidateEntityIds = [input.sourceEntityId, input.targetEntityId].filter((id): id is string => Boolean(id));
     if (candidateEntityIds.length === 0) return { error: "forbidden" };
 

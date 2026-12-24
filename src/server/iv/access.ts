@@ -2,8 +2,8 @@ import type { User } from "@supabase/supabase-js";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
-import { type Access, type AccessInput, audienceToKeys, keysToAccess, PUBLIC_KEY } from "@/lib/access";
-import type { IVDashboardConfig, IVViewerContext, IVViewerTier } from "@/lib/iv/types";
+import { type Access, type AccessInput, audienceToKeys, keysToAccess } from "@/lib/access";
+import type { IVDashboardConfig, IVViewerContext } from "@/lib/iv/types";
 import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 
 import { canSee, resolveAccessKeys, visibleToViewer } from "../access";
@@ -19,8 +19,7 @@ export type ResolvedIVProgram = {
 };
 
 export type ResolvedIVViewer = IVViewerContext & {
-  userId: string | null;
-  isSiteAdmin: boolean;
+  userId: string;
   dashboardConfig: IVDashboardConfig | null;
   // The viewer's access keys (docs/design-access-control.md).
   accessKeys: string[];
@@ -55,65 +54,32 @@ export async function isActiveParticipant(programId: string, userId: string): Pr
   return Boolean(membership && membership.leftAt === null);
 }
 
-export async function resolveIVViewer(program: ResolvedIVProgram | null, user: User | null): Promise<ResolvedIVViewer> {
-  if (!user) {
-    return {
-      userId: null,
-      programId: program?.id ?? null,
-      programSlug: program?.slug ?? null,
-      tier: "visitor",
-      isParticipant: false,
-      isIVAdmin: false,
-      isSiteAdmin: false,
-      dashboardConfig: null,
-      accessKeys: [PUBLIC_KEY],
-    };
-  }
-
-  const accessKeys = await resolveAccessKeys(user.id);
-  const isSiteAdmin = await hasAdminPowers(user);
-
-  if (!program) {
-    return {
-      userId: user.id,
-      programId: null,
-      programSlug: null,
-      tier: isSiteAdmin ? "iv_admin" : "is_member",
-      isParticipant: false,
-      isIVAdmin: isSiteAdmin,
-      isSiteAdmin,
-      dashboardConfig: null,
-      accessKeys,
-    };
-  }
-
-  const isParticipant = await isActiveParticipant(program.id, user.id);
-
-  const [ext] = await db
-    .select({
-      ivRole: ivProfileExtensions.ivRole,
-      dashboardConfig: ivProfileExtensions.dashboardConfig,
-    })
-    .from(ivProfileExtensions)
-    .where(and(eq(ivProfileExtensions.programId, program.id), eq(ivProfileExtensions.profileId, user.id)));
-
+export async function resolveIVViewer(program: ResolvedIVProgram | null, user: User): Promise<ResolvedIVViewer> {
+  const [accessKeys, isSiteAdmin, isParticipant, ext] = await Promise.all([
+    resolveAccessKeys(user.id),
+    hasAdminPowers(user),
+    program !== null && isActiveParticipant(program.id, user.id),
+    program && loadExtension(program.id, user.id),
+  ]);
   const isIVAdmin = isSiteAdmin || (isParticipant && ext?.ivRole === "admin");
-
-  let tier: IVViewerTier = "is_member";
-  if (isIVAdmin) tier = "iv_admin";
-  else if (isParticipant) tier = "iv_participant";
-
   return {
     userId: user.id,
-    programId: program.id,
-    programSlug: program.slug,
-    tier,
+    programId: program?.id ?? null,
+    programSlug: program?.slug ?? null,
+    tier: isIVAdmin ? "iv_admin" : isParticipant ? "iv_participant" : "is_member",
     isParticipant,
     isIVAdmin,
-    isSiteAdmin,
     dashboardConfig: ext?.dashboardConfig ?? null,
     accessKeys,
   };
+}
+
+async function loadExtension(programId: string, profileId: string) {
+  const [ext] = await db
+    .select({ ivRole: ivProfileExtensions.ivRole, dashboardConfig: ivProfileExtensions.dashboardConfig })
+    .from(ivProfileExtensions)
+    .where(and(eq(ivProfileExtensions.programId, programId), eq(ivProfileExtensions.profileId, profileId)));
+  return ext ?? null;
 }
 
 // Visibility of IV objects, IV-program events included, follows their

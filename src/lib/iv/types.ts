@@ -52,7 +52,7 @@ export type IVRole = (typeof IV_ROLES)[number];
 export const IV_COMMENT_TARGETS = ["entity", "event", "document", "decision"] as const;
 export type IVCommentTargetType = (typeof IV_COMMENT_TARGETS)[number];
 
-export type IVViewerTier = "visitor" | "is_member" | "iv_participant" | "iv_admin";
+export type IVViewerTier = "is_member" | "iv_participant" | "iv_admin";
 
 export type IVFundMetadata = {
   currency?: string;

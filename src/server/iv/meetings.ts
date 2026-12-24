@@ -218,7 +218,6 @@ export async function createIVEvent(
 ): Promise<{ event: IVEventSummary } | { error: "forbidden" | "not_configured" | "invalid_input" }> {
   if (!viewer.programId) return { error: "not_configured" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
-  if (!viewer.userId) return { error: "forbidden" };
 
   const title = input.title.trim();
   if (!title || title.length > MAX_TITLE_LENGTH) return { error: "invalid_input" };
@@ -272,7 +271,7 @@ export async function updateIVEvent(
   const existing = await loadIVEvent(viewer.programId, eventId);
   if (!existing) return { error: "not_found" };
 
-  if (!viewer.isIVAdmin && (!viewer.userId || existing.event.createdBy !== viewer.userId)) {
+  if (!viewer.isIVAdmin && existing.event.createdBy !== viewer.userId) {
     return { error: "forbidden" };
   }
 
@@ -351,7 +350,6 @@ export async function createIVDecision(
 ): Promise<{ decision: IVDecisionSummary } | { error: "forbidden" | "not_configured" | "invalid_input" }> {
   if (!viewer.programId) return { error: "not_configured" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
-  if (!viewer.userId) return { error: "forbidden" };
 
   const summary = input.summary.trim();
   if (!summary || summary.length > 500) return { error: "invalid_input" };

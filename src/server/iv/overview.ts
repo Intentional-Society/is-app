@@ -121,9 +121,7 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
 
   // Spaces the viewer belongs to, directly or through a group, or created.
   const myEntitiesRows = visibleEntities.filter(
-    (e) =>
-      viewer.accessKeys.includes(accessKey("entity", e.id)) ||
-      (viewer.userId !== null && e.createdBy === viewer.userId),
+    (e) => viewer.accessKeys.includes(accessKey("entity", e.id)) || e.createdBy === viewer.userId,
   );
   const displayEntities = (myEntitiesRows.length > 0 ? myEntitiesRows : visibleEntities).slice(0, 6);
   const memberCounts = await countMembersByEntityIds(displayEntities.map((e) => e.id));
@@ -175,7 +173,7 @@ export async function updateIVDashboardWidgets(
   viewer: ResolvedIVViewer,
   widgets: IVWidgetInstance[],
 ): Promise<{ widgets: IVWidgetInstance[] } | { error: "forbidden" | "not_configured" }> {
-  if (!viewer.userId || (!viewer.isParticipant && !viewer.isIVAdmin)) {
+  if (!viewer.isParticipant && !viewer.isIVAdmin) {
     return { error: "forbidden" };
   }
   if (!viewer.programId) {

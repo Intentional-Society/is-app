@@ -1,7 +1,5 @@
 import type { Context, MiddlewareHandler } from "hono";
 
-import type { IVViewerContext } from "@/lib/iv/types";
-
 import type { ApiVariables } from "../auth-middleware";
 import { type ResolvedIVViewer, resolveIVProgram, resolveIVViewer } from "./access";
 
@@ -17,11 +15,7 @@ export const withIVViewer: MiddlewareHandler<{ Variables: IVVariables }> = async
 };
 
 // What a response tells the client about its viewer.
-export const viewerSummary = ({
-  tier,
-  isParticipant,
-  isIVAdmin,
-}: ResolvedIVViewer): Pick<IVViewerContext, "tier" | "isParticipant" | "isIVAdmin"> => ({
+export const viewerSummary = ({ tier, isParticipant, isIVAdmin }: ResolvedIVViewer) => ({
   tier,
   isParticipant,
   isIVAdmin,

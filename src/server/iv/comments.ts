@@ -147,7 +147,7 @@ export const commentsRoutes = new Hono<{ Variables: IVVariables }>()
         slug: r.authorSlug,
         avatarUrl: r.avatarUrl,
       },
-      canDelete: viewer.isIVAdmin || (viewer.userId !== null && r.authorId === viewer.userId),
+      canDelete: viewer.isIVAdmin || r.authorId === viewer.userId,
     }));
 
     return c.json({
@@ -160,7 +160,7 @@ export const commentsRoutes = new Hono<{ Variables: IVVariables }>()
     if (!viewer.isParticipant && !viewer.isIVAdmin) {
       return c.json({ error: "not_participant" as const }, 403);
     }
-    if (!viewer.programId || !viewer.userId) {
+    if (!viewer.programId) {
       return c.json({ error: "not_found" as const }, 404);
     }
 
@@ -201,7 +201,7 @@ export const commentsRoutes = new Hono<{ Variables: IVVariables }>()
     if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
 
     const viewer = c.get("ivViewer");
-    if (!viewer.programId || !viewer.userId) return c.json({ error: "not_found" as const }, 404);
+    if (!viewer.programId) return c.json({ error: "not_found" as const }, 404);
 
     const [existing] = await db
       .select({

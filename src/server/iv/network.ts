@@ -10,10 +10,10 @@ import { ivVisibleTo, type ResolvedIVViewer } from "./access";
 import { ivEntities, ivEntityMembers } from "./schema";
 
 export async function getIVNetworkGraph(viewer: ResolvedIVViewer, entityId?: string): Promise<IVNetworkGraph> {
-  if (!viewer.programId || !viewer.userId) {
+  if (!viewer.programId) {
     return {
-      viewerId: viewer.userId ?? "",
-      rootId: viewer.userId ?? "",
+      viewerId: viewer.userId,
+      rootId: viewer.userId,
       nodes: [],
       edges: [],
       entities: [],

@@ -14,9 +14,9 @@ export const metadata: Metadata = { title: titleFor("/iv/activity") };
 // pre-selects the filter chips, as the dashboard widget's link does.
 export default async function IVActivityPage({ searchParams }: { searchParams: Promise<{ sources?: string }> }) {
   await requireUser();
-  const portalRes = await serverApiClient.api.iv.portal.$get();
-  if (!portalRes.ok) throw new Error(`Failed to load /api/iv/portal: ${portalRes.status}`);
-  const { viewer } = await portalRes.json();
+  const res = await serverApiClient.api.iv.viewer.$get();
+  if (!res.ok) throw new Error(`Failed to load /api/iv/viewer: ${res.status}`);
+  const { viewer } = await res.json();
   if (!viewer.isParticipant && !viewer.isIVAdmin) notFound();
 
   const { sources } = await searchParams;
