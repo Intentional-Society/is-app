@@ -106,6 +106,17 @@ describe("details", () => {
   });
 });
 
+it("keeps unsaved edits when a refresh fails", async () => {
+  $add.mockResolvedValue(reply({ ok: true }));
+  await show();
+  type("Name", "Half typed");
+  $get.mockResolvedValue(reply("Internal Server Error", 500));
+  click("pick Bea");
+  await waitFor(() => expect($get).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't refresh");
+  expect(screen.getByLabelText("Name")).toHaveValue("Half typed");
+});
+
 describe("participants", () => {
   it("adds the picked member", async () => {
     $add.mockResolvedValue(reply({ error: "already_member" }, 409));

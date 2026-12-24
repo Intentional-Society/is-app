@@ -39,7 +39,8 @@ export function MessageBoxSettings({ programId }: { programId: string }) {
   // The editor seeds from the loaded prompt once; remounting on a new key
   // would drop in-progress edits, so it waits for the load instead.
   if (query.isPending) return <HelperText>Loading settings…</HelperText>;
-  if (query.isError) return <ErrorText>Couldn't load the message box settings.</ErrorText>;
+  // A failed refetch keeps the form, and any unsaved edits in it.
+  if (!query.data) return <ErrorText>Couldn't load the message box settings.</ErrorText>;
   return <MessageBoxSettingsForm programId={programId} settings={query.data} />;
 }
 

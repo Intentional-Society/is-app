@@ -40,17 +40,23 @@ export function ProgramDetail({ programId }: { programId: string }) {
   if (query.isPending) {
     return <HelperText className="w-full max-w-xl">Loading…</HelperText>;
   }
-  if (query.isError) {
+  // A failed refetch keeps the editor, and any unsaved edits in it.
+  if (!query.data) {
     return (
       <ErrorText className="w-full max-w-xl">
-        {query.error.message === "not_found" ? "Program not found." : "Couldn't load this program."}
+        {query.error?.message === "not_found" ? "Program not found." : "Couldn't load this program."}
       </ErrorText>
     );
   }
 
   // Remount the editor when the program identity changes so its local
   // form state re-seeds from the freshly loaded values.
-  return <ProgramEditor key={query.data.id} program={query.data} />;
+  return (
+    <>
+      <ErrorText>{query.isError && "Couldn't refresh this program; what you see may be out of date."}</ErrorText>
+      <ProgramEditor key={query.data.id} program={query.data} />
+    </>
+  );
 }
 
 function ProgramEditor({ program }: { program: AdminProgramDetail }) {
