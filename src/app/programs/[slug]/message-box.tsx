@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
@@ -179,8 +180,6 @@ function MessageItem({
   undoQueue: UndoQueue;
 }) {
   const queryClient = useQueryClient();
-  // Archive and Delete both ask for a second click first.
-  const [confirming, setConfirming] = useState<"archive" | "delete" | null>(null);
   const [editing, setEditing] = useState(false);
 
   // Both actions hide the message first. Archive is then finished (the message
@@ -226,7 +225,6 @@ function MessageItem({
       undoQueue.reportError(error.message);
       return refreshMessageBox(queryClient, programId);
     },
-    onSettled: () => setConfirming(null),
   });
 
   const href = memberHref(message.author);
@@ -243,50 +241,33 @@ function MessageItem({
         </HelperText>
         {!editing && (canEdit || canModerate) && (
           <span className="ml-auto flex items-center gap-2">
-            {confirming ? (
+            {canEdit && (
+              <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            )}
+            {canModerate && (
               <>
-                <Button
-                  type="button"
-                  variant="destructive"
+                <ConfirmButton
+                  label="Archive"
+                  confirmLabel="Confirm archive"
+                  pendingLabel="Archiving…"
+                  pending={moderateMutation.isPending}
+                  onConfirm={() => moderateMutation.mutateAsync("archive")}
                   size="xs"
-                  disabled={moderateMutation.isPending}
-                  onClick={() => moderateMutation.mutate(confirming)}
-                >
-                  {moderateMutation.isPending
-                    ? confirming === "archive"
-                      ? "Archiving…"
-                      : "Deleting…"
-                    : confirming === "archive"
-                      ? "Confirm archive"
-                      : "Confirm delete"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
+                  triggerVariant="ghost"
+                  cancelVariant="ghost"
+                />
+                <ConfirmButton
+                  label="Delete"
+                  confirmLabel="Confirm delete"
+                  pendingLabel="Deleting…"
+                  pending={moderateMutation.isPending}
+                  onConfirm={() => moderateMutation.mutateAsync("delete")}
                   size="xs"
-                  disabled={moderateMutation.isPending}
-                  onClick={() => setConfirming(null)}
-                >
-                  Cancel
-                </Button>
-              </>
-            ) : (
-              <>
-                {canEdit && (
-                  <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
-                    Edit
-                  </Button>
-                )}
-                {canModerate && (
-                  <>
-                    <Button type="button" variant="ghost" size="xs" onClick={() => setConfirming("archive")}>
-                      Archive
-                    </Button>
-                    <Button type="button" variant="destructive" size="xs" onClick={() => setConfirming("delete")}>
-                      Delete
-                    </Button>
-                  </>
-                )}
+                  triggerVariant="destructive"
+                  cancelVariant="ghost"
+                />
               </>
             )}
           </span>

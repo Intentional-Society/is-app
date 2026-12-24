@@ -171,6 +171,7 @@ describe("MessageBox", () => {
       expect(screen.getByRole("button", { name: "Confirm archive" })).toBeVisible();
       expect($archive).not.toHaveBeenCalled();
 
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       expect(screen.getByRole("button", { name: "Archive" })).toBeVisible();
       expect($archive).not.toHaveBeenCalled();

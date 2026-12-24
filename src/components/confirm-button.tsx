@@ -45,7 +45,7 @@ export function ConfirmButton({
   confirmLabel: string;
   /** Confirm button text while its own request runs, e.g. "Leaving…". */
   pendingLabel: string;
-  onConfirm: () => Promise<unknown> | undefined;
+  onConfirm: () => unknown;
   /** Extra lock held by the caller. Locks the buttons; the label changes only for `onConfirm`'s own request. */
   pending?: boolean;
   /** Disables the trigger, and closes the step if it is open. */

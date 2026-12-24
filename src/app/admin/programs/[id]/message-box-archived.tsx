@@ -11,6 +11,7 @@ import {
 } from "@/app/programs/[slug]/message-box-actions";
 import { messageBoxArchivedQueryKey } from "@/app/programs/[slug]/query-keys";
 import { Avatar } from "@/components/avatar";
+import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { UndoNotices } from "@/components/undo-notices";
 import { apiClient } from "@/lib/api";
 import type { ArchivedMessageBoxMessage } from "@/lib/api-types";
+import { useIdSet } from "@/lib/use-id-set";
 import { useUndoQueue } from "@/lib/use-undo-queue";
 
 // Thrown for a 404: the viewer isn't allowed the archive (the seeded e2e admin
@@ -48,14 +50,7 @@ export function ArchivedMessages({ programId }: { programId: string }) {
   // Rows that were deleted from the screen but not yet on the server: waiting
   // out the Undo window, then until the real delete and the refetch finish, so a
   // row never flickers back in between.
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const setIsHidden = (id: string, value: boolean) =>
-    setHidden((current) => {
-      const next = new Set(current);
-      if (value) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  const [hidden, setIsHidden] = useIdSet();
   const visible = query.data?.filter((m) => !hidden.has(m.id));
   const count = visible?.length;
 
@@ -133,7 +128,6 @@ function ArchivedItem({
   onRestoreResult: (error: string | null) => void;
 }) {
   const queryClient = useQueryClient();
-  const [confirming, setConfirming] = useState(false);
 
   const restoreMutation = useMutation({
     mutationFn: () => {
@@ -158,37 +152,25 @@ function ArchivedItem({
           sent <LocalTime iso={message.createdAt} withTime /> · archived <LocalTime iso={message.archivedAt} withTime />
         </HelperText>
         <span className="ml-auto flex items-center gap-2">
-          {confirming ? (
-            <>
-              <Button type="button" variant="destructive" size="xs" onClick={onDelete}>
-                Confirm delete
-              </Button>
-              <Button type="button" variant="ghost" size="xs" onClick={() => setConfirming(false)}>
-                Cancel
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="primary"
-                size="xs"
-                disabled={restoreMutation.isPending}
-                onClick={() => restoreMutation.mutate()}
-              >
-                {restoreMutation.isPending ? "Restoring…" : "Restore"}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="xs"
-                disabled={restoreMutation.isPending}
-                onClick={() => setConfirming(true)}
-              >
-                Delete
-              </Button>
-            </>
-          )}
+          <Button
+            type="button"
+            variant="primary"
+            size="xs"
+            disabled={restoreMutation.isPending}
+            onClick={() => restoreMutation.mutate()}
+          >
+            {restoreMutation.isPending ? "Restoring…" : "Restore"}
+          </Button>
+          <ConfirmButton
+            label="Delete"
+            confirmLabel="Confirm delete"
+            pendingLabel="Deleting…"
+            pending={restoreMutation.isPending}
+            onConfirm={onDelete}
+            size="xs"
+            triggerVariant="destructive"
+            cancelVariant="ghost"
+          />
         </span>
       </div>
       <p className="whitespace-pre-wrap break-words">{message.body}</p>
