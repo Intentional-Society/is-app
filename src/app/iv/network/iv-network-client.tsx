@@ -23,7 +23,6 @@ import {
   type WebGraphSubgraph,
 } from "@/components/web-graph/web-graph-canvas";
 import { apiClient } from "@/lib/api";
-import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import { ivEntityHref } from "@/lib/iv/entities";
 import type { IVNetworkGraph } from "@/lib/iv/types";
 import { memberHref } from "@/lib/member-href";
@@ -51,7 +50,6 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
         }),
         "iv/portal/network",
       ),
-    staleTime: HYDRATED_STALE_TIME,
     initialData: selectedEntityId === null ? initialData : undefined,
     placeholderData: keepPreviousData,
   });

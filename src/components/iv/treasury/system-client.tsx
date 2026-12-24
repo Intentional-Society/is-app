@@ -13,7 +13,6 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
-import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import { formatMoney } from "@/lib/iv/money";
 import type {
   IVAdminMemberRow,
@@ -55,7 +54,6 @@ export function SystemClient({
   const { data } = useQuery({
     queryKey: ivTreasuryKey(),
     queryFn: async () => readJson(await apiClient.api.iv.treasury.$get(), "iv/treasury"),
-    staleTime: HYDRATED_STALE_TIME,
     initialData: initialTreasuryData,
   });
 

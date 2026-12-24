@@ -22,7 +22,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { apiClient } from "@/lib/api";
-import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import type { IVDocumentDetail, IVEntitySummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 
@@ -88,7 +87,6 @@ export function DocumentDetailClient({
         await apiClient.api.iv.commons[":slug"].$get({ param: { slug: initialDocument.slug } }),
         "iv/commons/detail",
       ),
-    staleTime: HYDRATED_STALE_TIME,
     initialData: { document: initialDocument },
   });
 

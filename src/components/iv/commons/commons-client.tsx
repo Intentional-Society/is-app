@@ -16,7 +16,6 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
-import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import {
   IV_DOCUMENT_TYPES,
   type IVDocumentSummary,
@@ -73,7 +72,6 @@ export function CommonsClient({
         "iv/commons",
       ),
     initialData: isInitialFilter ? { viewer, documents: initialDocuments } : undefined,
-    staleTime: HYDRATED_STALE_TIME,
   });
 
   const documents = data?.documents ?? [];
