@@ -144,7 +144,7 @@ export function CommonsClient({
         </fieldset>
       </Card>
 
-      {isError ? (
+      {isError && !data ? (
         <ErrorText className="rounded-xl border border-destructive/40 bg-card p-6">
           Failed to load Learning Commons artifacts.
         </ErrorText>

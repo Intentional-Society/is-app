@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -59,4 +59,15 @@ it("searches on submit, and clears back to everything", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Clear" }));
   await waitFor(() => expect(screen.getByRole("searchbox")).toHaveValue(""));
   expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+});
+
+it("keeps the list on screen when refreshing it fails", async () => {
+  $get.mockResolvedValue(reply({}, 500));
+  await act(async () => {
+    await client.invalidateQueries();
+    // The cache tells its components in a later task.
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  expect($get).toHaveBeenCalled();
+  expect(screen.getByRole("link", { name: "CHARTER" })).toBeInTheDocument();
 });
