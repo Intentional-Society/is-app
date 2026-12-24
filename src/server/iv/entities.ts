@@ -159,6 +159,9 @@ export async function createIVEntity(
   if (!viewer.programId) return { error: "not_configured" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
 
+  const coHosts = [...new Set(input.coHostIds)].filter((id) => id !== viewer.userId);
+  if ((await db.$count(profiles, inArray(profiles.id, coHosts))) < coHosts.length) return { error: "invalid_input" };
+
   const slug = await allocateUniqueEntitySlug(viewer.programId, input.title);
   const widgets =
     input.widgets && input.widgets.length > 0
@@ -192,7 +195,6 @@ export async function createIVEntity(
     })
     .returning();
 
-  const coHosts = [...new Set((input.coHostIds ?? []).filter((id) => id !== viewer.userId))];
   const memberRows: Array<{ entityId: string; profileId: string; role: IVMemberRole }> = [
     { entityId: created.id, profileId: viewer.userId, role: "owner" },
     ...coHosts.map((profileId) => ({ entityId: created.id, profileId, role: "co_host" as const })),

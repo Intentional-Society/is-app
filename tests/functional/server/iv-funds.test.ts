@@ -116,6 +116,12 @@ describe("IV funds & proposals API", () => {
       jsonInit("POST", { title: `Valid ${randomUUID().slice(0, 6)}`, coHostIds: ["not-a-uuid"] }),
     );
     expect(badCoHost.status).toBe(400);
+
+    // Refused before anything is saved, which would leave a fund with no owner.
+    const title = `Orphan ${randomUUID().slice(0, 8)}`;
+    const unknownCoHost = await app.request("/api/iv/funds", jsonInit("POST", { title, coHostIds: [randomUUID()] }));
+    expect(unknownCoHost.status).toBe(400);
+    expect(await db.$count(ivEntities, eq(ivEntities.title, title))).toBe(0);
   });
 
   // Every page about a fund does arithmetic on these.
