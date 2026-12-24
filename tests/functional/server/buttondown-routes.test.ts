@@ -12,7 +12,7 @@ vi.mock("@supabase/ssr", () => ({
 import app from "@/server/api";
 import { BUTTONDOWN_LOCK_NAME } from "@/server/buttondown-runner";
 import { db } from "@/server/db";
-import { syncLocks } from "@/server/schema";
+import { profilePrograms, syncLocks } from "@/server/schema";
 
 import { authAs, cleanup, createProgram, createUser } from "./helpers";
 
@@ -128,6 +128,22 @@ describe("Buttondown sync routes", () => {
     it("POST /api/programs/:id/join hits Buttondown after the DB write", async () => {
       authAs(memberId);
       expect((await app.request(`/api/programs/${programId}/join`, { method: "POST" })).status).toBe(200);
+      expect(createdSubscriber()).toBeDefined();
+    });
+
+    it.each([
+      ["leaving", async () => app.request(`/api/programs/${programId}/leave`, { method: "POST" })],
+      [
+        "an admin's removal",
+        async () => {
+          authAs(admin);
+          return app.request(`/api/admin/programs/${programId}/participants/${memberId}`, { method: "DELETE" });
+        },
+      ],
+    ])("%s hits Buttondown too, so the program's mail stops", async (_case, leave) => {
+      await db.insert(profilePrograms).values({ profileId: memberId, programId });
+      authAs(memberId);
+      expect((await leave()).status).toBe(200);
       expect(createdSubscriber()).toBeDefined();
     });
 
