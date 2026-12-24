@@ -15,6 +15,9 @@ export default defineConfig({
     // this, Vitest double-collects the same tests from the worktree copy.
     exclude: ["tests/e2e/**", "node_modules/**", ".claude/**"],
     maxWorkers: isWin ? 4 : undefined,
+    // `npm run test:coverage`. Counts the functional tests only, so check the
+    // e2e specs before calling a file untested.
+    coverage: { include: ["src/**"], reporter: ["text-summary", "html"] },
     projects: [
       {
         resolve: { alias },

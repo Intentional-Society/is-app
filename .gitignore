@@ -37,6 +37,9 @@ Thumbs.db
 playwright-report/
 test-results/
 
+# vitest --coverage
+coverage/
+
 # claude — ignore everything in .claude/ EXCEPT .claude/skills/, which holds
 # the portable AI procedure framework from PR #133 (docs/spec-portable-ai-procedures.md)
 # and must ship in the repo. Note: gitignore can't re-include children of an
