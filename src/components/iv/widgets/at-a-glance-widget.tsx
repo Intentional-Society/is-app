@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
@@ -9,7 +10,7 @@ import type { IVWidgetProps } from "@/lib/iv/widgets";
 export function AtAGlanceWidget({ widget, context, isEditing, onUpdateConfig }: IVWidgetProps<"at_a_glance">) {
   const stats = context.stats;
   if (!stats) {
-    return <p className="text-sm text-muted-foreground">No At-a-Glance metrics available yet.</p>;
+    return <HelperText>No At-a-Glance metrics available yet.</HelperText>;
   }
 
   const showFinancials = widget.config.showFinancials ?? true;
@@ -37,7 +38,7 @@ export function AtAGlanceWidget({ widget, context, isEditing, onUpdateConfig }: 
         >
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Active IVers</p>
           <p className="mt-1 text-2xl font-semibold">{stats.activeMembers}</p>
-          <p className="text-xs text-muted-foreground">View network map →</p>
+          <HelperText size="xs">View network map →</HelperText>
         </Link>
 
         <Link
@@ -46,7 +47,7 @@ export function AtAGlanceWidget({ widget, context, isEditing, onUpdateConfig }: 
         >
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Funds</p>
           <p className="mt-1 text-2xl font-semibold">{stats.fundsCount}</p>
-          <p className="text-xs text-muted-foreground">{stats.activeFundsCount} active · Browse →</p>
+          <HelperText size="xs">{stats.activeFundsCount} active · Browse →</HelperText>
         </Link>
 
         <Link
@@ -55,9 +56,9 @@ export function AtAGlanceWidget({ widget, context, isEditing, onUpdateConfig }: 
         >
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Ventures &amp; Projects</p>
           <p className="mt-1 text-2xl font-semibold">{stats.venturesCount}</p>
-          <p className="text-xs text-muted-foreground">
+          <HelperText size="xs">
             {stats.internalVenturesCount} internal · {stats.externalProjectsCount} external
-          </p>
+          </HelperText>
         </Link>
 
         {showFinancials ? (
@@ -67,9 +68,9 @@ export function AtAGlanceWidget({ widget, context, isEditing, onUpdateConfig }: 
           >
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Capital Committed</p>
             <p className="mt-1 text-2xl font-semibold">{formatMoney(stats.totalCommitted)}</p>
-            <p className="text-xs text-muted-foreground">
+            <HelperText size="xs">
               {formatMoney(stats.totalAllocated)} allocated · {formatMoney(stats.totalDisbursed)} disbursed
-            </p>
+            </HelperText>
           </Link>
         ) : (
           <Link
@@ -78,7 +79,7 @@ export function AtAGlanceWidget({ widget, context, isEditing, onUpdateConfig }: 
           >
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Seeking Funding</p>
             <p className="mt-1 text-2xl font-semibold">{stats.seekingFundingCount}</p>
-            <p className="text-xs text-muted-foreground">Proposal stage →</p>
+            <HelperText size="xs">Proposal stage →</HelperText>
           </Link>
         )}
       </div>

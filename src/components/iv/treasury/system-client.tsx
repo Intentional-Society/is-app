@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { ivTreasuryKey } from "@/app/iv/query-keys";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import { formatMoney } from "@/lib/iv/money";
@@ -59,9 +61,7 @@ export function SystemClient({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">IV System & Dual-Layer Treasury</h1>
-          <p className="text-sm text-muted-foreground">
-            Separates physical bank/fiscal-sponsor custody from conceptual fund earmarks.
-          </p>
+          <HelperText>Separates physical bank/fiscal-sponsor custody from conceptual fund earmarks.</HelperText>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -95,9 +95,9 @@ export function SystemClient({
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Disbursed</p>
           <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.totalDisbursed)}</p>
           {treasury.totalReturned > 0 ? (
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <HelperText size="xs" className="mt-0.5">
               Returned unspent: {formatCurrency(treasury.totalReturned)}
-            </p>
+            </HelperText>
           ) : null}
         </div>
       </section>
@@ -111,9 +111,9 @@ export function SystemClient({
       />
 
       <section className="rounded-xl border border-border bg-card p-5">
-        <h2 className="mb-3 text-lg font-semibold">Ledger Entries ({treasury.transactions.length})</h2>
+        <SectionHeading className="mb-3">Ledger Entries ({treasury.transactions.length})</SectionHeading>
         {treasury.transactions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No treasury entries recorded yet.</p>
+          <HelperText>No treasury entries recorded yet.</HelperText>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">

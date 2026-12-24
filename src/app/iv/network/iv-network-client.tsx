@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { ivPortalKey } from "@/app/iv/query-keys";
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { exploreFraming } from "@/components/web-graph/framing";
@@ -116,9 +117,9 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">IV Network Map</h1>
-          <p className="text-sm text-muted-foreground">
+          <HelperText>
             Confirmed IS Web relationships across Intentional Ventures members, Funds, and Ventures.
-          </p>
+          </HelperText>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -148,15 +149,15 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
             </div>
           ) : isPending && !subgraph ? (
             <div className="flex h-[520px] items-center justify-center rounded-xl border border-border bg-canvas p-6">
-              <p className="text-sm text-muted-foreground">Loading network map…</p>
+              <HelperText>Loading network map…</HelperText>
             </div>
           ) : !subgraph ? (
             <div className="flex h-[520px] items-center justify-center rounded-xl border border-border bg-canvas p-6">
-              <p className="text-sm text-muted-foreground">
+              <HelperText>
                 {selectedEntity
                   ? `No members in ${selectedEntity.title} yet.`
                   : "No active IV members found to display yet."}
-              </p>
+              </HelperText>
             </div>
           ) : (
             <section
@@ -184,9 +185,9 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
             </section>
           )}
 
-          <p className="text-xs text-muted-foreground">
+          <HelperText size="xs">
             Click a member to inspect their connections and spaces, or double-click to open their IS Web profile.
-          </p>
+          </HelperText>
         </section>
 
         <aside className="flex flex-col gap-4">
@@ -194,9 +195,9 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
             <h2 className="text-sm font-semibold">
               {selectedEntity ? selectedEntity.title : "All IV Participants & Spaces"}
             </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <HelperText size="xs" className="mt-1">
               {plural(graph.nodes.length, "member")} · {plural(graph.edges.length, "confirmed relation")}
-            </p>
+            </HelperText>
             {selectedEntity ? (
               <div className="mt-3 flex items-center gap-2">
                 <Link
@@ -255,7 +256,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
           <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
             <h2 className="text-sm font-semibold">Funds &amp; Ventures ({graph.entities.length})</h2>
             {graph.entities.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No visible Funds or Ventures yet.</p>
+              <HelperText size="xs">No visible Funds or Ventures yet.</HelperText>
             ) : (
               <ul className="flex max-h-60 flex-col gap-1.5 overflow-y-auto pr-1">
                 {graph.entities.map((entity) => {
@@ -283,7 +284,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
           <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
             <h2 className="text-sm font-semibold">Members in View ({graph.nodes.length})</h2>
             {graph.nodes.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No members in current filter.</p>
+              <HelperText size="xs">No members in current filter.</HelperText>
             ) : (
               <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto pr-1">
                 {graph.nodes.map((member) => {

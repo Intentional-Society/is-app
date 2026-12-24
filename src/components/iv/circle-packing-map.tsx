@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { HelperText } from "@/components/helper-text";
+import { SectionHeading } from "@/components/section-heading";
 import { ivEntityHref } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVEntityStage, IVEntitySummary } from "@/lib/iv/types";
@@ -222,10 +224,10 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">IV Ecosystem Map</h2>
-          <p className="text-xs text-muted-foreground">
+          <SectionHeading>IV Ecosystem Map</SectionHeading>
+          <HelperText size="xs">
             Funds &amp; Ventures sized by active members. Click any bubble to open its space.
-          </p>
+          </HelperText>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs">

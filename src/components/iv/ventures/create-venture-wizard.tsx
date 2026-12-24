@@ -4,6 +4,9 @@ import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { AccessSelect } from "@/components/iv/access-select";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
@@ -195,8 +198,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
 
         {step === 1 ? (
           <div className="flex flex-col gap-4 py-1">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="wizard-venture-title">Venture / Project Name</Label>
+            <Field label="Venture / Project Name" htmlFor="wizard-venture-title">
               <Input
                 id="wizard-venture-title"
                 value={title}
@@ -204,11 +206,10 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                 placeholder="e.g. Commons Governance Toolkit"
                 maxLength={140}
               />
-            </div>
+            </Field>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="wizard-venture-affiliation">Affiliation</Label>
+              <Field label="Affiliation" htmlFor="wizard-venture-affiliation">
                 <Select
                   id="wizard-venture-affiliation"
                   value={affiliation}
@@ -221,10 +222,9 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                     </option>
                   ))}
                 </Select>
-              </div>
+              </Field>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="wizard-venture-stage">Stage</Label>
+              <Field label="Stage" htmlFor="wizard-venture-stage">
                 <Select id="wizard-venture-stage" value={stage} onValueChange={setStage} className="w-full">
                   {IV_ENTITY_STAGES.map((st) => (
                     <option key={st} value={st}>
@@ -232,34 +232,31 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                     </option>
                   ))}
                 </Select>
-              </div>
+              </Field>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="wizard-venture-visibility">Visibility</Label>
+            <Field label="Visibility" htmlFor="wizard-venture-visibility">
               <AccessSelect
                 id="wizard-venture-visibility"
                 value={visibility}
                 onChange={setVisibility}
                 entitiesLabel="This venture's members"
               />
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="wizard-venture-subtitle">Short Description</Label>
+            <Field label="Short Description" htmlFor="wizard-venture-subtitle">
               <Input
                 id="wizard-venture-subtitle"
                 value={subtitleOrThesis}
                 onChange={(e) => setSubtitleOrThesis(e.target.value)}
                 placeholder="One-sentence thesis, goal, or problem statement"
               />
-            </div>
+            </Field>
           </div>
         ) : step === 2 ? (
           <div className="flex flex-col gap-4 py-1">
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="wizard-funding-goal">Funding Goal (USD, optional)</Label>
+              <Field label="Funding Goal (USD, optional)" htmlFor="wizard-funding-goal">
                 <Input
                   id="wizard-funding-goal"
                   type="number"
@@ -269,7 +266,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                   onChange={(e) => setFundingGoalInput(e.target.value)}
                   placeholder="e.g. 25000"
                 />
-              </div>
+              </Field>
 
               <div className="flex items-end pb-1.5">
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
@@ -293,9 +290,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                 </Button>
               </div>
               {externalLinks.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  No external links added yet (website, pitch deck, repo).
-                </p>
+                <HelperText size="xs">No external links added yet (website, pitch deck, repo).</HelperText>
               ) : (
                 <div className="flex flex-col gap-2">
                   {externalLinks.map((link) => (
@@ -352,8 +347,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
           </div>
         ) : (
           <div className="flex flex-col gap-4 py-1">
-            <div className="flex flex-col gap-2">
-              <Label>Initial Workspace Widgets</Label>
+            <Field label="Initial Workspace Widgets" className="gap-2">
               <div className="grid gap-2 sm:grid-cols-2">
                 {VENTURE_WIDGET_OPTIONS.map((widget) => {
                   const checked = selectedWidgetTypes.includes(widget.type);
@@ -370,16 +364,17 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                       />
                       <span className="flex flex-col gap-0.5">
                         <span className="font-medium leading-tight">{widget.label}</span>
-                        <span className="text-xs text-muted-foreground">{widget.description}</span>
+                        <HelperText as="span" size="xs">
+                          {widget.description}
+                        </HelperText>
                       </span>
                     </label>
                   );
                 })}
               </div>
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label>Initial Narrative / Plan (Markdown)</Label>
+            <Field label="Initial Narrative / Plan (Markdown)">
               <MarkdownEditor
                 value={bodyMarkdown}
                 onChange={setBodyMarkdown}
@@ -387,11 +382,11 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                 variant="full"
                 placeholder="Describe the venture scope, milestones, and how IV members can collaborate…"
               />
-            </div>
+            </Field>
           </div>
         )}
 
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        <ErrorText>{error}</ErrorText>
 
         <DialogFooter>
           {step > 1 ? (

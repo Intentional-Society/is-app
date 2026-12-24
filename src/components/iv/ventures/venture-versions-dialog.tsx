@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import {
@@ -73,11 +75,11 @@ export function VentureVersionsDialog({
         </DialogHeader>
 
         {isPending ? (
-          <p className="py-4 text-sm text-muted-foreground">Loading version snapshots…</p>
+          <HelperText className="py-4">Loading version snapshots…</HelperText>
         ) : isError ? (
-          <p className="py-4 text-sm text-destructive">Could not load version history.</p>
+          <ErrorText className="py-4">Could not load version history.</ErrorText>
         ) : versions.length === 0 ? (
-          <p className="py-4 text-sm text-muted-foreground">No version snapshots recorded yet.</p>
+          <HelperText className="py-4">No version snapshots recorded yet.</HelperText>
         ) : (
           <ul className="flex flex-col gap-3 py-1">
             {versions.map((version, index) => (
@@ -88,9 +90,9 @@ export function VentureVersionsDialog({
                       <LocalTime iso={version.createdAt} withTime />
                       {index === 0 ? " (Latest)" : ""}
                     </span>
-                    <span className="text-xs text-muted-foreground">
+                    <HelperText as="span" size="xs">
                       Edited by {version.editedBy?.displayName ?? "IV Member"} · {version.widgets.length} widgets
-                    </span>
+                    </HelperText>
                   </div>
                   <Button
                     type="button"
@@ -115,9 +117,9 @@ export function VentureVersionsDialog({
         )}
 
         {restoreMutation.isError ? (
-          <p className="text-sm text-destructive">
+          <ErrorText>
             {restoreMutation.error instanceof Error ? restoreMutation.error.message : "Failed to restore version."}
-          </p>
+          </ErrorText>
         ) : null}
 
         <DialogFooter showCloseButton />

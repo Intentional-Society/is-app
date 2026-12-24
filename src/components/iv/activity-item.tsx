@@ -5,6 +5,7 @@ import type { Route } from "next";
 import Link from "next/link";
 
 import { ivActivityKey } from "@/app/iv/query-keys";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { apiClient } from "@/lib/api";
 import { IV_ACTIVITY_SOURCES, type IVActivityItem, type IVActivitySource } from "@/lib/iv/types";
@@ -38,9 +39,9 @@ export function ActivityItem({ item }: { item: IVActivityItem }) {
           </span>
         ) : null}
       </p>
-      <span className="text-xs text-muted-foreground">
+      <HelperText as="span" size="xs">
         <LocalTime iso={item.occurredAt} withTime />
-      </span>
+      </HelperText>
     </li>
   );
 }

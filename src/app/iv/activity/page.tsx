@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { HelperText } from "@/components/helper-text";
 import { ActivityLog } from "@/components/iv/activity-log";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { isIVActivitySource } from "@/lib/iv/types";
@@ -26,7 +27,7 @@ export default async function IVActivityPage({ searchParams }: { searchParams: P
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Activity</h1>
-          <p className="text-sm text-muted-foreground">Everything IVers did, newest first.</p>
+          <HelperText>Everything IVers did, newest first.</HelperText>
         </div>
         <Link href="/iv" className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted">
           ← IV Dashboard

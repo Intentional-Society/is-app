@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { AccessSelect } from "@/components/iv/access-select";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
@@ -236,7 +237,7 @@ export function CreateDecisionDialog({
             </fieldset>
           ) : null}
 
-          {error ? <p className="text-xs text-destructive">{error}</p> : null}
+          <ErrorText className="text-xs">{error}</ErrorText>
 
           <DialogFooter>
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)} disabled={submitting}>

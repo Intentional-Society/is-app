@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -232,7 +234,7 @@ export function CreateEventDialog({
               ))}
             </Select>
             {visibility === "invitees" ? (
-              <p className="text-xs text-muted-foreground">IV has no invitee picker yet, so only you are invited.</p>
+              <HelperText size="xs">IV has no invitee picker yet, so only you are invited.</HelperText>
             ) : null}
           </div>
 
@@ -260,7 +262,7 @@ export function CreateEventDialog({
             </fieldset>
           ) : null}
 
-          {error ? <p className="text-xs text-destructive">{error}</p> : null}
+          <ErrorText className="text-xs">{error}</ErrorText>
 
           <DialogFooter>
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)} disabled={submitting}>

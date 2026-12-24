@@ -1,3 +1,4 @@
+import { HelperText } from "@/components/helper-text";
 import type { IVWidgetInstance, IVWidgetRuntimeContext } from "@/lib/iv/widgets";
 
 import { ActivityFeedWidget } from "./widgets/activity-feed-widget";
@@ -124,9 +125,9 @@ function renderWidgetBody(
       );
     default:
       return (
-        <p className="text-xs text-muted-foreground">
+        <HelperText size="xs">
           Unsupported widget type: <code>{String((widget as { type: unknown }).type)}</code>
-        </p>
+        </HelperText>
       );
   }
 }

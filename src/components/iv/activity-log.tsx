@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { IV_ACTIVITY_SOURCE_LABELS, IV_ACTIVITY_SOURCES, type IVActivitySource } from "@/lib/iv/types";
 
@@ -57,7 +58,7 @@ export function ActivityLog({ initialSources }: { initialSources: IVActivitySour
 
       <section className="rounded-xl border border-border bg-card px-5 py-2">
         {feed.isPending ? (
-          <p className="py-3 text-sm text-muted-foreground">Loading activity…</p>
+          <HelperText className="py-3">Loading activity…</HelperText>
         ) : feed.isError ? (
           <div className="flex flex-col items-start gap-2 py-3">
             <ErrorText>{feed.error.message}</ErrorText>
@@ -66,7 +67,7 @@ export function ActivityLog({ initialSources }: { initialSources: IVActivitySour
             </Button>
           </div>
         ) : items.length === 0 ? (
-          <p className="py-3 text-sm text-muted-foreground">No activity matches these filters.</p>
+          <HelperText className="py-3">No activity matches these filters.</HelperText>
         ) : (
           <ul aria-label="Activity" className="divide-y divide-border">
             {items.map((item) => (

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
 import { CreateVentureWizard } from "@/components/iv/ventures/create-venture-wizard";
+import { SectionHeading } from "@/components/section-heading";
 import { Select } from "@/components/ui/select";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { isOneOf } from "@/lib/guards";
@@ -30,15 +32,15 @@ function VentureCard({ venture }: { venture: IVEntitySummary }) {
       className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-accent"
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-lg font-semibold leading-snug">{venture.title}</h3>
+        <SectionHeading as="h3" className="leading-snug">
+          {venture.title}
+        </SectionHeading>
         <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs capitalize text-muted-foreground">
           {venture.stage === "proposal" ? "Seeking Funding" : venture.stage}
         </span>
       </div>
 
-      {venture.subtitleOrThesis ? (
-        <p className="line-clamp-2 text-sm text-muted-foreground">{venture.subtitleOrThesis}</p>
-      ) : null}
+      {venture.subtitleOrThesis ? <HelperText className="line-clamp-2">{venture.subtitleOrThesis}</HelperText> : null}
 
       {approved > 0 || disbursed > 0 || venture.metadata.revenueGenerating || fundingGoal ? (
         <div className="flex flex-wrap gap-1.5 text-xs">
@@ -111,9 +113,7 @@ export default async function IVVenturesPage({
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Ventures & Projects</h1>
-          <p className="text-sm text-muted-foreground">
-            Internal IV initiatives prioritized above external/peripheral member projects.
-          </p>
+          <HelperText>Internal IV initiatives prioritized above external/peripheral member projects.</HelperText>
         </div>
         {viewer.isParticipant || viewer.isIVAdmin ? <CreateVentureWizard currentUserId={me.id} /> : null}
       </div>
@@ -181,7 +181,7 @@ export default async function IVVenturesPage({
       </div>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Internal IV Ventures ({internal.length})</h2>
+        <SectionHeading>Internal IV Ventures ({internal.length})</SectionHeading>
         {internal.length === 0 ? (
           <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
             {affiliationFilter === "external_peripheral"
@@ -202,11 +202,11 @@ export default async function IVVenturesPage({
           External / Peripheral Member Projects ({external.length})
         </summary>
         {external.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">
+          <HelperText className="mt-3">
             {affiliationFilter === "internal_iv"
               ? "Hidden by the Internal IV affiliation filter."
               : "No external peripheral projects match the current filters."}
-          </p>
+          </HelperText>
         ) : (
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {external.map((v) => (

@@ -3,6 +3,8 @@
 import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react";
 import { useState } from "react";
 
+import { HelperText } from "@/components/helper-text";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { IVKanbanColumn, IVWidgetProps } from "@/lib/iv/widgets";
@@ -70,12 +72,16 @@ export function KanbanWidget({ widget, onUpdateConfig }: IVWidgetProps<"kanban_b
         return (
           <div key={col.id} className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{col.title}</h4>
-              <span className="text-xs text-muted-foreground">{col.items.length}</span>
+              <SectionHeading as="h4" variant="label" className="text-xs">
+                {col.title}
+              </SectionHeading>
+              <HelperText as="span" size="xs">
+                {col.items.length}
+              </HelperText>
             </div>
 
             {col.items.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No items yet</p>
+              <HelperText size="xs">No items yet</HelperText>
             ) : (
               <ul className="flex flex-col gap-1.5">
                 {col.items.map((item) => (

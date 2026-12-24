@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { AccessSelect, accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
 import { VentureVersionsDialog } from "@/components/iv/ventures/venture-versions-dialog";
@@ -361,7 +364,9 @@ export function VentureDetailClient({
           </div>
           <h1 className="text-3xl font-bold">{entity.title}</h1>
           {entity.subtitleOrThesis ? (
-            <p className="max-w-2xl text-base text-muted-foreground">{entity.subtitleOrThesis}</p>
+            <HelperText size="base" className="max-w-2xl">
+              {entity.subtitleOrThesis}
+            </HelperText>
           ) : null}
         </div>
 
@@ -405,8 +410,7 @@ export function VentureDetailClient({
                       />
                     </div>
 
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="edit-venture-stage">Stage</Label>
+                    <Field label="Stage" htmlFor="edit-venture-stage">
                       <Select id="edit-venture-stage" value={editStage} onValueChange={setEditStage} className="w-full">
                         {IV_ENTITY_STAGES.map((st) => (
                           <option key={st} value={st}>
@@ -414,10 +418,9 @@ export function VentureDetailClient({
                           </option>
                         ))}
                       </Select>
-                    </div>
+                    </Field>
 
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="edit-venture-affiliation">Affiliation</Label>
+                    <Field label="Affiliation" htmlFor="edit-venture-affiliation">
                       <Select
                         id="edit-venture-affiliation"
                         value={editAffiliation}
@@ -430,20 +433,18 @@ export function VentureDetailClient({
                           </option>
                         ))}
                       </Select>
-                    </div>
+                    </Field>
 
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="edit-venture-visibility">Visibility</Label>
+                    <Field label="Visibility" htmlFor="edit-venture-visibility">
                       <AccessSelect
                         id="edit-venture-visibility"
                         value={editVisibility}
                         onChange={setEditVisibility}
                         entitiesLabel="This venture's members"
                       />
-                    </div>
+                    </Field>
 
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="edit-venture-goal">Funding Goal (USD)</Label>
+                    <Field label="Funding Goal (USD)" htmlFor="edit-venture-goal">
                       <Input
                         id="edit-venture-goal"
                         type="number"
@@ -453,7 +454,7 @@ export function VentureDetailClient({
                         onChange={(e) => setEditFundingGoal(e.target.value)}
                         placeholder="Optional"
                       />
-                    </div>
+                    </Field>
                   </div>
 
                   <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
@@ -516,15 +517,14 @@ export function VentureDetailClient({
                     ))}
                   </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <Label>Narrative / Details (Markdown)</Label>
+                  <Field label="Narrative / Details (Markdown)">
                     <MarkdownEditor
                       value={editBodyMarkdown}
                       onChange={setEditBodyMarkdown}
                       ariaLabel="Venture narrative"
                       variant="full"
                     />
-                  </div>
+                  </Field>
 
                   <div className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -555,7 +555,7 @@ export function VentureDetailClient({
                     </div>
 
                     {editWidgets.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">No widgets configured.</p>
+                      <HelperText size="xs">No widgets configured.</HelperText>
                     ) : (
                       <ul className="flex flex-col gap-2">
                         {editWidgets.map((widget, idx) => (
@@ -643,7 +643,7 @@ export function VentureDetailClient({
                   </div>
                 </div>
 
-                {editError ? <p className="text-sm text-destructive">{editError}</p> : null}
+                <ErrorText>{editError}</ErrorText>
 
                 <DialogFooter>
                   <Button type="button" variant="primary" disabled={editSaving} onClick={() => setEditOpen(false)}>
@@ -748,7 +748,7 @@ export function VentureDetailClient({
                   </ul>
                 </div>
 
-                {teamError ? <p className="text-sm text-destructive">{teamError}</p> : null}
+                <ErrorText>{teamError}</ErrorText>
 
                 <DialogFooter showCloseButton />
               </DialogContent>
@@ -772,8 +772,7 @@ export function VentureDetailClient({
                 </DialogHeader>
 
                 <div className="flex flex-col gap-3 py-1">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="propose-fund-select">Target Fund</Label>
+                  <Field label="Target Fund" htmlFor="propose-fund-select">
                     <Select
                       id="propose-fund-select"
                       value={selectedFundId}
@@ -786,20 +785,18 @@ export function VentureDetailClient({
                         </option>
                       ))}
                     </Select>
-                  </div>
+                  </Field>
 
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="propose-amount">Requested Amount (USD, optional)</Label>
+                  <Field label="Requested Amount (USD, optional)" htmlFor="propose-amount">
                     <Input
                       id="propose-amount"
                       value={proposeAmount}
                       onChange={(e) => setProposeAmount(e.target.value)}
                       placeholder="e.g. 15000"
                     />
-                  </div>
+                  </Field>
 
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="propose-notes">Proposal Notes (optional)</Label>
+                  <Field label="Proposal Notes (optional)" htmlFor="propose-notes">
                     <Textarea
                       id="propose-notes"
                       rows={3}
@@ -807,10 +804,10 @@ export function VentureDetailClient({
                       onChange={(e) => setProposeNotes(e.target.value)}
                       placeholder="Brief summary of requested support and milestones…"
                     />
-                  </div>
+                  </Field>
                 </div>
 
-                {proposeError ? <p className="text-sm text-destructive">{proposeError}</p> : null}
+                <ErrorText>{proposeError}</ErrorText>
 
                 <DialogFooter>
                   <Button
@@ -844,20 +841,16 @@ export function VentureDetailClient({
         ) : null}
       </div>
 
-      {inlineError ? (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
-          {inlineError}
-        </div>
-      ) : null}
+      <ErrorText boxed>{inlineError}</ErrorText>
 
       <section aria-label="Funding and External Links" className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Approved Funding</p>
           <p className="mt-1 text-2xl font-semibold">{formatMoney(approvedFunding)}</p>
           {fundingGoal !== null ? (
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <HelperText size="xs" className="mt-0.5">
               of {formatMoney(fundingGoal)} goal{goalPct !== null ? ` (${goalPct}%)` : ""}
-            </p>
+            </HelperText>
           ) : null}
           {goalPct !== null ? (
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -869,13 +862,15 @@ export function VentureDetailClient({
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Disbursed Funding</p>
           <p className="mt-1 text-2xl font-semibold">{formatMoney(disbursedFunding)}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">Derived from IV treasury ledger</p>
+          <HelperText size="xs" className="mt-0.5">
+            Derived from IV treasury ledger
+          </HelperText>
         </div>
 
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">External Links</p>
           {externalLinks.length === 0 ? (
-            <p className="mt-1 text-sm text-muted-foreground">No external links added yet.</p>
+            <HelperText className="mt-1">No external links added yet.</HelperText>
           ) : (
             <ul className="mt-1.5 flex flex-wrap gap-2">
               {externalLinks.map((link) => (

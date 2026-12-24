@@ -7,6 +7,7 @@ import { useMemo } from "react";
 
 import { ivPortalKey } from "@/app/iv/query-keys";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { MINI_MAP_FRAMING } from "@/components/web-graph/framing";
 import { CANVAS_SURFACE } from "@/components/web-graph/look";
 import { WebGraphCanvas, type WebGraphSubgraph } from "@/components/web-graph/web-graph-canvas";
@@ -66,7 +67,7 @@ export function NetworkMiniMapWidget({ widget, context }: IVWidgetProps<"network
   if (isPending) {
     return (
       <div className={cn(BOX_CLASS, "flex items-center justify-center p-4")}>
-        <p className="text-sm text-muted-foreground">Loading network mini-map…</p>
+        <HelperText>Loading network mini-map…</HelperText>
       </div>
     );
   }
@@ -75,7 +76,7 @@ export function NetworkMiniMapWidget({ widget, context }: IVWidgetProps<"network
     return (
       <div className="flex flex-col gap-2">
         <div className={cn(BOX_CLASS, "flex items-center justify-center p-4")}>
-          <p className="text-sm text-muted-foreground">No members in this space yet to map.</p>
+          <HelperText>No members in this space yet to map.</HelperText>
         </div>
         <div className="flex justify-end">
           <Link href="/iv/network" className="text-xs underline hover:text-foreground">

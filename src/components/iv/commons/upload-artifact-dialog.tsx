@@ -4,6 +4,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { AccessSelect } from "@/components/iv/access-select";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button } from "@/components/ui/button";
@@ -17,7 +20,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
@@ -166,8 +168,7 @@ export function UploadArtifactDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="commons-title">Title</Label>
+          <Field label="Title" htmlFor="commons-title">
             <Input
               id="commons-title"
               value={title}
@@ -176,11 +177,10 @@ export function UploadArtifactDialog({
               maxLength={200}
               required
             />
-          </div>
+          </Field>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="commons-doctype">Type</Label>
+            <Field label="Type" htmlFor="commons-doctype">
               <Select id="commons-doctype" value={docType} onValueChange={setDocType}>
                 {IV_DOCUMENT_TYPES.map((t) => (
                   <option key={t} value={t}>
@@ -188,17 +188,16 @@ export function UploadArtifactDialog({
                   </option>
                 ))}
               </Select>
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="commons-visibility">Visibility</Label>
+            <Field label="Visibility" htmlFor="commons-visibility">
               <AccessSelect
                 id="commons-visibility"
                 value={visibility}
                 onChange={setVisibility}
                 entitiesLabel="Members of chosen spaces"
               />
-            </div>
+            </Field>
           </div>
 
           {visibility === "entities" ? (
@@ -207,7 +206,7 @@ export function UploadArtifactDialog({
                 Allowed Funds & Ventures (members of selected spaces can view)
               </span>
               {entities.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No Funds or Ventures available to restrict to.</p>
+                <HelperText size="xs">No Funds or Ventures available to restrict to.</HelperText>
               ) : (
                 <div className="grid max-h-36 gap-1.5 overflow-y-auto sm:grid-cols-2">
                   {entities.map((entity) => (
@@ -248,8 +247,7 @@ export function UploadArtifactDialog({
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="commons-external-url">External URL (optional)</Label>
+          <Field label="External URL (optional)" htmlFor="commons-external-url">
             <Input
               id="commons-external-url"
               type="url"
@@ -257,10 +255,18 @@ export function UploadArtifactDialog({
               onChange={(e) => setExternalUrl(e.target.value)}
               placeholder="https://..."
             />
-          </div>
+          </Field>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="commons-file">Attachment (optional, max 20 MB)</Label>
+          <Field
+            label="Attachment (optional, max 20 MB)"
+            htmlFor="commons-file"
+            hint={
+              <>
+                Uploading a <code>.md</code> or <code>.txt</code> file automatically fills the Markdown body if left
+                empty.
+              </>
+            }
+          >
             <Input
               id="commons-file"
               type="file"
@@ -269,23 +275,18 @@ export function UploadArtifactDialog({
                 setSelectedFile(file);
               }}
             />
-            <p className="text-xs text-muted-foreground">
-              Uploading a <code>.md</code> or <code>.txt</code> file automatically fills the Markdown body if left
-              empty.
-            </p>
-          </div>
+          </Field>
 
-          <div className="flex flex-col gap-1.5">
-            <Label>Markdown Content</Label>
+          <Field label="Markdown Content">
             <MarkdownEditor
               value={markdownContent}
               onChange={setMarkdownContent}
               ariaLabel="Markdown Content"
               placeholder="Write notes, meeting minutes, or a learning story..."
             />
-          </div>
+          </Field>
 
-          {error ? <p className="text-xs text-destructive">{error}</p> : null}
+          <ErrorText className="text-xs">{error}</ErrorText>
 
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={close} disabled={submitting}>

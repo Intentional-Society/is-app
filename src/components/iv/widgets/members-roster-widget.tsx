@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
 import { IV_ROLE_LABELS } from "@/lib/iv/entities";
 import type { IVMemberRole } from "@/lib/iv/types";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
@@ -16,7 +17,7 @@ const ROLE_BADGE_CLASS: Record<IVMemberRole, string> = {
 export function MembersRosterWidget({ widget, context }: IVWidgetProps<"members_roster">) {
   const members = context.entity?.members ?? [];
   if (members.length === 0) {
-    return <p className="text-sm text-muted-foreground">No hosts or contributors assigned yet.</p>;
+    return <HelperText>No hosts or contributors assigned yet.</HelperText>;
   }
 
   const showRoles = widget.config.showRoles ?? true;

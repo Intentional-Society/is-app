@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
@@ -145,24 +147,18 @@ export function FundProposalsPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-base font-semibold text-card-foreground">Venture Proposals & Allocations</h3>
-          <p className="text-xs text-muted-foreground">
-            Ventures seeking funding from {fund.title}, plus approved allocations.
-          </p>
+          <HelperText size="xs">Ventures seeking funding from {fund.title}, plus approved allocations.</HelperText>
         </div>
-        <span className="text-xs text-muted-foreground">
+        <HelperText as="span" size="xs">
           {pendingProposals.length} pending · {decidedRelations.filter((r) => r.relationType === "funded_by").length}{" "}
           funded
-        </span>
+        </HelperText>
       </div>
 
-      {actionError ? (
-        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {actionError}
-        </p>
-      ) : null}
+      <ErrorText boxed>{actionError}</ErrorText>
 
       {pendingProposals.length === 0 && decidedRelations.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No Venture proposals or funding allocations yet.</p>
+        <HelperText>No Venture proposals or funding allocations yet.</HelperText>
       ) : (
         <div className="flex flex-col gap-3">
           {pendingProposals.map((rel) => {
@@ -190,7 +186,7 @@ export function FundProposalsPanel({
                       </span>
                     ) : null}
                   </div>
-                  {rel.notes ? <p className="text-xs text-muted-foreground">{rel.notes}</p> : null}
+                  {rel.notes ? <HelperText size="xs">{rel.notes}</HelperText> : null}
                 </div>
 
                 {fund.canEdit ? (
@@ -245,7 +241,7 @@ export function FundProposalsPanel({
                     {rel.relationType === "funded_by" ? `Funded · ${rel.status}` : `Proposal · ${rel.status}`}
                   </span>
                 </div>
-                {rel.notes ? <p className="text-xs text-muted-foreground">{rel.notes}</p> : null}
+                {rel.notes ? <HelperText size="xs">{rel.notes}</HelperText> : null}
               </div>
 
               {rel.amount ? (
@@ -262,18 +258,17 @@ export function FundProposalsPanel({
         <div className="border-t border-border pt-4">
           <h4 className="mb-2 text-sm font-semibold text-foreground">Submit a Venture Proposal</h4>
           {ventures.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
+            <HelperText size="xs">
               No Ventures available yet.{" "}
               <Link href="/iv/ventures" className="underline hover:text-foreground">
                 Browse or create a Venture
               </Link>{" "}
               to propose it to this Fund.
-            </p>
+            </HelperText>
           ) : (
             <form className="flex flex-col gap-3" onSubmit={(e) => void handleSubmitProposal(e)}>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="proposal-venture-select">Venture</Label>
+                <Field label="Venture" htmlFor="proposal-venture-select">
                   <Select
                     id="proposal-venture-select"
                     value={selectedVentureSlug}
@@ -286,10 +281,9 @@ export function FundProposalsPanel({
                       </option>
                     ))}
                   </Select>
-                </div>
+                </Field>
 
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="proposal-amount">Requested Amount ({currency})</Label>
+                <Field label={<>Requested Amount ({currency})</>} htmlFor="proposal-amount">
                   <Input
                     id="proposal-amount"
                     type="text"
@@ -298,11 +292,10 @@ export function FundProposalsPanel({
                     onChange={(e) => setProposalAmount(e.target.value)}
                     placeholder="e.g., 5000"
                   />
-                </div>
+                </Field>
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="proposal-notes">Proposal Notes (optional)</Label>
+              <Field label="Proposal Notes (optional)" htmlFor="proposal-notes">
                 <Textarea
                   id="proposal-notes"
                   rows={2}
@@ -310,9 +303,9 @@ export function FundProposalsPanel({
                   onChange={(e) => setProposalNotes(e.target.value)}
                   placeholder="Briefly describe how this Venture aligns with the Fund's thesis and how the allocation will be used."
                 />
-              </div>
+              </Field>
 
-              {submitError ? <p className="text-xs text-destructive">{submitError}</p> : null}
+              <ErrorText className="text-xs">{submitError}</ErrorText>
               {submitSuccess ? <p className="text-xs text-primary">{submitSuccess}</p> : null}
 
               <div className="flex justify-end">

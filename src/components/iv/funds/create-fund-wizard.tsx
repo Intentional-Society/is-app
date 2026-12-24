@@ -3,6 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { AccessSelect } from "@/components/iv/access-select";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
@@ -17,7 +20,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
@@ -163,16 +165,11 @@ export function CreateFundWizard() {
           ))}
         </div>
 
-        {error ? (
-          <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-            {error}
-          </p>
-        ) : null}
+        <ErrorText boxed>{error}</ErrorText>
 
         {step === 1 ? (
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="fund-wizard-title">Fund Name</Label>
+            <Field label="Fund Name" htmlFor="fund-wizard-title">
               <Input
                 id="fund-wizard-title"
                 value={title}
@@ -180,11 +177,10 @@ export function CreateFundWizard() {
                 maxLength={140}
                 placeholder="e.g., Commons Seed Fund"
               />
-            </div>
+            </Field>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="fund-wizard-stage">Stage</Label>
+              <Field label="Stage" htmlFor="fund-wizard-stage">
                 <Select id="fund-wizard-stage" value={stage} onValueChange={setStage} className="w-full text-base">
                   {IV_ENTITY_STAGES.map((s) => (
                     <option key={s} value={s}>
@@ -192,21 +188,19 @@ export function CreateFundWizard() {
                     </option>
                   ))}
                 </Select>
-              </div>
+              </Field>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="fund-wizard-visibility">Visibility</Label>
+              <Field label="Visibility" htmlFor="fund-wizard-visibility">
                 <AccessSelect
                   id="fund-wizard-visibility"
                   value={visibility}
                   onChange={setVisibility}
                   entitiesLabel="This fund's members"
                 />
-              </div>
+              </Field>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="fund-wizard-thesis">Investment Thesis / Subtitle</Label>
+            <Field label="Investment Thesis / Subtitle" htmlFor="fund-wizard-thesis">
               <Textarea
                 id="fund-wizard-thesis"
                 rows={3}
@@ -214,15 +208,14 @@ export function CreateFundWizard() {
                 onChange={(e) => setSubtitleOrThesis(e.target.value)}
                 placeholder="What kinds of ventures, experiments, or commons does this Fund support?"
               />
-            </div>
+            </Field>
           </div>
         ) : null}
 
         {step === 2 ? (
           <div className="flex flex-col gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="fund-wizard-committed">Target / Committed Amount</Label>
+              <Field label="Target / Committed Amount" htmlFor="fund-wizard-committed">
                 <Input
                   id="fund-wizard-committed"
                   type="number"
@@ -232,10 +225,9 @@ export function CreateFundWizard() {
                   onChange={(e) => setTargetAmount(e.target.value)}
                   placeholder="e.g., 50000"
                 />
-              </div>
+              </Field>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="fund-wizard-currency">Currency</Label>
+              <Field label="Currency" htmlFor="fund-wizard-currency">
                 <Input
                   id="fund-wizard-currency"
                   value={currency}
@@ -243,11 +235,10 @@ export function CreateFundWizard() {
                   maxLength={6}
                   placeholder="USD"
                 />
-              </div>
+              </Field>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="fund-wizard-app-link">External Application Link (optional)</Label>
+            <Field label="External Application Link (optional)" htmlFor="fund-wizard-app-link">
               <Input
                 id="fund-wizard-app-link"
                 type="url"
@@ -255,10 +246,9 @@ export function CreateFundWizard() {
                 onChange={(e) => setApplicationLink(e.target.value)}
                 placeholder="https://..."
               />
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="fund-wizard-app-instructions">Application Instructions (optional)</Label>
+            <Field label="Application Instructions (optional)" htmlFor="fund-wizard-app-instructions">
               <Textarea
                 id="fund-wizard-app-instructions"
                 rows={3}
@@ -266,7 +256,7 @@ export function CreateFundWizard() {
                 onChange={(e) => setApplicationInstructions(e.target.value)}
                 placeholder="Explain how Ventures should apply or what criteria stewards evaluate."
               />
-            </div>
+            </Field>
 
             <div className="flex flex-col gap-2">
               <MemberTypeahead
@@ -292,8 +282,7 @@ export function CreateFundWizard() {
 
         {step === 3 ? (
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <Label>Initial Workspace Widgets</Label>
+            <Field label="Initial Workspace Widgets" className="gap-2">
               <div className="grid gap-2 sm:grid-cols-2">
                 {FUND_CATALOG.map((entry) => {
                   const checked = selectedWidgets.includes(entry.type);
@@ -313,16 +302,17 @@ export function CreateFundWizard() {
                       />
                       <span className="flex flex-col gap-0.5">
                         <span className="text-xs font-semibold text-foreground">{entry.label}</span>
-                        <span className="text-xs text-muted-foreground">{entry.description}</span>
+                        <HelperText as="span" size="xs">
+                          {entry.description}
+                        </HelperText>
                       </span>
                     </label>
                   );
                 })}
               </div>
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label>Initial Fund Charter / Notes (Markdown)</Label>
+            <Field label="Initial Fund Charter / Notes (Markdown)">
               <MarkdownEditor
                 value={bodyMarkdown}
                 onChange={setBodyMarkdown}
@@ -330,7 +320,7 @@ export function CreateFundWizard() {
                 variant="full"
                 placeholder="Outline the fund's purpose, governance, and decision cadence..."
               />
-            </div>
+            </Field>
           </div>
         ) : null}
 

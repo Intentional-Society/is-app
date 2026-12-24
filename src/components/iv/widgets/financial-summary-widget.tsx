@@ -1,3 +1,4 @@
+import { HelperText } from "@/components/helper-text";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 
@@ -46,19 +47,19 @@ export function FinancialSummaryWidget({
 
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="rounded-lg border border-border bg-background p-3">
-          <p className="text-xs text-muted-foreground">Committed</p>
+          <HelperText size="xs">Committed</HelperText>
           <p className="text-lg font-semibold">{formatMoney(committed, currency)}</p>
         </div>
         <div className="rounded-lg border border-border bg-background p-3">
-          <p className="text-xs text-muted-foreground">Allocated</p>
+          <HelperText size="xs">Allocated</HelperText>
           <p className="text-lg font-semibold">{formatMoney(allocated, currency)}</p>
         </div>
         <div className="rounded-lg border border-border bg-background p-3">
-          <p className="text-xs text-muted-foreground">Disbursed</p>
+          <HelperText size="xs">Disbursed</HelperText>
           <p className="text-lg font-semibold">{formatMoney(disbursed, currency)}</p>
         </div>
         <div className="rounded-lg border border-border bg-background p-3">
-          <p className="text-xs text-muted-foreground">Remaining</p>
+          <HelperText size="xs">Remaining</HelperText>
           <p className="text-lg font-semibold">{formatMoney(remaining, currency)}</p>
         </div>
       </div>

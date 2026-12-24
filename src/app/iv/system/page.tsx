@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
 import { SystemClient } from "@/components/iv/treasury/system-client";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import type { IVAdminMemberRow } from "@/lib/iv/types";
@@ -20,9 +21,9 @@ export default async function IVSystemPage() {
     return (
       <main className="rounded-xl border border-border bg-card p-6">
         <h1 className="text-xl font-bold">IV System & Treasury</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <HelperText className="mt-2">
           This view is restricted to active Intentional Ventures participants and admins.
-        </p>
+        </HelperText>
         <Link href="/programs" className="mt-4 inline-block text-sm underline">
           View IS Web Programs →
         </Link>

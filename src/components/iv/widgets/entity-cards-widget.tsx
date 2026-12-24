@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { HelperText } from "@/components/helper-text";
 import { Select } from "@/components/ui/select";
 import { ivEntityHref } from "@/lib/iv/entities";
 import type { IVRelationType } from "@/lib/iv/types";
@@ -94,11 +95,11 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
         )}
 
         {filteredRelations.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <HelperText>
             {relations.length === 0
               ? "No linked Funds or Ventures recorded yet."
               : "No linked entities match this filter."}
-          </p>
+          </HelperText>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {filteredRelations.map((rel) => (
@@ -113,10 +114,10 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
                       {rel.relationType.replaceAll("_", " ")}
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <HelperText size="xs">
                     Stage: {rel.otherEntity.stage} · Status: {rel.status}
                     {rel.amount ? ` · ${currency} ${Number(rel.amount).toLocaleString()}` : ""}
-                  </p>
+                  </HelperText>
                 </Link>
               </li>
             ))}
@@ -128,7 +129,7 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
 
   const entities = context.entities ?? [];
   if (entities.length === 0) {
-    return <p className="text-sm text-muted-foreground">No Funds or Ventures yet.</p>;
+    return <HelperText>No Funds or Ventures yet.</HelperText>;
   }
 
   return (
@@ -146,7 +147,9 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
               </span>
             </div>
             {e.subtitleOrThesis ? (
-              <p className="line-clamp-2 text-xs text-muted-foreground">{e.subtitleOrThesis}</p>
+              <HelperText size="xs" className="line-clamp-2">
+                {e.subtitleOrThesis}
+              </HelperText>
             ) : null}
           </Link>
         </li>

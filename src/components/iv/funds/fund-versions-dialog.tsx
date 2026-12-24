@@ -5,6 +5,8 @@ import { History } from "lucide-react";
 import { useState } from "react";
 
 import { ivEntityDetailKey } from "@/app/iv/query-keys";
+import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,18 +85,14 @@ export function FundVersionsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {restoreError ? (
-          <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-            {restoreError}
-          </p>
-        ) : null}
+        <ErrorText boxed>{restoreError}</ErrorText>
 
         {isPending ? (
-          <p className="text-sm text-muted-foreground">Loading version history…</p>
+          <HelperText>Loading version history…</HelperText>
         ) : isError ? (
-          <p className="text-sm text-destructive">Could not load version history.</p>
+          <ErrorText>Could not load version history.</ErrorText>
         ) : versions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No saved snapshots yet.</p>
+          <HelperText>No saved snapshots yet.</HelperText>
         ) : (
           <ul className="flex flex-col gap-3">
             {versions.map((v, idx) => (
@@ -123,10 +121,10 @@ export function FundVersionsDialog({
                   ) : null}
                 </div>
 
-                <p className="text-xs text-muted-foreground">
+                <HelperText size="xs">
                   {plural(v.widgets.length, "widget")}
                   {v.bodyMarkdown ? ` · ${v.bodyMarkdown.slice(0, 140)}${v.bodyMarkdown.length > 140 ? "…" : ""}` : ""}
-                </p>
+                </HelperText>
               </li>
             ))}
           </ul>

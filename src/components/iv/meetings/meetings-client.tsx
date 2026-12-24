@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
 import { CreateDecisionDialog } from "@/components/iv/meetings/create-decision-dialog";
@@ -11,6 +13,7 @@ import { CreateEventDialog } from "@/components/iv/meetings/create-event-dialog"
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
 import { MarkdownEditor } from "@/components/markdown-editor";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -143,11 +146,13 @@ function EventCard({
         </Button>
       </div>
 
-      {event.description ? <p className="text-sm text-muted-foreground">{event.description}</p> : null}
+      {event.description ? <HelperText>{event.description}</HelperText> : null}
 
       {taggedEntities.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">Tagged:</span>
+          <HelperText as="span" size="xs">
+            Tagged:
+          </HelperText>
           {taggedEntities.map((entity) => (
             <EntityTagBadge key={entity.id} entity={entity} />
           ))}
@@ -239,7 +244,9 @@ function EventCard({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-sm font-semibold">Collaborative Minutes</h4>
-                <span className="text-xs text-muted-foreground">Host / Admin editor</span>
+                <HelperText as="span" size="xs">
+                  Host / Admin editor
+                </HelperText>
               </div>
 
               <MarkdownEditor
@@ -276,7 +283,7 @@ function EventCard({
                   <Markdown>{event.minutesMarkdown}</Markdown>
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">No minutes recorded yet.</p>
+                <HelperText>No minutes recorded yet.</HelperText>
               )}
             </div>
           )}
@@ -304,7 +311,7 @@ function EventCard({
                     </Link>
                   </span>
                 ) : null}
-                {publishError ? <span className="text-xs text-destructive">{publishError}</span> : null}
+                <ErrorText className="text-xs">{publishError}</ErrorText>
               </div>
 
               <Button type="button" variant="primary" size="sm" onClick={handlePublishToCommons} disabled={publishing}>
@@ -375,9 +382,9 @@ export function MeetingsClient({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Meetings &amp; Decision Log</h1>
-          <p className="text-sm text-muted-foreground">
+          <HelperText>
             IV meeting agendas, collaborative minutes, recording links, and cross-tagged governance decisions.
-          </p>
+          </HelperText>
         </div>
 
         {canContribute ? (
@@ -399,7 +406,7 @@ export function MeetingsClient({
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Upcoming Meetings ({upcomingEvents.length})</h2>
+        <SectionHeading>Upcoming Meetings ({upcomingEvents.length})</SectionHeading>
         {upcomingEvents.length === 0 ? (
           <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
             No upcoming meetings scheduled yet.
@@ -421,7 +428,7 @@ export function MeetingsClient({
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Past Meetings ({pastEvents.length})</h2>
+        <SectionHeading>Past Meetings ({pastEvents.length})</SectionHeading>
         {pastEvents.length === 0 ? (
           <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
             No past meetings recorded yet.
@@ -443,7 +450,7 @@ export function MeetingsClient({
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Decision Log ({decisions.length})</h2>
+        <SectionHeading>Decision Log ({decisions.length})</SectionHeading>
         {decisions.length === 0 ? (
           <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
             No decisions logged yet.
@@ -460,11 +467,11 @@ export function MeetingsClient({
                 <li key={d.id} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <p className="font-medium">{d.summary}</p>
-                    <span className="text-xs text-muted-foreground">
+                    <HelperText as="span" size="xs">
                       <LocalTime iso={d.decidedAt} />
-                    </span>
+                    </HelperText>
                   </div>
-                  {d.rationale ? <p className="text-sm text-muted-foreground">{d.rationale}</p> : null}
+                  {d.rationale ? <HelperText>{d.rationale}</HelperText> : null}
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>Visibility: {accessLabel(d.access, "Members of the tagged spaces")}</span>
                     {d.createdBy?.displayName ? <span>· Logged by {d.createdBy.displayName}</span> : null}

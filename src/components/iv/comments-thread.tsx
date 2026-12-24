@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -87,15 +89,17 @@ export function CommentsThread({
     <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold text-card-foreground">{heading}</h3>
-        <span className="text-xs text-muted-foreground">{comments.length} comments</span>
+        <HelperText as="span" size="xs">
+          {comments.length} comments
+        </HelperText>
       </div>
 
       {isPending ? (
-        <p className="text-sm text-muted-foreground">Loading discussion…</p>
+        <HelperText>Loading discussion…</HelperText>
       ) : isError ? (
-        <p className="text-sm text-destructive">Could not load comments.</p>
+        <ErrorText>Could not load comments.</ErrorText>
       ) : topLevel.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No comments yet.</p>
+        <HelperText>No comments yet.</HelperText>
       ) : (
         <ul className="flex flex-col gap-3">
           {topLevel.map((comment) => {
@@ -108,9 +112,9 @@ export function CommentsThread({
                     <Link href={memberHref(comment.author)} className="text-xs font-semibold hover:underline">
                       {comment.author.displayName ?? "IS Member"}
                     </Link>
-                    <span className="text-xs text-muted-foreground">
+                    <HelperText as="span" size="xs">
                       <LocalTime iso={comment.createdAt} withTime />
-                    </span>
+                    </HelperText>
                   </div>
                   <div className="flex items-center gap-2">
                     {canComment ? (
@@ -149,9 +153,9 @@ export function CommentsThread({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold">{reply.author.displayName ?? "IS Member"}</span>
-                            <span className="text-xs text-muted-foreground">
+                            <HelperText as="span" size="xs">
                               <LocalTime iso={reply.createdAt} withTime />
-                            </span>
+                            </HelperText>
                           </div>
                           {reply.canDelete ? (
                             <Button
@@ -218,7 +222,7 @@ export function CommentsThread({
             placeholder="Share a question, feedback, or update…"
           />
           {postMutation.isError ? (
-            <p className="text-xs text-destructive">Failed to post comment. Please try again.</p>
+            <ErrorText className="text-xs">Failed to post comment. Please try again.</ErrorText>
           ) : null}
           <div className="flex justify-end">
             <Button type="submit" variant="secondary" size="sm" disabled={postMutation.isPending || !body.trim()}>

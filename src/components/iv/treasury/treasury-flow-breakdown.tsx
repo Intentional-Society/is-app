@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
+import { SectionHeading } from "@/components/section-heading";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVCustodialAccountSummary, IVFundFlowSummary } from "@/lib/iv/types";
 import { plural } from "@/lib/plural";
@@ -34,10 +36,10 @@ export function TreasuryFlowBreakdown({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Layer 1</p>
-            <h2 className="text-lg font-semibold">Physical Custody</h2>
-            <p className="text-xs text-muted-foreground">
+            <SectionHeading>Physical Custody</SectionHeading>
+            <HelperText size="xs">
               Actual cash held in banks and fiscal sponsors across physical ledger movements.
-            </p>
+            </HelperText>
           </div>
           <span className="rounded-full border border-border bg-background px-2.5 py-1 font-mono text-xs font-semibold">
             {formatCurrency(physicalBalance)}
@@ -61,9 +63,9 @@ export function TreasuryFlowBreakdown({
                   <div className="flex items-baseline justify-between gap-2">
                     <div>
                       <span className="font-medium text-foreground">{acc.label}</span>
-                      <span className="ml-2 text-xs text-muted-foreground">
+                      <HelperText as="span" size="xs" className="ml-2">
                         {plural(acc.transactionCount, "entry", "entries")}
-                      </span>
+                      </HelperText>
                     </div>
                     <span className="font-mono text-sm font-semibold">
                       {formatCurrency(acc.netBalance, acc.currency)}
@@ -99,8 +101,8 @@ export function TreasuryFlowBreakdown({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Layer 2</p>
-            <h2 className="text-lg font-semibold">Conceptual Allocations</h2>
-            <p className="text-xs text-muted-foreground">Treasury → Funds → Ventures earmarks and disbursements.</p>
+            <SectionHeading>Conceptual Allocations</SectionHeading>
+            <HelperText size="xs">Treasury → Funds → Ventures earmarks and disbursements.</HelperText>
           </div>
           <span className="rounded-full border border-border bg-background px-2.5 py-1 font-mono text-xs font-semibold">
             {poolAllocatedPct}% earmarked

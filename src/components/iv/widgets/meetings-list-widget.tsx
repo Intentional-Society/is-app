@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { isHttpUrl } from "@/lib/guards";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
@@ -27,11 +28,11 @@ export function MeetingsListWidget({ widget, context }: IVWidgetProps<"meetings_
           <li key={s.id} className="flex flex-col gap-1 rounded-lg border border-border bg-background p-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-sm font-medium text-foreground">{s.title}</span>
-              <span className="text-xs text-muted-foreground">
+              <HelperText as="span" size="xs">
                 <LocalTime iso={s.startsAt} withTime />
-              </span>
+              </HelperText>
             </div>
-            {s.description ? <p className="text-xs text-muted-foreground">{s.description}</p> : null}
+            {s.description ? <HelperText size="xs">{s.description}</HelperText> : null}
             {s.createdBy?.displayName || s.miroBoardUrl || s.sharedNotesUrl || s.location ? (
               <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
                 {s.createdBy?.displayName ? <span>Host: {s.createdBy.displayName}</span> : null}

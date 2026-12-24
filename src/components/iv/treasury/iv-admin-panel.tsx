@@ -6,8 +6,10 @@ import { useId, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -121,11 +123,11 @@ export function IVAdminPanel({
     <section className="flex flex-col gap-6 rounded-xl border border-border bg-card p-5">
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">IV Admin Console</p>
-        <h2 className="text-lg font-semibold">Membership & Global Widget Governance</h2>
-        <p className="text-xs text-muted-foreground">
+        <SectionHeading>Membership & Global Widget Governance</SectionHeading>
+        <HelperText size="xs">
           Enroll IS Web members into Intentional Ventures, manage IV Admin privileges, and roll out widgets across Funds
           or Ventures.
-        </p>
+        </HelperText>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -178,12 +180,12 @@ export function IVAdminPanel({
           </div>
 
           <div className="border-t border-border pt-3">
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <SectionHeading as="h4" variant="label" className="mb-2 text-xs">
               Active IV Roster ({members.length})
-            </h4>
+            </SectionHeading>
             <ErrorText className="mb-2">{roleMutation.error?.message}</ErrorText>
             {members.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No active IV members yet.</p>
+              <HelperText size="xs">No active IV members yet.</HelperText>
             ) : (
               <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto pr-1">
                 {members.map((member) => {
@@ -204,10 +206,10 @@ export function IVAdminPanel({
                               {member.ivRole === "admin" ? "Admin" : "Member"}
                             </span>
                           </div>
-                          <p className="truncate text-xs text-muted-foreground">
+                          <HelperText size="xs" className="truncate">
                             {member.headline ? `${member.headline} · ` : ""}
                             Joined <LocalTime iso={member.assignedAt} />
-                          </p>
+                          </HelperText>
                         </div>
                       </div>
                       <Button
@@ -231,10 +233,10 @@ export function IVAdminPanel({
         <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4">
           <div>
             <h3 className="text-sm font-semibold">Global Widget Injection</h3>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <HelperText size="xs" className="mt-1">
               Appends a modular widget to every active Fund or Venture that does not already have one, saving a version
               snapshot first.
-            </p>
+            </HelperText>
           </div>
 
           <div className="flex flex-col gap-3">
@@ -255,9 +257,7 @@ export function IVAdminPanel({
                   </option>
                 ))}
               </Select>
-              <p className="text-xs text-muted-foreground">
-                {IV_WIDGET_CATALOG.find((w) => w.type === widgetType)?.description}
-              </p>
+              <HelperText size="xs">{IV_WIDGET_CATALOG.find((w) => w.type === widgetType)?.description}</HelperText>
             </div>
 
             <div className="flex flex-col gap-1.5">

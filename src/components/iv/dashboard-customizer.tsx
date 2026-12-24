@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -157,7 +159,9 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
 
         <div className="flex flex-col gap-5 py-1">
           <div className="flex flex-col gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Available Widgets</h3>
+            <SectionHeading as="h3" variant="label" className="text-xs">
+              Available Widgets
+            </SectionHeading>
             <ul className="grid gap-2 sm:grid-cols-2">
               {DASHBOARD_CATALOG.map((entry) => {
                 const enabled = draft.some((w) => w.type === entry.type);
@@ -172,7 +176,9 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
                       />
                       <span className="flex flex-col gap-0.5">
                         <span className="text-sm font-medium leading-tight">{entry.label}</span>
-                        <span className="text-xs text-muted-foreground">{entry.description}</span>
+                        <HelperText as="span" size="xs">
+                          {entry.description}
+                        </HelperText>
                       </span>
                     </label>
                   </li>
@@ -183,9 +189,9 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <SectionHeading as="h3" variant="label" className="text-xs">
                 Active Order ({draft.length})
-              </h3>
+              </SectionHeading>
               <Button
                 type="button"
                 variant="ghost"
@@ -218,7 +224,7 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
                           <p className="truncate text-sm font-medium">
                             {widget.title ?? catalog?.label ?? widget.type}
                           </p>
-                          <p className="text-xs text-muted-foreground">{catalog?.label ?? widget.type}</p>
+                          <HelperText size="xs">{catalog?.label ?? widget.type}</HelperText>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
                           <Button
@@ -319,7 +325,7 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
             )}
           </div>
 
-          {error ? <ErrorText>{error}</ErrorText> : null}
+          <ErrorText>{error}</ErrorText>
         </div>
 
         <DialogFooter>

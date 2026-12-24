@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { AccessSelect, accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
 import { FundProposalsPanel } from "@/components/iv/funds/fund-proposals-panel";
@@ -13,6 +16,7 @@ import { WidgetRenderer } from "@/components/iv/widget-renderer";
 import { Markdown } from "@/components/markdown";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -243,7 +247,9 @@ export function FundDetailClient({
           </div>
           <h1 className="text-3xl font-bold">{entity.title}</h1>
           {entity.subtitleOrThesis ? (
-            <p className="max-w-2xl text-base text-muted-foreground">{entity.subtitleOrThesis}</p>
+            <HelperText size="base" className="max-w-2xl">
+              {entity.subtitleOrThesis}
+            </HelperText>
           ) : null}
         </div>
 
@@ -281,9 +287,9 @@ export function FundDetailClient({
           <div className="flex flex-col gap-1">
             <h2 className="text-sm font-semibold text-card-foreground">How to Apply</h2>
             {entity.metadata.applicationInstructions ? (
-              <p className="max-w-2xl whitespace-pre-wrap text-sm text-muted-foreground">
+              <HelperText className="max-w-2xl whitespace-pre-wrap">
                 {entity.metadata.applicationInstructions}
-              </p>
+              </HelperText>
             ) : null}
           </div>
           {safeAppLink ? (
@@ -305,7 +311,7 @@ export function FundDetailClient({
           className="flex flex-col gap-5 rounded-xl border border-primary/40 bg-card p-6"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">Edit Fund & Layout</h2>
+            <SectionHeading>Edit Fund & Layout</SectionHeading>
             <Button
               type="button"
               variant="ghost"
@@ -320,11 +326,7 @@ export function FundDetailClient({
             </Button>
           </div>
 
-          {editError ? (
-            <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {editError}
-            </p>
-          ) : null}
+          <ErrorText boxed>{editError}</ErrorText>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5 sm:col-span-2">
@@ -337,8 +339,7 @@ export function FundDetailClient({
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="fund-edit-stage">Stage</Label>
+            <Field label="Stage" htmlFor="fund-edit-stage">
               <Select id="fund-edit-stage" value={draftStage} onValueChange={setDraftStage} className="w-full">
                 {IV_ENTITY_STAGES.map((s) => (
                   <option key={s} value={s}>
@@ -346,20 +347,18 @@ export function FundDetailClient({
                   </option>
                 ))}
               </Select>
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="fund-edit-visibility">Visibility</Label>
+            <Field label="Visibility" htmlFor="fund-edit-visibility">
               <AccessSelect
                 id="fund-edit-visibility"
                 value={draftVisibility}
                 onChange={setDraftVisibility}
                 entitiesLabel="This fund's members"
               />
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="fund-edit-target">Target / Committed Amount</Label>
+            <Field label="Target / Committed Amount" htmlFor="fund-edit-target">
               <Input
                 id="fund-edit-target"
                 type="number"
@@ -368,17 +367,16 @@ export function FundDetailClient({
                 value={draftTargetAmount}
                 onChange={(e) => setDraftTargetAmount(e.target.value)}
               />
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="fund-edit-currency">Currency</Label>
+            <Field label="Currency" htmlFor="fund-edit-currency">
               <Input
                 id="fund-edit-currency"
                 value={draftCurrency}
                 onChange={(e) => setDraftCurrency(e.target.value.toUpperCase())}
                 maxLength={6}
               />
-            </div>
+            </Field>
 
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <Label htmlFor="fund-edit-thesis">Investment Thesis / Subtitle</Label>
@@ -412,16 +410,15 @@ export function FundDetailClient({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label>Fund Charter & Overview (Markdown)</Label>
+          <Field label="Fund Charter & Overview (Markdown)">
             <MarkdownEditor value={draftBody} onChange={setDraftBody} ariaLabel="Fund Charter" variant="full" />
-          </div>
+          </Field>
 
           <div className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold">Widget Manager</h3>
-                <p className="text-xs text-muted-foreground">Reorder, rename, add, or remove workspace widgets.</p>
+                <HelperText size="xs">Reorder, rename, add, or remove workspace widgets.</HelperText>
               </div>
               <div className="flex items-center gap-2">
                 <Select
@@ -444,7 +441,7 @@ export function FundDetailClient({
             </div>
 
             {draftWidgets.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No widgets configured yet.</p>
+              <HelperText size="xs">No widgets configured yet.</HelperText>
             ) : (
               <ul className="flex flex-col gap-2">
                 {draftWidgets.map((w, idx) => (
@@ -533,20 +530,15 @@ export function FundDetailClient({
         <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
           <div>
             <h3 className="text-base font-semibold text-card-foreground">Manage Fund Stewards & Members</h3>
-            <p className="text-xs text-muted-foreground">
+            <HelperText size="xs">
               Owners and co-hosts can edit the Fund charter, layout, and approve Venture proposals.
-            </p>
+            </HelperText>
           </div>
 
-          {memberError ? (
-            <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {memberError}
-            </p>
-          ) : null}
+          <ErrorText boxed>{memberError}</ErrorText>
 
           <div className="grid gap-3 sm:grid-cols-[180px_1fr] sm:items-end">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="fund-new-member-role">Role</Label>
+            <Field label="Role" htmlFor="fund-new-member-role" className="gap-2">
               <Select
                 id="fund-new-member-role"
                 value={newMemberRole}
@@ -559,7 +551,7 @@ export function FundDetailClient({
                   </option>
                 ))}
               </Select>
-            </div>
+            </Field>
 
             <MemberTypeahead
               label="Add Member / Co-Host"

@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -117,7 +119,7 @@ export function DecisionLogWidget({ widget, context }: IVWidgetProps<"decision_l
                   placeholder="Context or follow-up notes…"
                 />
               </div>
-              {error ? <p className="text-xs text-destructive">{error}</p> : null}
+              <ErrorText className="text-xs">{error}</ErrorText>
               <div className="flex justify-end gap-2">
                 <Button
                   type="button"
@@ -141,18 +143,22 @@ export function DecisionLogWidget({ widget, context }: IVWidgetProps<"decision_l
       ) : null}
 
       {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No decisions logged yet.</p>
+        <HelperText>No decisions logged yet.</HelperText>
       ) : (
         <ul className="flex flex-col gap-3">
           {items.map((d) => (
             <li key={d.id} className="rounded-lg border border-border bg-background p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-sm font-medium text-foreground">{d.summary}</p>
-                <span className="text-xs text-muted-foreground">
+                <HelperText as="span" size="xs">
                   <LocalTime iso={d.decidedAt} />
-                </span>
+                </HelperText>
               </div>
-              {d.rationale ? <p className="mt-1 text-xs text-muted-foreground">{d.rationale}</p> : null}
+              {d.rationale ? (
+                <HelperText size="xs" className="mt-1">
+                  {d.rationale}
+                </HelperText>
+              ) : null}
             </li>
           ))}
         </ul>

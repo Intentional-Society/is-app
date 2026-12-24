@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
 import { requireUser } from "@/lib/api-server";
 import { ORANGE_FEATURE_DEPENDENCIES } from "@/lib/iv/adapters";
 import { titleFor } from "@/lib/page-titles";
@@ -15,17 +16,17 @@ export default async function IVOffersPage() {
     <main className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold">Offers & Needs (IS Web Wishes Adapter)</h1>
-        <p className="text-sm text-muted-foreground">
+        <HelperText>
           {wishesDep?.summary ?? "Connects directly to IS Web Wishes without duplicating profile data."}
-        </p>
+        </HelperText>
       </div>
 
       <section className="rounded-xl border border-dashed border-border bg-card p-6">
         <h2 className="text-base font-semibold">Orange Feature Integration Contract</h2>
-        <p className="mt-2 text-sm text-muted-foreground">{wishesDep?.ivIntegrationHook}</p>
-        <p className="mt-2 text-xs text-muted-foreground">
+        <HelperText className="mt-2">{wishesDep?.ivIntegrationHook}</HelperText>
+        <HelperText size="xs" className="mt-2">
           Reference spec: <code>{wishesDep?.specPath}</code> (GitHub Issue #656).
-        </p>
+        </HelperText>
         <div className="mt-4 flex flex-wrap gap-3 text-sm">
           <Link
             href="/intentions"

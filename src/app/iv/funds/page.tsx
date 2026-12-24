@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
 import { CreateFundWizard } from "@/components/iv/funds/create-fund-wizard";
+import { SectionHeading } from "@/components/section-heading";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { formatMoney } from "@/lib/iv/money";
 import { IV_ENTITY_STAGES, type IVEntityStage } from "@/lib/iv/types";
@@ -38,9 +40,7 @@ export default async function IVFundsPage({ searchParams }: { searchParams: Prom
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">IV Funds</h1>
-          <p className="text-sm text-muted-foreground">
-            Collaborative funding pools, investment theses, balances, and funded projects.
-          </p>
+          <HelperText>Collaborative funding pools, investment theses, balances, and funded projects.</HelperText>
         </div>
         {viewer.isParticipant || viewer.isIVAdmin ? <CreateFundWizard /> : null}
       </div>
@@ -88,13 +88,13 @@ export default async function IVFundsPage({ searchParams }: { searchParams: Prom
                 className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-accent"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h2 className="text-lg font-semibold">{fund.title}</h2>
+                  <SectionHeading>{fund.title}</SectionHeading>
                   <span className="rounded-full border border-border px-2 py-0.5 text-xs capitalize text-muted-foreground">
                     {fund.stage}
                   </span>
                 </div>
                 {fund.subtitleOrThesis ? (
-                  <p className="line-clamp-2 text-sm text-muted-foreground">{fund.subtitleOrThesis}</p>
+                  <HelperText className="line-clamp-2">{fund.subtitleOrThesis}</HelperText>
                 ) : null}
                 <div className="mt-auto grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs sm:grid-cols-4">
                   <div>

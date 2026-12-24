@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
 import { ORANGE_FEATURE_DEPENDENCIES } from "@/lib/iv/adapters";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 
@@ -14,9 +15,7 @@ export function OrangeStubsWidget(_props: IVWidgetProps<"offers_needs_stub">) {
           IS Web (Orange)
         </span>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {wishes?.summary ?? "Connects to IS Web Wishes (#656) once shipped."}
-      </p>
+      <HelperText size="xs">{wishes?.summary ?? "Connects to IS Web Wishes (#656) once shipped."}</HelperText>
       <div className="flex flex-wrap gap-3 pt-1 text-xs">
         <Link href="/iv/offers" className="underline hover:text-foreground">
           View Offers & Needs integration →

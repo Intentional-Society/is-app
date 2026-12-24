@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
 import { CirclePackingMap } from "@/components/iv/circle-packing-map";
 import { DashboardCustomizer } from "@/components/iv/dashboard-customizer";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
+import { SectionHeading } from "@/components/section-heading";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { ivEntityHref } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
@@ -24,9 +26,9 @@ export default async function IVHomePage() {
     return (
       <main className="rounded-xl border border-border bg-card p-6">
         <h1 className="text-xl font-bold">Intentional Ventures</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <HelperText className="mt-2">
           This dashboard is for participants in the Intentional Ventures program.
-        </p>
+        </HelperText>
         <Link
           href={portal.viewer.programSlug ? `/programs/${portal.viewer.programSlug}` : "/programs"}
           className="mt-4 inline-block text-sm underline"
@@ -83,8 +85,10 @@ export default async function IVHomePage() {
 
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Your Active Funds & Ventures</h2>
-          <span className="text-xs text-muted-foreground">Showing {portal.myEntities.length}</span>
+          <SectionHeading>Your Active Funds & Ventures</SectionHeading>
+          <HelperText as="span" size="xs">
+            Showing {portal.myEntities.length}
+          </HelperText>
         </div>
         {portal.myEntities.length === 0 ? (
           <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
@@ -105,7 +109,7 @@ export default async function IVHomePage() {
                   </span>
                 </div>
                 {entity.subtitleOrThesis ? (
-                  <p className="line-clamp-2 text-sm text-muted-foreground">{entity.subtitleOrThesis}</p>
+                  <HelperText className="line-clamp-2">{entity.subtitleOrThesis}</HelperText>
                 ) : null}
                 <div className="mt-auto flex flex-wrap gap-3 pt-1 text-xs text-muted-foreground">
                   <span>{entity.memberCount} members</span>
