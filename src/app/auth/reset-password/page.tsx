@@ -9,6 +9,7 @@ import { CenteredPage } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { apiClient } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
 import { useFormStatus } from "@/lib/use-form-status";
 
@@ -31,6 +32,8 @@ export default function ResetPasswordPage() {
     const saved = await run(async () => {
       const { error } = await createClient().auth.updateUser({ password });
       if (error) throw error;
+      // Records that the member has a password, so settings can offer to remove it.
+      await apiClient.api.me["password-flag"].$post({});
     });
     if (saved) setTimeout(() => router.push("/"), 2000);
   };

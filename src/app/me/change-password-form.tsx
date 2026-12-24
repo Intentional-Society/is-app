@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { FormStatusLine } from "@/components/form-status-line";
@@ -10,7 +11,8 @@ import { apiClient } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
 import type { FormStatus } from "@/lib/use-form-status";
 
-export function ChangePasswordForm({ onPasswordSet }: { onPasswordSet?: () => void }) {
+export function ChangePasswordForm() {
+  const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [status, setStatus] = useState<FormStatus>({ kind: "idle" });
@@ -36,7 +38,8 @@ export function ChangePasswordForm({ onPasswordSet }: { onPasswordSet?: () => vo
         setPassword("");
         setConfirm("");
         await apiClient.api.me["password-flag"].$post({});
-        onPasswordSet?.();
+        // Settings can now offer to remove it.
+        router.refresh();
       }
     } catch {
       // A thrown error (network drop, CORS) bypasses the returned { error };

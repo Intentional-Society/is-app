@@ -42,10 +42,8 @@ describe.each([
     ui: <ChangePasswordForm />,
     confirm: "Confirm new password",
     submit: "Set/update password",
-    // Records that the member has one, so settings can offer to remove it.
-    setsFlag: true,
   },
-])("setting a password on $name", ({ ui, confirm, submit, setsFlag }) => {
+])("setting a password on $name", ({ ui, confirm, submit }) => {
   const fill = (password: string, repeat: string) => {
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: password } });
     fireEvent.change(screen.getByLabelText(confirm), { target: { value: repeat } });
@@ -68,7 +66,8 @@ describe.each([
     fill("long-enough-1", "long-enough-1");
     expect(await screen.findByText(/Password updated/)).toBeInTheDocument();
     expect(auth.updateUser).toHaveBeenCalledWith({ password: "long-enough-1" });
-    expect($flag).toHaveBeenCalledTimes(setsFlag ? 1 : 0);
+    // Settings offers to remove a password only once this has recorded it.
+    expect($flag).toHaveBeenCalledOnce();
   });
 
   it("shows Supabase's reason when it refuses", async () => {
@@ -77,6 +76,14 @@ describe.each([
     expect(await screen.findByRole("alert")).toHaveTextContent("New password should be different");
     expect(screen.getByRole("button", { name: submit })).toBeEnabled();
   });
+});
+
+it("the settings form refreshes the page, which then offers to remove the password", async () => {
+  render(<ChangePasswordForm />);
+  fireEvent.change(screen.getByLabelText("New password"), { target: { value: "long-enough-1" } });
+  fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "long-enough-1" } });
+  click("Set/update password");
+  await vi.waitFor(() => expect(router.refresh).toHaveBeenCalled());
 });
 
 describe("RemovePasswordForm", () => {

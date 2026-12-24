@@ -11,7 +11,7 @@ import { readJson } from "@/lib/read-json";
 
 type Status = { kind: "idle" } | { kind: "confirming" } | { kind: "removing" } | { kind: "error"; message: string };
 
-export function RemovePasswordForm({ onRemoved }: { onRemoved?: () => void }) {
+export function RemovePasswordForm() {
   const router = useRouter();
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
@@ -22,7 +22,6 @@ export function RemovePasswordForm({ onRemoved }: { onRemoved?: () => void }) {
       // Re-fetch the server component so `profile.hasPassword` flips to false
       // and this form unmounts — otherwise it stays stuck on "Removing…".
       router.refresh();
-      onRemoved?.();
     } catch (err) {
       // fetch rejects with a TypeError when the request got no response.
       const message = err instanceof TypeError ? "Unexpected error. Please try again." : (err as Error).message;
