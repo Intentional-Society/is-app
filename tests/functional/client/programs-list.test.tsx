@@ -198,7 +198,7 @@ describe("ProgramsList leave confirmation", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Join program" }));
 
     // The POST threw, but the server may have applied it; the list must reload.
-    expect(await screen.findByRole("alert")).toHaveTextContent("Network error joining program.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("network down");
     await waitFor(() => expect($list).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole("button", { name: "Join program" })).toBeEnabled();
   });
@@ -208,7 +208,7 @@ describe("ProgramsList leave confirmation", () => {
     render(<ProgramsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Leave program" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, leave program" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Network error leaving program.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("network down");
     await waitFor(() => expect($list).toHaveBeenCalledTimes(2));
   });
   it("keeps the programs on screen when the refetch after a failed request also fails, and offers a retry", async () => {
@@ -219,7 +219,7 @@ describe("ProgramsList leave confirmation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yes, leave program" }));
 
     // Both messages show: what the action hit, and that the refresh failed.
-    expect(await screen.findByText("Network error leaving program.")).toBeInTheDocument();
+    expect(await screen.findByText("network down")).toBeInTheDocument();
     expect(await screen.findByText("Network error loading programs.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Book Club" })).toBeInTheDocument();
 

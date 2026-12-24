@@ -30,8 +30,7 @@ export function DeactivateAccountForm({ isDeactivated }: Props) {
       await readJson(await apiClient.api.me[action].$post({}), `Failed to ${action} account.`);
       router.refresh();
     } catch (err) {
-      // fetch rejects with a TypeError when the request got no response.
-      setError(err instanceof TypeError ? "Unexpected error. Please try again." : (err as Error).message);
+      setError((err as Error).message);
       setBusy(false);
     }
   };

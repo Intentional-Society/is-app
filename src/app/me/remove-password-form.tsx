@@ -20,8 +20,7 @@ export function RemovePasswordForm() {
       // The profile then says there is no password, and the page drops this form.
       router.refresh();
     } catch (err) {
-      // fetch rejects with a TypeError when the request got no response.
-      setError(err instanceof TypeError ? "Unexpected error. Please try again." : (err as Error).message);
+      setError((err as Error).message);
     }
   };
 

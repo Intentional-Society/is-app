@@ -75,11 +75,8 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
           error: REASON_MESSAGES[body.reason] ?? "That invite is no longer valid.",
         });
       }
-    } catch {
-      setStep({
-        kind: "enter-code",
-        error: "Network error. Please try again.",
-      });
+    } catch (err) {
+      setStep({ kind: "enter-code", error: (err as Error).message });
     }
   };
 

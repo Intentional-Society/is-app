@@ -48,8 +48,8 @@ export function MultiUseInviteForm({ onCreated }: { onCreated: () => Promise<unk
       setNote("");
       setExpires(toLocalInput(new Date(Date.now() + WEEK_MS)));
       await onCreated();
-    } catch {
-      setError("Network error creating invite.");
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setSubmitting(false);
     }
