@@ -41,27 +41,33 @@ const RESTRICTED_TITLE = "Restricted space";
 // The page lists the newest entries; the CSV has them all.
 const MAX_LISTED = 100;
 
-async function canViewerRecordAnyTransaction(viewer: ResolvedIVViewer): Promise<boolean> {
-  if (viewer.isIVAdmin) return true;
-  if (!viewer.programId || !viewer.isParticipant) return false;
-
+// The funds the viewer hosts. Hosts may record money in or out of their own;
+// IV admins may record any.
+async function hostedFundIds(viewer: ResolvedIVViewer, programId: string): Promise<string[]> {
   const hosted = await db
     .select({ id: ivEntities.id })
     .from(ivEntities)
     .innerJoin(ivEntityMembers, eq(ivEntityMembers.entityId, ivEntities.id))
     .where(
       and(
-        eq(ivEntities.programId, viewer.programId),
+        eq(ivEntities.programId, programId),
         eq(ivEntities.entityType, "fund"),
         isNull(ivEntities.archivedAt),
         eq(ivEntityMembers.profileId, viewer.userId),
         inArray(ivEntityMembers.role, ["owner", "co_host"]),
       ),
-    )
-    .limit(1);
-
-  return hosted.length > 0;
+    );
+  return hosted.map(({ id }) => id);
 }
+
+// Every entry with its steward, newest first.
+const loadLedger = (programId: string) =>
+  db
+    .select({ tx: ivTransactions, stewardDisplayName: profiles.displayName, stewardSlug: profiles.slug })
+    .from(ivTransactions)
+    .leftJoin(profiles, eq(profiles.id, ivTransactions.stewardId))
+    .where(eq(ivTransactions.programId, programId))
+    .orderBy(desc(ivTransactions.occurredAt), desc(ivTransactions.createdAt));
 
 export async function getIVTreasurySummary(
   viewer: ResolvedIVViewer,
@@ -80,17 +86,8 @@ export async function getIVTreasurySummary(
   }
 
   // Spaces the viewer can't open count in the totals but are never named.
-  const [rows, visibleEntities, canRecordTransactions] = await Promise.all([
-    db
-      .select({
-        tx: ivTransactions,
-        stewardDisplayName: profiles.displayName,
-        stewardSlug: profiles.slug,
-      })
-      .from(ivTransactions)
-      .leftJoin(profiles, eq(profiles.id, ivTransactions.stewardId))
-      .where(eq(ivTransactions.programId, viewer.programId))
-      .orderBy(desc(ivTransactions.occurredAt), desc(ivTransactions.createdAt)),
+  const [rows, visibleEntities, hosted] = await Promise.all([
+    loadLedger(viewer.programId),
     db
       .select({
         id: ivEntities.id,
@@ -102,7 +99,7 @@ export async function getIVTreasurySummary(
       })
       .from(ivEntities)
       .where(and(eq(ivEntities.programId, viewer.programId), ivVisibleTo(viewer, ivEntities))),
-    canViewerRecordAnyTransaction(viewer),
+    viewer.isParticipant ? hostedFundIds(viewer, viewer.programId) : [],
   ]);
 
   const entityMap = new Map(visibleEntities.map((e) => [e.id, e]));
@@ -113,7 +110,6 @@ export async function getIVTreasurySummary(
   };
   const entries = rows.map(({ tx }) => ({
     ...tx,
-    transactionType: tx.transactionType,
     amount: Number(tx.amount),
   }));
   const transactions = rows.slice(0, MAX_LISTED).map(
@@ -136,7 +132,7 @@ export async function getIVTreasurySummary(
     treasury: { ...ledgerTotals(entries), transactions },
     custodialAccounts: custodialAccounts(entries),
     fundFlows: fundFlows(entries, visibleEntities),
-    canRecordTransactions,
+    canRecordTransactions: viewer.isIVAdmin || hosted.length > 0,
   };
 }
 
@@ -148,26 +144,9 @@ export async function recordIVTransaction(
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
 
   if (!viewer.isIVAdmin) {
-    const candidateEntityIds = [input.sourceEntityId, input.targetEntityId].filter((id): id is string => Boolean(id));
-    if (candidateEntityIds.length === 0) return { error: "forbidden" };
-
-    const hostedFunds = await db
-      .select({ id: ivEntities.id })
-      .from(ivEntities)
-      .innerJoin(ivEntityMembers, eq(ivEntityMembers.entityId, ivEntities.id))
-      .where(
-        and(
-          eq(ivEntities.programId, viewer.programId),
-          eq(ivEntities.entityType, "fund"),
-          isNull(ivEntities.archivedAt),
-          inArray(ivEntities.id, candidateEntityIds),
-          eq(ivEntityMembers.profileId, viewer.userId),
-          inArray(ivEntityMembers.role, ["owner", "co_host"]),
-        ),
-      )
-      .limit(1);
-
-    if (hostedFunds.length === 0) return { error: "forbidden" };
+    const hosted = await hostedFundIds(viewer, viewer.programId);
+    const isTheirs = (id?: string | null) => id != null && hosted.includes(id);
+    if (!isTheirs(input.sourceEntityId) && !isTheirs(input.targetEntityId)) return { error: "forbidden" };
   }
 
   const entityIds = Array.from(
@@ -201,9 +180,6 @@ export async function recordIVTransaction(
   }
 
   const occurredAt = input.occurredAt ? new Date(input.occurredAt) : new Date();
-  if (Number.isNaN(occurredAt.getTime())) {
-    return { error: "invalid_input" };
-  }
 
   const [created] = await db
     .insert(ivTransactions)
@@ -213,12 +189,12 @@ export async function recordIVTransaction(
       isPhysicalMovement: input.isPhysicalMovement,
       amount: input.amount,
       currency: input.currency,
-      custodialAccountLabel: input.custodialAccountLabel?.trim() || null,
+      custodialAccountLabel: input.custodialAccountLabel,
       stewardId: input.stewardId ?? null,
       sourceProfileId: input.sourceProfileId ?? null,
       sourceEntityId: input.sourceEntityId ?? null,
       targetEntityId: input.targetEntityId ?? null,
-      notes: input.notes?.trim() || null,
+      notes: input.notes,
       occurredAt,
       createdBy: viewer.userId,
     })
@@ -263,16 +239,7 @@ export async function exportIVTreasuryCsv(
     return { csv: `${header}\r\n` };
   }
 
-  const rows = await db
-    .select({
-      tx: ivTransactions,
-      stewardDisplayName: profiles.displayName,
-      stewardSlug: profiles.slug,
-    })
-    .from(ivTransactions)
-    .leftJoin(profiles, eq(profiles.id, ivTransactions.stewardId))
-    .where(eq(ivTransactions.programId, viewer.programId))
-    .orderBy(desc(ivTransactions.occurredAt), desc(ivTransactions.createdAt));
+  const rows = await loadLedger(viewer.programId);
 
   const entityIds = Array.from(
     new Set(rows.flatMap(({ tx }) => [tx.sourceEntityId, tx.targetEntityId]).filter((id): id is string => Boolean(id))),
