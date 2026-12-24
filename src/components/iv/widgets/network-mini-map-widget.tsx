@@ -12,6 +12,7 @@ import { computeNormalization, type Normalize } from "@/app/myweb/web-graph-layo
 import { ErrorText } from "@/components/error-text";
 import { apiClient } from "@/lib/api";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 const MINI_MAP_FIT_PADDING: FitPadding = "5.4%";
@@ -115,8 +116,7 @@ export function NetworkMiniMapWidget({ widget, context }: IVWidgetProps<"network
           fitViewPadding={MINI_MAP_FIT_PADDING}
           normalize={miniMapNormalize}
           onNodeClick={(_event, node) => {
-            const slug = node.data.slug ?? node.data.id;
-            router.push(`/members/${slug}`);
+            router.push(memberHref(node.data));
           }}
         />
       </div>

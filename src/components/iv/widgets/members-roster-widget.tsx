@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import type { IVMemberRole } from "@/lib/iv/types";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
+import { memberHref } from "@/lib/member-href";
 import { cn } from "@/lib/utils";
 
 const ROLE_LABELS: Record<IVMemberRole, string> = {
@@ -31,7 +32,7 @@ export function MembersRosterWidget({ widget, context }: IVWidgetProps<"members_
       {members.map((m) => (
         <li key={m.id}>
           <Link
-            href={`/members/${m.slug ?? m.id}`}
+            href={memberHref(m)}
             className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-sm transition-colors hover:border-primary/40 hover:bg-accent"
           >
             <span className="font-medium text-foreground">{m.displayName ?? "IS Member"}</span>

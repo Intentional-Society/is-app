@@ -8,6 +8,7 @@ import { ivActivityKey } from "@/app/iv/query-keys";
 import { LocalTime } from "@/components/local-time";
 import { apiClient } from "@/lib/api";
 import { IV_ACTIVITY_SOURCES, type IVActivityItem, type IVActivitySource } from "@/lib/iv/types";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 // One feed line: <actor> <verb> <target> <detail> · <date>. Shared by the
@@ -17,7 +18,7 @@ export function ActivityItem({ item }: { item: IVActivityItem }) {
     <li className="flex flex-col gap-0.5 py-2 text-sm leading-snug">
       <p>
         {item.actor ? (
-          <Link href={`/members/${item.actor.slug ?? item.actor.id}`} className="font-medium hover:underline">
+          <Link href={memberHref(item.actor)} className="font-medium hover:underline">
             {item.actor.displayName ?? "A member"}
           </Link>
         ) : (

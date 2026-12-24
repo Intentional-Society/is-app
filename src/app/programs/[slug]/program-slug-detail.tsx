@@ -1,6 +1,5 @@
 "use client";
 
-import type { UrlObject } from "node:url";
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -13,6 +12,7 @@ import { Markdown, MarkdownInline } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { ProgramDetail } from "@/lib/api-types";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 import { joinProgram, leaveProgram } from "../membership";
@@ -147,7 +147,7 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
         ) : (
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {program.members.map((m) => {
-              const href: UrlObject = { pathname: `/members/${m.slug ?? m.id}` };
+              const href = memberHref(m);
               return (
                 <li key={m.id}>
                   <Link

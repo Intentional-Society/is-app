@@ -38,6 +38,7 @@ import {
   type IVMemberRole,
 } from "@/lib/iv/types";
 import { IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 export type AvailableFundOption = {
@@ -774,7 +775,7 @@ export function VentureDetailClient({
                         key={m.id}
                         className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-2.5 text-sm"
                       >
-                        <Link href={`/members/${m.slug ?? m.id}`} className="font-medium hover:underline">
+                        <Link href={memberHref(m)} className="font-medium hover:underline">
                           {m.displayName ?? "IS Member"}
                         </Link>
                         <div className="flex items-center gap-2">

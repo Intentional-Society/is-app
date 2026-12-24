@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
+import { memberHref } from "@/lib/member-href";
 import { WISH_REACTIONS, type WishReactionKey } from "@/lib/wishes";
 
 import { wishCommentsQueryKey, wishReactionsQueryKey } from "./query-keys";
@@ -154,7 +155,10 @@ export function WishComments({
       {query.data?.comments.map((c) => (
         <div key={c.id} className="flex flex-col gap-0.5">
           <div className="flex items-baseline gap-2">
-            <Link href={`/members/${c.authorSlug ?? c.authorId}`} className="text-xs font-medium hover:underline">
+            <Link
+              href={memberHref({ id: c.authorId, slug: c.authorSlug })}
+              className="text-xs font-medium hover:underline"
+            >
               {c.authorDisplayName ?? "Member"}
             </Link>
             <span className="text-xs text-foreground/50">

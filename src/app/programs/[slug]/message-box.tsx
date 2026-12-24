@@ -1,6 +1,5 @@
 "use client";
 
-import type { UrlObject } from "node:url";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -15,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { UndoNotices } from "@/components/undo-notices";
 import { apiClient } from "@/lib/api";
 import type { MessageBoxMessage, MessageBoxResponse } from "@/lib/api-types";
+import { memberHref } from "@/lib/member-href";
 import { MESSAGE_UNAVAILABLE, messageBoxErrors } from "@/lib/message-box-errors";
 import { MESSAGE_BOX_MAX_LENGTH } from "@/lib/program-features";
 import { readJson } from "@/lib/read-json";
@@ -228,7 +228,7 @@ function MessageItem({
     onSettled: () => setConfirming(null),
   });
 
-  const href: UrlObject = { pathname: `/members/${message.author.slug ?? message.author.id}` };
+  const href = memberHref(message.author);
 
   return (
     <li className="flex flex-col gap-1 rounded bg-background p-3">

@@ -1,6 +1,5 @@
 "use client";
 
-import type { UrlObject } from "node:url";
 import { LayoutGrid, List } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -10,12 +9,13 @@ import { KeywordChips } from "@/components/keyword-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { MemberSummary } from "@/lib/api-types";
+import { memberHref } from "@/lib/member-href";
 import { scoreMember } from "@/lib/member-search";
 
 type ViewMode = "grid" | "list";
 
 function MemberCard({ member }: { member: MemberSummary }) {
-  const href: UrlObject = { pathname: `/members/${member.slug ?? member.id}` };
+  const href = memberHref(member);
   return (
     // Prefetching dozens of profiles signs as many avatars at once, which can
     // exhaust Storage's DB pool (429).
@@ -40,7 +40,7 @@ function MemberCard({ member }: { member: MemberSummary }) {
 }
 
 function MemberRow({ member }: { member: MemberSummary }) {
-  const href: UrlObject = { pathname: `/members/${member.slug ?? member.id}` };
+  const href = memberHref(member);
   return (
     <Link
       href={href}

@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { Input } from "@/components/ui/input";
 import type { Intention } from "@/lib/api-types";
+import { memberHref } from "@/lib/member-href";
 
 // A sunflower scatter: each point spirals out by the golden angle, spreading
 // evenly over a disk. Intentions arrive freshest first, so the freshest sits in
@@ -81,7 +82,7 @@ export function IntentionsCloud({ intentions }: { intentions: Intention[] }) {
           return (
             <Link
               key={item.id}
-              href={`/members/${item.slug ?? item.id}`}
+              href={memberHref(item)}
               aria-label={`${item.displayName ?? "A member"}: ${item.currentIntention}`}
               onMouseEnter={() => setHoveredId(item.id)}
               onMouseLeave={() => setHoveredId((id) => (id === item.id ? null : id))}

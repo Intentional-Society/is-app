@@ -15,11 +15,10 @@ import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { IV_ROLES, type IVAdminMemberRow, type IVRole } from "@/lib/iv/types";
 import { IV_WIDGET_CATALOG, type IVWidgetType } from "@/lib/iv/widgets";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 const ADMIN_MEMBERS_KEY = ["iv", "treasury", "admin", "members"] as const;
-
-const memberHref = (slugOrId: string): `/members/${string}` => `/members/${slugOrId}`;
 
 export function IVAdminPanel({
   initialMembers,
@@ -202,10 +201,7 @@ export function IVAdminPanel({
                         <Avatar name={member.displayName} url={member.avatarUrl} size="8" className="text-xs" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <Link
-                              href={memberHref(member.slug ?? member.id)}
-                              className="truncate text-sm font-medium hover:underline"
-                            >
+                            <Link href={memberHref(member)} className="truncate text-sm font-medium hover:underline">
                               {member.displayName ?? "IS Member"}
                             </Link>
                             <span className="rounded-full border border-border px-2 py-0.5 text-[11px] uppercase text-muted-foreground">

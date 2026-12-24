@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 import { isRelationValue, type RelationValue } from "@/lib/relation-value";
 
@@ -358,8 +359,7 @@ export function WebGraph({
             onNodeMouseEnter={(_event, node) => setHoverNodeId(node.id)}
             onNodeMouseLeave={() => setHoverNodeId(null)}
             onNodeDoubleClick={(_event, node) => {
-              const slug = node.data.slug ?? node.data.id;
-              router.push(`/members/${slug}`);
+              router.push(memberHref(node.data));
             }}
           >
             {/* Zoom buttons for those who can't scroll-zoom. The lock toggle is

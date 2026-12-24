@@ -15,6 +15,7 @@ import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { IVNetworkGraph } from "@/lib/iv/types";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
 
@@ -184,8 +185,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                   setSelectedNodeId((cur) => (cur === node.id ? null : node.id));
                 }}
                 onNodeDoubleClick={(_event, node) => {
-                  const slug = node.data.slug ?? node.data.id;
-                  router.push(`/members/${slug}`);
+                  router.push(memberHref(node.data));
                 }}
               >
                 <Controls showInteractive={false} />
@@ -234,7 +234,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{selectedMember.displayName ?? "IS Member"}</p>
                   <Link
-                    href={`/members/${selectedMember.slug ?? selectedMember.id}`}
+                    href={memberHref(selectedMember)}
                     className="text-xs text-primary underline underline-offset-4 hover:opacity-80"
                   >
                     Open IS Web profile →
@@ -313,7 +313,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                         {member.displayName ?? "IS Member"}
                       </button>
                       <Link
-                        href={`/members/${member.slug ?? member.id}`}
+                        href={memberHref(member)}
                         className="shrink-0 text-[11px] text-muted-foreground underline hover:text-foreground"
                       >
                         Profile

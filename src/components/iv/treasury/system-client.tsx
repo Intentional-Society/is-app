@@ -9,6 +9,7 @@ import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { IVAdminMemberRow, IVEntitySummary, IVTreasurySummary, IVViewerTier } from "@/lib/iv/types";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 import { IVAdminPanel } from "./iv-admin-panel";
@@ -25,8 +26,6 @@ export type InitialTreasuryPayload = {
 
 const formatCurrency = (value: number | string, currency = "USD") =>
   new Intl.NumberFormat("en-US", { style: "currency", currency }).format(Number(value));
-
-const memberHref = (slugOrId: string): `/members/${string}` => `/members/${slugOrId}`;
 
 export function SystemClient({
   initialTreasuryData,
@@ -140,7 +139,7 @@ export function SystemClient({
                     </td>
                     <td className="py-2.5 pr-3 text-xs text-muted-foreground">
                       {tx.steward ? (
-                        <Link href={memberHref(tx.steward.slug ?? tx.steward.id)} className="hover:underline">
+                        <Link href={memberHref(tx.steward)} className="hover:underline">
                           {tx.steward.displayName ?? tx.steward.slug ?? "Member"}
                         </Link>
                       ) : (

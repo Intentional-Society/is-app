@@ -31,6 +31,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import type { DiscoverWish, Wish } from "@/lib/api-types";
+import { memberHref } from "@/lib/member-href";
 import { WISH_ACTIVE_LIMIT, type WishStatus } from "@/lib/wishes";
 
 import { discoverWishesQueryKey, HYDRATED_STALE_TIME, wishesQueryKey, wishMutationKey } from "./query-keys";
@@ -762,7 +763,7 @@ function DiscoverWishCard({
               {initials(wish.authorDisplayName)}
             </span>
             <Link
-              href={`/members/${wish.authorSlug ?? wish.authorId}#wishes`}
+              href={`${memberHref({ id: wish.authorId, slug: wish.authorSlug })}#wishes`}
               className="relative z-10 text-xs font-medium hover:underline"
             >
               {wish.authorDisplayName ?? "Member"}

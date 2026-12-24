@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import type { IVCommentItem, IVCommentTargetType } from "@/lib/iv/types";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 export function CommentsThread({
@@ -101,10 +102,7 @@ export function CommentsThread({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Avatar name={comment.author.displayName} url={comment.author.avatarUrl} size="6" />
-                    <Link
-                      href={`/members/${comment.author.slug ?? comment.author.id}`}
-                      className="text-xs font-semibold hover:underline"
-                    >
+                    <Link href={memberHref(comment.author)} className="text-xs font-semibold hover:underline">
                       {comment.author.displayName ?? "IS Member"}
                     </Link>
                     <span className="text-xs text-muted-foreground">

@@ -11,6 +11,7 @@ import { computeNormalization, type Normalize } from "@/app/myweb/web-graph-layo
 import { ErrorText } from "@/components/error-text";
 import { apiClient } from "@/lib/api";
 import type { RelationMiniMap } from "@/lib/api-types";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 // A read-only WebGraphCanvas on a member's profile: the member (emphasized,
@@ -107,8 +108,7 @@ export function ProfileMiniMap({ profileId, memberName }: { profileId: string; m
         normalize={miniMapNormalize}
         // Read-only: a click opens the member's profile (no selection state).
         onNodeClick={(_event, node) => {
-          const slug = node.data.slug ?? node.data.id;
-          router.push(`/members/${slug}`);
+          router.push(memberHref(node.data));
         }}
       />
     </div>

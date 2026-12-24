@@ -31,6 +31,7 @@ import {
   type IVViewerContext,
 } from "@/lib/iv/types";
 import { IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 const FUND_CATALOG = IV_WIDGET_CATALOG.filter((entry) => entry.surfaces.includes("fund"));
@@ -593,7 +594,7 @@ export function FundDetailClient({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2"
                 >
                   <div className="flex items-center gap-2">
-                    <Link href={`/members/${m.slug ?? m.id}`} className="text-sm font-medium hover:underline">
+                    <Link href={memberHref(m)} className="text-sm font-medium hover:underline">
                       {m.displayName ?? "IS Member"}
                     </Link>
                   </div>
