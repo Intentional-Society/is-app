@@ -8,7 +8,7 @@ import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { AccessSelect } from "@/components/iv/access-select";
 import { MarkdownEditor } from "@/components/markdown-editor";
-import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
+import { type MemberRef, MembersPicker } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,7 +24,6 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
-import type { MemberSummary } from "@/lib/api-types";
 import { isHttpUrl } from "@/lib/guards";
 import { IV_STAGE_LABELS } from "@/lib/iv/entities";
 import { IV_ENTITY_STAGES, type IVEntityStage, type IVFundMetadata } from "@/lib/iv/types";
@@ -50,7 +49,7 @@ export function CreateFundWizard() {
   const [currency, setCurrency] = useState("USD");
   const [applicationLink, setApplicationLink] = useState("");
   const [applicationInstructions, setApplicationInstructions] = useState("");
-  const [coHosts, setCoHosts] = useState<MemberSummary[]>([]);
+  const [coHosts, setCoHosts] = useState<MemberRef[]>([]);
 
   // Step 3
   const [selectedWidgets, setSelectedWidgets] = useState<IVWidgetType[]>([...DEFAULT_WIDGET_TYPES.fund]);
@@ -265,25 +264,12 @@ export function CreateFundWizard() {
               />
             </Field>
 
-            <div className="flex flex-col gap-2">
-              <MemberTypeahead
-                label="Co-Hosts (optional)"
-                triggerLabel="Add a co-host…"
-                selectedIds={coHosts.map((m) => m.id)}
-                onSelect={(m) => setCoHosts((prev) => [...prev, m])}
-              />
-              {coHosts.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {coHosts.map((m) => (
-                    <MemberChip
-                      key={m.id}
-                      member={m}
-                      onRemove={(id) => setCoHosts((prev) => prev.filter((item) => item.id !== id))}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
+            <MembersPicker
+              label="Co-Hosts (optional)"
+              triggerLabel="Add a co-host…"
+              value={coHosts}
+              onChange={setCoHosts}
+            />
           </div>
         ) : null}
 

@@ -8,7 +8,7 @@ import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { AccessSelect } from "@/components/iv/access-select";
 import { MarkdownEditor } from "@/components/markdown-editor";
-import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
+import { type MemberRef, MembersPicker } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,7 +23,6 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
-import type { MemberSummary } from "@/lib/api-types";
 import { VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
 import { IV_AFFILIATIONS, IV_ENTITY_STAGES, type IVAffiliation, type IVEntityStage } from "@/lib/iv/types";
 import { createWidget, DEFAULT_WIDGET_TYPES, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
@@ -53,7 +52,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
   const [fundingGoalInput, setFundingGoalInput] = useState("");
   const [revenueGenerating, setRevenueGenerating] = useState(false);
   const [externalLinks, setExternalLinks] = useState<LinkDraft[]>([]);
-  const [coHosts, setCoHosts] = useState<MemberSummary[]>([]);
+  const [coHosts, setCoHosts] = useState<MemberRef[]>([]);
 
   const [selectedWidgetTypes, setSelectedWidgetTypes] = useState<IVWidgetType[]>([...DEFAULT_WIDGET_TYPES.venture]);
   const [bodyMarkdown, setBodyMarkdown] = useState("");
@@ -261,26 +260,13 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
 
             <ExternalLinksEditor links={externalLinks} onChange={setExternalLinks} />
 
-            <div className="flex flex-col gap-2">
-              <MemberTypeahead
-                label="Co-Hosts (optional)"
-                triggerLabel="Add a co-host from IS Web…"
-                selectedIds={coHosts.map((m) => m.id)}
-                excludeIds={currentUserId ? [currentUserId] : undefined}
-                onSelect={(member) => setCoHosts((prev) => [...prev, member])}
-              />
-              {coHosts.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {coHosts.map((member) => (
-                    <MemberChip
-                      key={member.id}
-                      member={member}
-                      onRemove={(id) => setCoHosts((prev) => prev.filter((m) => m.id !== id))}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
+            <MembersPicker
+              label="Co-Hosts (optional)"
+              triggerLabel="Add a co-host from IS Web…"
+              value={coHosts}
+              onChange={setCoHosts}
+              excludeIds={currentUserId ? [currentUserId] : undefined}
+            />
           </div>
         ) : (
           <div className="flex flex-col gap-4 py-1">

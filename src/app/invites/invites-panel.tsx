@@ -9,13 +9,13 @@ import { ErrorText } from "@/components/error-text";
 import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { InviteStatusBadge } from "@/components/invite-status-badge";
-import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
+import { type MemberRef, MembersPicker } from "@/components/member-typeahead";
 import { RelationValueButton } from "@/components/relation-value-button";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
-import type { Me, MemberSummary, MyInvite } from "@/lib/api-types";
+import type { Me, MyInvite } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
 import { HINTS_PER_INVITE_LIMIT, MIN_NOTE_LENGTH } from "@/lib/invite-limits";
 import { readJson } from "@/lib/read-json";
@@ -24,7 +24,6 @@ import { useIdSet } from "@/lib/use-id-set";
 
 const QUERY_KEY = ["invites", "mine"] as const;
 
-type HintMember = Pick<MemberSummary, "id" | "displayName">;
 type CreateBody = { note: string; relationValue: RelationValue | null; hints: string[] };
 
 const fetchMine = async (): Promise<MyInvite[]> =>
@@ -34,7 +33,7 @@ export function InvitesPanel({ me }: { me: Me }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState("");
   const [relationValue, setRelationValue] = useState<RelationValue | null>(null);
-  const [hints, setHints] = useState<HintMember[]>([]);
+  const [hints, setHints] = useState<MemberRef[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   // Invites whose last revoke failed; the row shows the message until retried.
   const [failedIds, setFailed] = useIdSet();
@@ -87,18 +86,7 @@ export function InvitesPanel({ me }: { me: Me }) {
     createMutation.mutate({ note: trimmed, relationValue, hints: hints.map((h) => h.id) });
   };
 
-  const addHint = (m: MemberSummary) => {
-    if (hints.length >= HINTS_PER_INVITE_LIMIT) return;
-    if (hints.some((h) => h.id === m.id)) return;
-    setHints((prev) => [...prev, { id: m.id, displayName: m.displayName }]);
-  };
-
-  const removeHint = (id: string) => {
-    setHints((prev) => prev.filter((h) => h.id !== id));
-  };
-
   const submitting = createMutation.isPending;
-  const excludeFromHints = [me.id, ...hints.map((h) => h.id)];
   const createError = formError ?? (createMutation.isError ? createMutation.error.message : null);
 
   return (
@@ -130,21 +118,15 @@ export function InvitesPanel({ me }: { me: Me }) {
         <RelationValuePicker value={relationValue} onChange={setRelationValue} disabled={submitting} />
 
         <div className="flex flex-col gap-2">
-          <MemberTypeahead
+          <MembersPicker
             label="Recommendations: Who in this Web do you think they already know?"
             triggerLabel="Add a connection recommendation…"
-            selectedIds={hints.map((h) => h.id)}
-            excludeIds={excludeFromHints}
-            onSelect={addHint}
-            disabled={submitting || hints.length >= HINTS_PER_INVITE_LIMIT}
+            value={hints}
+            onChange={setHints}
+            max={HINTS_PER_INVITE_LIMIT}
+            excludeIds={[me.id]}
+            disabled={submitting}
           />
-          {hints.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {hints.map((h) => (
-                <MemberChip key={h.id} member={h} onRemove={removeHint} disabled={submitting} />
-              ))}
-            </div>
-          )}
           {hints.length >= HINTS_PER_INVITE_LIMIT && (
             <HelperText>Up to {HINTS_PER_INVITE_LIMIT} hints per invite.</HelperText>
           )}

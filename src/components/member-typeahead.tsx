@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { type ComponentProps, useId, useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { Field } from "@/components/field";
@@ -19,6 +19,8 @@ const MEMBERS_QUERY_KEY = ["members"] as const;
 
 const fetchMembers = async (): Promise<MemberSummary[]> =>
   (await readJson(await apiClient.api.members.$get(), "members")).members;
+
+export type MemberRef = Pick<MemberSummary, "id" | "displayName">;
 
 export function MemberTypeahead({
   label,
@@ -113,14 +115,12 @@ export function MemberTypeahead({
   );
 }
 
-// Small chip with an X to remove. Pulled out so the invite form and the
-// admin-hint UI render the same chip.
-export function MemberChip({
+function MemberChip({
   member,
   onRemove,
   disabled,
 }: {
-  member: Pick<MemberSummary, "id" | "displayName">;
+  member: MemberRef;
   onRemove: (id: string) => void;
   disabled?: boolean;
 }) {
@@ -137,5 +137,41 @@ export function MemberChip({
         ×
       </button>
     </span>
+  );
+}
+
+// Picks several members: a typeahead, with a removable chip for each one picked.
+export function MembersPicker({
+  value,
+  onChange,
+  max = Number.POSITIVE_INFINITY,
+  disabled,
+  ...typeahead
+}: {
+  value: MemberRef[];
+  onChange: (members: MemberRef[]) => void;
+  max?: number;
+} & Pick<ComponentProps<typeof MemberTypeahead>, "label" | "triggerLabel" | "excludeIds" | "disabled">) {
+  return (
+    <div className="flex flex-col gap-2">
+      <MemberTypeahead
+        {...typeahead}
+        selectedIds={value.map((m) => m.id)}
+        onSelect={({ id, displayName }) => onChange([...value, { id, displayName }])}
+        disabled={disabled || value.length >= max}
+      />
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {value.map((member) => (
+            <MemberChip
+              key={member.id}
+              member={member}
+              disabled={disabled}
+              onRemove={(id) => onChange(value.filter((m) => m.id !== id))}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

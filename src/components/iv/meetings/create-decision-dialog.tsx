@@ -7,7 +7,7 @@ import { Field } from "@/components/field";
 import { FormStatusLine } from "@/components/form-status-line";
 import { AccessSelect } from "@/components/iv/access-select";
 import { SpacePicker } from "@/components/iv/space-picker";
-import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
+import { type MemberRef, MembersPicker } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,7 +23,6 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
-import type { MemberSummary } from "@/lib/api-types";
 import type { IVDecisionSummary, IVEntitySummary, IVEventSummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 import { useFormStatus } from "@/lib/use-form-status";
@@ -35,7 +34,7 @@ const NEW_DECISION = {
   eventId: "",
   visibility: "program" as AccessAudience,
   taggedEntityIds: [] as string[],
-  participants: [] as MemberSummary[],
+  participants: [] as MemberRef[],
 };
 type Draft = typeof NEW_DECISION;
 
@@ -154,29 +153,13 @@ export function CreateDecisionDialog({
             </Field>
           ) : null}
 
-          <div className="flex flex-col gap-2">
-            <MemberTypeahead
-              label="Participants"
-              triggerLabel="Add decision participants…"
-              selectedIds={participants.map((p) => p.id)}
-              onSelect={(member) => {
-                set({ participants: [...participants.filter((p) => p.id !== member.id), member] });
-              }}
-              disabled={submitting}
-            />
-            {participants.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {participants.map((p) => (
-                  <MemberChip
-                    key={p.id}
-                    member={p}
-                    disabled={submitting}
-                    onRemove={(id) => set({ participants: participants.filter((m) => m.id !== id) })}
-                  />
-                ))}
-              </div>
-            ) : null}
-          </div>
+          <MembersPicker
+            label="Participants"
+            triggerLabel="Add decision participants…"
+            value={participants}
+            onChange={(participants) => set({ participants })}
+            disabled={submitting}
+          />
 
           {taggableEntities.length > 0 ? (
             <SpacePicker

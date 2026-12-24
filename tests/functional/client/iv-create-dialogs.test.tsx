@@ -5,7 +5,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/api", () => ({
   apiClient: { api: { iv: { meetings: { events: { $post: vi.fn() }, decisions: { $post: vi.fn() } } } } },
 }));
-vi.mock("@/components/member-typeahead", () => ({ MemberTypeahead: () => null }));
+vi.mock("@/components/member-typeahead", () => ({ MembersPicker: () => null }));
 
 import { CreateDecisionDialog } from "@/components/iv/meetings/create-decision-dialog";
 import { CreateEventDialog } from "@/components/iv/meetings/create-event-dialog";
