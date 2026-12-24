@@ -13,11 +13,7 @@ pre-commit:
   jobs:
     - name: biome
       glob: "*.{js,jsx,mjs,cjs,ts,tsx,json,jsonc,css,md}"
-      # Wrapper runs biome on the staged files AND logs whether any
-      # reformatting happened to .scratch/biome-precommit-stats.log.
-      # The stats answer "would a per-edit Claude format hook have
-      # been worth its overhead?" — see scripts/biome-precommit.mjs
-      # header for context. Remove the wrapper indirection once that
-      # question is settled and revert this to a direct biome call.
-      run: node scripts/biome-precommit.mjs {staged_files}
+      # --no-install: before `npm install`, plain `npx biome` would fetch the
+      # unrelated npm package named `biome` instead of failing.
+      run: npx --no-install biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
       stage_fixed: true
