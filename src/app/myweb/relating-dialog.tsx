@@ -19,7 +19,12 @@ import {
   type RelationValue,
 } from "@/lib/relation-value";
 
-import { RELATION_CANDIDATES_QUERY_KEY, RELATION_SUBGRAPH_QUERY_KEY, relationValueQueryKey } from "./query-keys";
+import {
+  RELATION_CANDIDATES_QUERY_KEY,
+  RELATION_MINI_MAPS_QUERY_KEY,
+  RELATION_SUBGRAPH_QUERY_KEY,
+  relationValueQueryKey,
+} from "./query-keys";
 
 export type RelatingTarget = {
   id: string;
@@ -42,6 +47,12 @@ type Props = {
 export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }: Props) {
   const queryClient = useQueryClient();
   const [pendingValue, setPendingValue] = useState<RelationValue | null>(null);
+
+  // What a member's profile shows: the relation, and the map of the path to them.
+  const refreshProfile = (relateeId: string) => {
+    queryClient.invalidateQueries({ queryKey: relationValueQueryKey(relateeId) });
+    queryClient.invalidateQueries({ queryKey: RELATION_MINI_MAPS_QUERY_KEY });
+  };
 
   const mutation = useMutation({
     mutationFn: async ({ relateeId, value }: { relateeId: string; value: RelationValue }) =>
@@ -73,8 +84,7 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
         queryClient.invalidateQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
         queryClient.invalidateQueries({ queryKey: RELATION_SUBGRAPH_QUERY_KEY });
       }
-      // Such as the member-profile control.
-      queryClient.invalidateQueries({ queryKey: relationValueQueryKey(relateeId) });
+      refreshProfile(relateeId);
     },
   });
 
@@ -86,7 +96,7 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
     onSettled: (_data, _err, { relateeId }) => {
       queryClient.invalidateQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: RELATION_SUBGRAPH_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: relationValueQueryKey(relateeId) });
+      refreshProfile(relateeId);
     },
   });
 

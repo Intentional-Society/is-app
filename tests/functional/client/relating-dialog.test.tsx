@@ -17,10 +17,11 @@ vi.mock("@/lib/api", () => ({
   },
 }));
 
+import { relationMiniMapQueryKey, relationValueQueryKey } from "@/app/myweb/query-keys";
 import { RelatingDialog, type RelatingTarget } from "@/app/myweb/relating-dialog";
 import { apiClient } from "@/lib/api";
 
-import { renderWithQuery, reply } from "./helpers";
+import { renderWithQuery, reply, testQueryClient } from "./helpers";
 
 const $put = vi.mocked(apiClient.api.relations.value[":relateeId"].$put);
 const $delete = vi.mocked(apiClient.api.relations.value[":relateeId"].$delete);
@@ -104,6 +105,18 @@ describe("RelatingDialog — rating a member", () => {
     fireEvent.keyDown(window, { key: "2" });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect($put).toHaveBeenCalledExactlyOnceWith({ param: { relateeId: "m1" }, json: { value: 2 } });
+  });
+
+  it("marks the member's relation and mini-map stale, for the profile page behind it", async () => {
+    $put.mockResolvedValue(reply({ ok: true }));
+    const client = testQueryClient();
+    const shown = [relationValueQueryKey("m1"), relationMiniMapQueryKey("m1")];
+    for (const key of shown) client.setQueryData(key, {});
+    const onClose = vi.fn();
+    renderWithQuery(<RelatingDialog target={{ id: "m1", displayName: "Ada" }} onClose={onClose} />, client);
+    fireEvent.click(await screen.findByRole("button", { name: /Close Friend/ }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(shown.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true]);
   });
 
   it("clears a failure when the dialog closes, so the next member starts clean", async () => {
