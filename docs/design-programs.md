@@ -68,7 +68,7 @@ A registry entry marked `singleProgram` can be attached to one program at a time
 
 A feature is available to active participants of the active (unarchived) programs it is attached to. Admins get no bypass.
 
-The helper (`getFeatureAccess`) answers `not_found` (unknown key, missing or archived program, or not attached) or `{ participant }`. What a non-participant may do is the feature's call. Most features are participant-only; the message box lets any signed-in member read when its visibility setting allows (see `docs/feature-message-box.md`).
+The helper (`getFeatureAccess`) answers `not_found` (missing or archived program, or not attached) or `{ participant }`. What a non-participant may do is the feature's call. Most features are participant-only; the message box lets any signed-in member read when its visibility setting allows (see `docs/feature-message-box.md`).
 
 One server helper in `src/server/program-features.ts` owns this rule. The program page and every feature API route go through it, so the UI and the API can't disagree. Feature routes get it as the `requireProgramFeature(key)` middleware, which sets `programId` and `featureParticipant` on the Hono context; `participantsOnly` after it answers the 403. The home page doesn't call it yet; no feature has a home card.
 

@@ -82,29 +82,33 @@ export function useWebGraphInteraction({
   );
 
   const parentOf = useMemo(() => breadthFirst(edges, centerId), [edges, centerId]);
-  const highlight = useMemo<Highlight>(() => {
+  // Apart from `highlight`, so hovering a node leaves the lit edges' identity
+  // alone and no edge re-renders.
+  const lit = useMemo(() => {
     const path = selectedNodeId ? pathToStart(selectedNodeId, parentOf) : [];
+    return { nodeIds: new Set(path), edgeIds: edgeIdsAlong(path) };
+  }, [parentOf, selectedNodeId]);
+  const highlight = useMemo<Highlight>(() => {
     const hovered = [...(hoverNodeId ? [hoverNodeId] : []), ...(hoverEdgeId ? edgeEndpoints(hoverEdgeId) : [])];
     return {
-      litNodeIds: new Set(path),
-      litEdgeIds: edgeIdsAlong(path),
+      litNodeIds: lit.nodeIds,
+      litEdgeIds: lit.edgeIds,
       dimUnlit: selectedNodeId !== null,
-      labeledNodeIds: new Set([...path, ...hovered, ...(selectedEdgeId ? edgeEndpoints(selectedEdgeId) : [])]),
+      labeledNodeIds: new Set([...lit.nodeIds, ...hovered, ...(selectedEdgeId ? edgeEndpoints(selectedEdgeId) : [])]),
       selectedNodeId,
       hoverNodeIds: new Set(hovered),
       hoverEdgeId,
     };
-  }, [parentOf, selectedNodeId, selectedEdgeId, hoverNodeId, hoverEdgeId]);
+  }, [lit, selectedNodeId, selectedEdgeId, hoverNodeId, hoverEdgeId]);
 
-  const { litEdgeIds } = highlight;
   const edgeInteraction = useMemo<EdgeInteraction>(
     () => ({
       openEdge,
-      shownEdgeIds: new Set([...litEdgeIds, ...[hoverEdgeId, selectedEdgeId].filter((id) => id !== null)]),
+      shownEdgeIds: new Set([...lit.edgeIds, ...[hoverEdgeId, selectedEdgeId].filter((id) => id !== null)]),
       previewEdge,
       endPreviewSoon,
     }),
-    [openEdge, litEdgeIds, hoverEdgeId, selectedEdgeId, previewEdge, endPreviewSoon],
+    [openEdge, lit, hoverEdgeId, selectedEdgeId, previewEdge, endPreviewSoon],
   );
 
   return {
@@ -117,8 +121,13 @@ export function useWebGraphInteraction({
       onEdgeMouseLeave: endPreviewSoon,
       onNodeClick: (_event, { id }) => select(id === selectedNodeId ? null : { kind: "node", id }),
       onEdgeClick: (_event, { id, data }) => {
-        if (id !== selectedEdgeId) select({ kind: "edge", id });
-        else if (data?.isOutgoing) openEdge(data);
+        if (id === selectedEdgeId) {
+          if (data?.isOutgoing) openEdge(data);
+          return;
+        }
+        // Keeps the hover, so the edge stays on top while the pointer is on it.
+        clearTimeout(lingerTimer.current);
+        setSelected({ kind: "edge", id });
       },
       onNodeDoubleClick: (_event, node) => router.push(memberHref(node.data)),
       onPaneClick: () => select(null),

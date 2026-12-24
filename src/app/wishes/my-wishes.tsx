@@ -86,7 +86,7 @@ export function MyWishes({ currentUserId }: { currentUserId: string }) {
                   <button
                     type="button"
                     aria-label="What is a wish?"
-                    className="mt-2.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-wt-text/35 text-[8px] font-medium text-wt-text/65 transition-colors hover:border-wt-text/65 hover:text-wt-text dark:text-wt-text/55"
+                    className="mt-2.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-wt-text/35 text-[8px] font-medium text-wt-text/65 transition-colors hover:border-wt-text/65 hover:text-wt-text dark:text-wt-text/55 dark:hover:text-wt-text"
                   />
                 }
               >

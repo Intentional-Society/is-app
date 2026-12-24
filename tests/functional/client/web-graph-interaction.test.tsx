@@ -196,6 +196,13 @@ describe("clicking an edge", () => {
     expect(shownNumbers()).toEqual(["2"]);
   });
 
+  it("leaves the edge and its members on top while the pointer is still there", () => {
+    fireEvent.mouseEnter(edge("me->ada"));
+    const lifted = [z(edge("me->ada")), z(node("ada"))];
+    fireEvent.click(edge("me->ada"));
+    expect([z(edge("me->ada")), z(node("ada"))]).toEqual(lifted);
+  });
+
   it("opens the relating dialog on a second click, for your own relationships only", () => {
     fireEvent.click(edge("me->ada"));
     expect(onOpenRelating).not.toHaveBeenCalled();

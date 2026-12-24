@@ -94,7 +94,7 @@ test("the settled web is framed with padding, and a dragged node follows the poi
   await openStubbedWeb(page);
   await waitForSettledLayout(page);
 
-  // FIT_VIEW_PADDING is 4.5% a side; xyflow floors it to whole pixels.
+  // exploreFraming pads 4.5% a side; xyflow floors it to whole pixels.
   const margin = await fitMargin(page);
   expect(margin).toBeGreaterThanOrEqual(0.035);
   expect(margin).toBeLessThanOrEqual(0.06);
