@@ -91,8 +91,10 @@ async function countMembersByEntityIds(entityIds: string[]): Promise<Map<string,
   return new Map(rows.map((r) => [r.entityId, Number(r.total)]));
 }
 
+// The dashboard, for participants and IV admins (docs/architecture-iv.md, "Viewer
+// Tiers"). Anyone else gets it empty, with who they are and which program it is.
 export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVPortalOverview> {
-  if (!viewer.programId) {
+  if (!viewer.programId || (!viewer.isParticipant && !viewer.isIVAdmin)) {
     return {
       viewer: {
         programId: viewer.programId,

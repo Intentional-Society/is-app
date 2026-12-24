@@ -7,6 +7,7 @@ vi.mock("@supabase/ssr", () => ({
 
 vi.mock(import("@/server/iv/access"), { spy: true });
 
+import type { IVPortalOverview } from "@/lib/iv/types";
 import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 import app from "@/server/api";
 import { db } from "@/server/db";
@@ -95,6 +96,33 @@ describe("Intentional Ventures (IV) platform API", () => {
 
     const treasuryRes = await app.request("/api/iv/treasury");
     expect(treasuryRes.status).toBe(403);
+  });
+
+  it("gives a member outside the program no figures, spaces or dashboard", async () => {
+    await db.insert(ivEntities).values({
+      programId: ivProgramId,
+      entityType: "fund",
+      slug: uniqueSlug("open-fund"),
+      title: "Open Fund",
+      stage: "active",
+      visibleTo: ["web"],
+      metadata: { totalCommitted: 5000 },
+    });
+    const portalFor = async (userId: string) => {
+      authAs(userId);
+      return (await (await app.request("/api/iv/portal")).json()) as IVPortalOverview;
+    };
+    expect((await portalFor(ivMemberUser)).stats).toMatchObject({
+      activeMembers: 2,
+      fundsCount: 1,
+      totalCommitted: 5000,
+    });
+
+    const outside = await portalFor(nonParticipantUser);
+    expect(Object.values(outside.stats).every((n) => n === 0)).toBe(true);
+    expect(outside.myEntities).toEqual([]);
+    // The page still needs the program's slug, to link to it.
+    expect(outside.viewer.programSlug).toMatch(/^iv/);
   });
 
   it("enforces entity_restricted Learning Commons ACLs for IV participants and admins", async () => {
