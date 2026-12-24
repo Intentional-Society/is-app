@@ -1,15 +1,15 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutList, TreePine } from "lucide-react";
 import { useState } from "react";
 
 import { TextLink } from "@/components/text-link";
+import { ViewToggle } from "@/components/view-toggle";
 import { apiClient } from "@/lib/api";
 import type { MemberWish } from "@/lib/api-types";
 
 import { memberWishesQueryKey } from "../../wishes/query-keys";
-import { WishCard } from "../../wishes/wish-card";
+import { WISH_VIEWS, WishCard } from "../../wishes/wish-card";
 import { WishDetailDialog } from "../../wishes/wish-detail-dialog";
 import { WISH_POSITIONS, WishingTree } from "../../wishes/wishing-tree";
 
@@ -53,27 +53,7 @@ export function MemberWishesList({
       <div className="flex items-center justify-between">
         <h2 className="text-sm uppercase tracking-wide text-muted-foreground">Wishes</h2>
         <div className="flex items-center gap-2">
-          {wishes.length > 0 && (
-            <div className="flex overflow-hidden rounded border border-border">
-              {(["tree", "list"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setViewMode(mode)}
-                  title={mode === "tree" ? "Tree view" : "List view"}
-                  aria-label={mode === "tree" ? "Tree view" : "List view"}
-                  aria-pressed={viewMode === mode}
-                  className={[
-                    "px-2 py-0.5 text-sm transition-colors",
-                    mode === "list" ? "border-l border-border" : "",
-                    viewMode === mode ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
-                  ].join(" ")}
-                >
-                  {mode === "tree" ? <TreePine size={14} /> : <LayoutList size={14} />}
-                </button>
-              ))}
-            </div>
-          )}
+          {wishes.length > 0 && <ViewToggle options={WISH_VIEWS} mode={viewMode} onChange={setViewMode} />}
           {isOwnProfile && (
             <TextLink href="/wishes" className="text-xs">
               Manage

@@ -7,8 +7,8 @@ import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { HelperText } from "@/components/helper-text";
 import { KeywordChips } from "@/components/keyword-chips";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ViewToggle } from "@/components/view-toggle";
 import type { MemberSummary } from "@/lib/api-types";
 import { memberHref } from "@/lib/member-href";
 import { scoreMember } from "@/lib/member-search";
@@ -64,30 +64,10 @@ function MemberRow({ member }: { member: MemberSummary }) {
   );
 }
 
-function ViewToggle({ mode, onChange }: { mode: ViewMode; onChange: (mode: ViewMode) => void }) {
-  return (
-    <div data-slot="button-group" className="flex">
-      <Button
-        variant={mode === "grid" ? "primary" : "ghost"}
-        size="icon-sm"
-        aria-label="Grid view"
-        aria-pressed={mode === "grid"}
-        onClick={() => onChange("grid")}
-      >
-        <LayoutGrid />
-      </Button>
-      <Button
-        variant={mode === "list" ? "primary" : "ghost"}
-        size="icon-sm"
-        aria-label="List view"
-        aria-pressed={mode === "list"}
-        onClick={() => onChange("list")}
-      >
-        <List />
-      </Button>
-    </div>
-  );
-}
+const VIEWS = [
+  { mode: "grid", label: "Grid view", icon: LayoutGrid },
+  { mode: "list", label: "List view", icon: List },
+] as const;
 
 export function MembersList({ members }: { members: MemberSummary[] }) {
   const [query, setQuery] = useState("");
@@ -113,7 +93,7 @@ export function MembersList({ members }: { members: MemberSummary[] }) {
           onChange={(e) => setQuery(e.target.value)}
           className="max-w-sm"
         />
-        <ViewToggle mode={viewMode} onChange={setViewMode} />
+        <ViewToggle options={VIEWS} mode={viewMode} onChange={setViewMode} />
       </div>
 
       {filtered.length === 0 ? (

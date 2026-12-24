@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutList, TreePine } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useState } from "react";
 
@@ -19,6 +18,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import { ViewToggle } from "@/components/view-toggle";
 import { apiClient } from "@/lib/api";
 import type { Wish } from "@/lib/api-types";
 import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
@@ -26,7 +26,7 @@ import { plural } from "@/lib/plural";
 import { WISH_ACTIVE_LIMIT } from "@/lib/wishes";
 
 import { wishesQueryKey } from "./query-keys";
-import { emerge, WishCard, WishStatusBadge } from "./wish-card";
+import { emerge, WISH_VIEWS, WishCard, WishStatusBadge } from "./wish-card";
 import { WishDetailDialog } from "./wish-detail-dialog";
 import { isWishBusy, WishManagePanel } from "./wish-manage-panel";
 import { WISH_POSITIONS, WishingTree } from "./wishing-tree";
@@ -105,26 +105,8 @@ export function MyWishes({ currentUserId }: { currentUserId: string }) {
           </div>
 
           {/* Absolute so it doesn't shift the heading. */}
-          <div className="absolute right-0 top-1 flex overflow-hidden rounded border border-wt-control/20">
-            {(["tree", "list"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setViewMode(mode)}
-                title={mode === "tree" ? "Tree view" : "List view"}
-                aria-label={mode === "tree" ? "Tree view" : "List view"}
-                aria-pressed={viewMode === mode}
-                className={[
-                  "px-2 py-1.5 transition-colors",
-                  mode === "list" ? "border-l border-wt-control/20" : "",
-                  viewMode === mode
-                    ? "bg-wt-control/10 text-wt-control"
-                    : "text-wt-control/45 hover:text-wt-control/70",
-                ].join(" ")}
-              >
-                {mode === "tree" ? <TreePine className="size-3.5" /> : <LayoutList className="size-3.5" />}
-              </button>
-            ))}
+          <div className="absolute right-0 top-1">
+            <ViewToggle options={WISH_VIEWS} mode={viewMode} onChange={setViewMode} />
           </div>
         </div>
 
