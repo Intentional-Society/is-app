@@ -10,6 +10,7 @@ import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
@@ -20,12 +21,6 @@ const PROGRAMS_QUERY_KEY = ["admin", "programs"] as const;
 
 const fetchPrograms = async (): Promise<AdminProgram[]> =>
   (await readJson(await apiClient.api.admin.programs.$get(), "admin/programs")).programs;
-
-const Badge = ({ children }: { children: string }) => (
-  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-    {children}
-  </span>
-);
 
 export function ProgramsAdmin() {
   const queryClient = useQueryClient();

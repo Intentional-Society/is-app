@@ -8,6 +8,7 @@ import { CopyInviteLinkButton } from "@/components/copy-invite-link-button";
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { InviteStatusBadge } from "@/components/invite-status-badge";
+import { Badge } from "@/components/ui/badge";
 import { apiClient } from "@/lib/api";
 import type { AdminInvite } from "@/lib/api-types";
 import { formatDate, formatDateTime } from "@/lib/format-date";
@@ -156,13 +157,5 @@ export function InvitesAdmin() {
         )}
       </div>
     </div>
-  );
-}
-
-function Badge({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-      {children}
-    </span>
   );
 }
