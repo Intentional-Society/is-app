@@ -17,6 +17,7 @@ import {
   isReservedTestEmail,
   type UpdateSubscriberInput,
 } from "./buttondown";
+import { isCurrentMembership } from "./conditions";
 import { db } from "./db";
 import { authUsers, profilePrograms, profiles, programs } from "./schema";
 
@@ -225,7 +226,7 @@ const loadCurrentTaggedMemberships = async (scopeProfileIds?: string[]): Promise
     .innerJoin(programs, eq(programs.id, profilePrograms.programId))
     .where(
       and(
-        isNull(profilePrograms.leftAt),
+        isCurrentMembership,
         isNull(programs.archivedAt),
         isNotNull(programs.buttondownTag),
         scopeProfileIds ? inArray(profilePrograms.profileId, scopeProfileIds) : undefined,

@@ -6,6 +6,7 @@ import { isRelationValue, type RelationValue } from "@/lib/relation-value";
 
 import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
+import { isListed } from "./conditions";
 import { db } from "./db";
 import { pgError } from "./pg-error";
 import { inviteHints, profiles, relations } from "./schema";
@@ -43,8 +44,6 @@ const noRelationFromUserTo = (userId: string, relateeRef: SQLWrapper) =>
 // `suggestions`; source 5, the rest of the directory, fills `otherMembers`.
 // Hidden and deactivated profiles are excluded, even for admins.
 export const getRelationSuggestions = async (userId: string) => {
-  const notHidden = sql`${profiles.hidden} = false AND ${profiles.deactivatedAt} IS NULL`;
-
   // First wave: every query that doesn't depend on another, in parallel.
   const [addedMe, hintRows, [me], everyoneElse] = await Promise.all([
     // Source 1 — people who rated me (with a value) and whom I haven't
@@ -58,7 +57,7 @@ export const getRelationSuggestions = async (userId: string) => {
           eq(relations.relateeId, userId),
           isNotNull(relations.value),
           noRelationFromUserTo(userId, relations.relatorId),
-          notHidden,
+          isListed,
         ),
       )
       .orderBy(desc(relations.updatedAt)),
@@ -68,7 +67,7 @@ export const getRelationSuggestions = async (userId: string) => {
       .select({ ...cardColumns, hintedBy: relations.hintedBy })
       .from(relations)
       .innerJoin(profiles, eq(profiles.id, relations.relateeId))
-      .where(and(eq(relations.relatorId, userId), eq(relations.isHint, true), notHidden))
+      .where(and(eq(relations.relatorId, userId), eq(relations.isHint, true), isListed))
       .orderBy(desc(relations.updatedAt)),
     db
       .select({ referredBy: profiles.referredBy, lastUpdatedWeb: profiles.lastUpdatedWeb })
@@ -79,7 +78,7 @@ export const getRelationSuggestions = async (userId: string) => {
     db
       .select(cardColumns)
       .from(profiles)
-      .where(and(ne(profiles.id, userId), noRelationFromUserTo(userId, profiles.id), notHidden))
+      .where(and(ne(profiles.id, userId), noRelationFromUserTo(userId, profiles.id), isListed))
       .orderBy(sql`${profiles.lastUpdatedWeb} DESC NULLS LAST`, asc(profiles.displayName)),
   ]);
 
@@ -103,7 +102,7 @@ export const getRelationSuggestions = async (userId: string) => {
               sql`${relations.value} >= 3`,
               ne(relations.relateeId, userId),
               noRelationFromUserTo(userId, relations.relateeId),
-              notHidden,
+              isListed,
             ),
           )
           .orderBy(desc(relations.value), desc(relations.updatedAt))
@@ -119,7 +118,7 @@ export const getRelationSuggestions = async (userId: string) => {
           ne(profiles.id, userId),
           noRelationFromUserTo(userId, profiles.id),
           myLastUpdated ? sql`${profiles.lastUpdatedWeb} > ${myLastUpdated.toISOString()}` : sql`true`,
-          notHidden,
+          isListed,
         ),
       )
       .orderBy(desc(profiles.lastUpdatedWeb)),

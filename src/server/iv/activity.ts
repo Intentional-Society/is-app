@@ -3,6 +3,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import type { IVActivityItem, IVActivityPage, IVActivitySource, IVPersonRef } from "@/lib/iv/types";
 
+import { isParticipantOf } from "../conditions";
 import { db } from "../db";
 import { comments, events, profilePrograms, profiles } from "../schema";
 import { canSeeIV, type ResolvedIVViewer } from "./access";
@@ -147,13 +148,7 @@ const memberJoined: SourceDef = async (ctx, bound, limit) => {
     .select({ at: msIso(profilePrograms.assignedAt), key, ...actorColumns })
     .from(profilePrograms)
     .innerJoin(profiles, eq(profiles.id, profilePrograms.profileId))
-    .where(
-      and(
-        eq(profilePrograms.programId, ctx.programId),
-        isNull(profilePrograms.leftAt),
-        olderThan(profilePrograms.assignedAt, key, bound),
-      ),
-    )
+    .where(and(isParticipantOf(ctx.programId), olderThan(profilePrograms.assignedAt, key, bound)))
     .orderBy(...newestFirst(profilePrograms.assignedAt, key))
     .limit(limit);
   return rows.map((r) => {

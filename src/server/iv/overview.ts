@@ -4,6 +4,7 @@ import { accessKey } from "@/lib/access";
 import type { IVAtAGlanceStats, IVPortalOverview } from "@/lib/iv/types";
 import { defaultDashboardWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
 
+import { isListed, isParticipantOf } from "../conditions";
 import { db } from "../db";
 import { events, profilePrograms, profiles } from "../schema";
 import { ivAccessOf, ivVisibleTo, type ResolvedIVViewer } from "./access";
@@ -19,14 +20,7 @@ async function computeAtAGlanceWithFinancials(
       .select({ value: count() })
       .from(profilePrograms)
       .innerJoin(profiles, eq(profiles.id, profilePrograms.profileId))
-      .where(
-        and(
-          eq(profilePrograms.programId, programId),
-          isNull(profilePrograms.leftAt),
-          eq(profiles.hidden, false),
-          isNull(profiles.deactivatedAt),
-        ),
-      ),
+      .where(and(isParticipantOf(programId), isListed)),
     db
       .select({
         id: ivEntities.id,

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, or, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import {
@@ -13,6 +13,7 @@ import {
   type WishStatus,
 } from "@/lib/wishes";
 
+import { isListed } from "./conditions";
 import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { comments, profiles, reactions, wishes } from "./schema";
@@ -101,10 +102,7 @@ export const parseWishComment = (body: unknown): Parsed<{ body: string }> => {
 // always pass, anyone else's only while their profile is listed (not hidden,
 // not deactivated). A hidden member still sees and manages their own wishes.
 const listedOrOwn = (authorColumn: AnyPgColumn, viewerId: string): SQL | undefined =>
-  and(
-    eq(authorColumn, profiles.id),
-    or(eq(authorColumn, viewerId), and(eq(profiles.hidden, false), isNull(profiles.deactivatedAt))),
-  );
+  and(eq(authorColumn, profiles.id), or(eq(authorColumn, viewerId), isListed));
 
 // Reaction and comment counts per wish, from listed authors and the viewer.
 async function attachWishCounts<T extends { id: string }>(
@@ -265,12 +263,7 @@ const DISCOVER_LIMIT = 50;
 // The newest active wishes from listed members other than the viewer, with
 // their authors, plus the uncapped total.
 export async function listAllActiveWishesForDiscover(viewerId: string) {
-  const visibilityWhere = and(
-    eq(wishes.status, "active"),
-    ne(profiles.id, viewerId),
-    eq(profiles.hidden, false),
-    isNull(profiles.deactivatedAt),
-  );
+  const visibilityWhere = and(eq(wishes.status, "active"), ne(profiles.id, viewerId), isListed);
   const [wishList, [countRow]] = await Promise.all([
     db
       .select({

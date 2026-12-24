@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import type { IVEntityStage, IVEntityType, IVNetworkGraph } from "@/lib/iv/types";
 
+import { isParticipantOf } from "../conditions";
 import { db } from "../db";
 import { confirmedEdges, hiddenProfileIds, loadNodes } from "../relations-personal";
 import { profilePrograms } from "../schema";
@@ -20,10 +21,7 @@ export async function getIVNetworkGraph(viewer: ResolvedIVViewer, entityId?: str
   }
 
   const [participantRows, visibleEntities] = await Promise.all([
-    db
-      .select({ profileId: profilePrograms.profileId })
-      .from(profilePrograms)
-      .where(and(eq(profilePrograms.programId, viewer.programId), isNull(profilePrograms.leftAt))),
+    db.select({ profileId: profilePrograms.profileId }).from(profilePrograms).where(isParticipantOf(viewer.programId)),
     db
       .select({
         id: ivEntities.id,

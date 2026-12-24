@@ -9,6 +9,7 @@ import {
 
 import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
+import { isListed } from "./conditions";
 import { db } from "./db";
 import { asObject, fieldParser, isBoolean, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { programExists } from "./program-features";
@@ -146,7 +147,7 @@ export const listMessages = async (
 ): Promise<MessageBoxMessage[]> => {
   const conditions: SQL[] = [eq(messageBoxMessages.programId, programId), isNull(messageBoxMessages.archivedAt)];
   if (!viewer.isAdmin) {
-    conditions.push(isNull(profiles.deactivatedAt), eq(profiles.hidden, false));
+    conditions.push(isListed);
   }
   const rows = await fetchMessages(conditions, desc(messageBoxMessages.createdAt), MESSAGE_LIMIT);
   return rows.map((r) => ({ ...toMessage(r), mine: r.authorId === viewer.id }));

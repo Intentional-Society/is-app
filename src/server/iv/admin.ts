@@ -5,6 +5,7 @@ import type { IVAdminMemberRow, IVRole } from "@/lib/iv/types";
 import { IV_WIDGET_CATALOG, type IVWidgetConfigMap, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
 
 import { attachAvatarUrls } from "../avatars";
+import { isParticipantOf } from "../conditions";
 import { db } from "../db";
 import { profilePrograms, profiles } from "../schema";
 import type { ResolvedIVViewer } from "./access";
@@ -35,7 +36,7 @@ export async function listIVAdminMembers(
         eq(ivProfileExtensions.programId, profilePrograms.programId),
       ),
     )
-    .where(and(eq(profilePrograms.programId, viewer.programId), isNull(profilePrograms.leftAt)))
+    .where(isParticipantOf(viewer.programId))
     .orderBy(asc(profiles.displayName), asc(profilePrograms.assignedAt));
 
   const withAvatars = await attachAvatarUrls(rows);
@@ -72,13 +73,7 @@ async function fetchSingleIVAdminMember(programId: string, profileId: string): P
         eq(ivProfileExtensions.programId, profilePrograms.programId),
       ),
     )
-    .where(
-      and(
-        eq(profilePrograms.programId, programId),
-        eq(profilePrograms.profileId, profileId),
-        isNull(profilePrograms.leftAt),
-      ),
-    );
+    .where(and(isParticipantOf(programId), eq(profilePrograms.profileId, profileId)));
 
   if (!row) return null;
   const [withAvatar] = await attachAvatarUrls([row]);
@@ -149,13 +144,7 @@ export async function updateIVMemberRole(
   const [membership] = await db
     .select({ profileId: profilePrograms.profileId })
     .from(profilePrograms)
-    .where(
-      and(
-        eq(profilePrograms.programId, viewer.programId),
-        eq(profilePrograms.profileId, profileId),
-        isNull(profilePrograms.leftAt),
-      ),
-    );
+    .where(and(isParticipantOf(viewer.programId), eq(profilePrograms.profileId, profileId)));
 
   if (!membership) return { error: "not_found" };
 
