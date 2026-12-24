@@ -43,10 +43,10 @@ Auth tokens are generated at Settings → Auth Tokens in the Sentry dashboard.
 
 `sendDefaultPii` is **off** on both client and server. With it enabled, Sentry's Next.js SDK auto-attaches request cookies, the `Authorization` header, and the user's IP to every event — all of which expose session tokens for an authenticated app.
 
-Two `beforeSend` scrubbers in `src/lib/sentry-scrub.ts` provide defense-in-depth:
+The SDK still attaches request headers, so two scrubbers in `src/lib/sentry-scrub.ts` run on every event. Sentry calls `beforeSend` for errors only, so each is also set as `beforeSendTransaction`:
 
 - **Client** (`scrubClientEvent`): on `/auth/`, `/signin`, and `/signup` URLs, the query string is dropped from `event.request.url` so OAuth tokens like `?code=...` don't ship. The event itself is still sent so genuine errors on these routes remain visible.
-- **Server** (`scrubServerEvent`): deletes `event.request.cookies` and removes the `authorization` and `cookie` headers from every event.
+- **Server** (`scrubServerEvent`): the same, plus cookies and the headers that carry a session, a secret or the member (`PRIVATE_HEADERS`).
 
 Unit tests for both scrubbers live in `tests/functional/server/sentry-scrub.test.ts`.
 
