@@ -30,14 +30,22 @@ beforeEach(() => {
 
 // The recovery page and the settings form ask for a new password the same way.
 describe.each([
-  { name: "/auth/reset-password", ui: <ResetPasswordPage />, confirm: "Confirm password", submit: "Set password" },
+  {
+    name: "/auth/reset-password",
+    ui: <ResetPasswordPage />,
+    confirm: "Confirm password",
+    submit: "Set password",
+    setsFlag: false,
+  },
   {
     name: "the settings form",
     ui: <ChangePasswordForm />,
     confirm: "Confirm new password",
     submit: "Set/update password",
+    // Records that the member has one, so settings can offer to remove it.
+    setsFlag: true,
   },
-])("setting a password on $name", ({ ui, confirm, submit }) => {
+])("setting a password on $name", ({ ui, confirm, submit, setsFlag }) => {
   const fill = (password: string, repeat: string) => {
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: password } });
     fireEvent.change(screen.getByLabelText(confirm), { target: { value: repeat } });
@@ -60,6 +68,7 @@ describe.each([
     fill("long-enough-1", "long-enough-1");
     expect(await screen.findByText(/Password updated/)).toBeInTheDocument();
     expect(auth.updateUser).toHaveBeenCalledWith({ password: "long-enough-1" });
+    expect($flag).toHaveBeenCalledTimes(setsFlag ? 1 : 0);
   });
 
   it("shows Supabase's reason when it refuses", async () => {
@@ -86,6 +95,7 @@ describe("RemovePasswordForm", () => {
     $remove.mockResolvedValue(reply());
     click("Yes, remove password");
     await vi.waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect($remove).toHaveBeenCalledOnce();
   });
 
   it("shows a failure", async () => {
