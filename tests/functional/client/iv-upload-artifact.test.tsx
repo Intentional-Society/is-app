@@ -6,7 +6,7 @@ vi.mock("@/lib/api", () => {
   const commons = { $post: vi.fn(), ":slug": { $patch: vi.fn() } };
   return { apiClient: { api: { iv: { commons } } } };
 });
-vi.mock("@/components/markdown-editor", () => ({ MarkdownEditor: () => null }));
+vi.mock("@/components/markdown-editor", () => import("./fakes/markdown-editor"));
 
 import { UploadArtifactDialog } from "@/components/iv/commons/upload-artifact-dialog";
 import { apiClient } from "@/lib/api";

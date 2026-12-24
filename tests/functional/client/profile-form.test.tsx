@@ -5,17 +5,7 @@ const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/api", () => ({ apiClient: { api: { me: { $put: vi.fn() } } } }));
 // The real editor is a contenteditable that needs a browser; e2e covers it.
-vi.mock("@/components/markdown-editor", () => ({
-  MarkdownEditor: ({
-    ariaLabel,
-    value,
-    onChange,
-  }: {
-    ariaLabel: string;
-    value: string;
-    onChange: (v: string) => void;
-  }) => <textarea aria-label={ariaLabel} value={value} onChange={(e) => onChange(e.target.value)} />,
-}));
+vi.mock("@/components/markdown-editor", () => import("./fakes/markdown-editor"));
 
 import { WelcomeForm } from "@/app/welcome/profile/welcome-form";
 import { apiClient } from "@/lib/api";

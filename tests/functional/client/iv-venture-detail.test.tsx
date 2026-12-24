@@ -8,7 +8,7 @@ vi.mock("@/lib/api", () => {
   return { apiClient: { api: { iv: { entities: { ":slug": bySlug } } } } };
 });
 // These have their own data, or need a real browser.
-vi.mock("@/components/markdown-editor", () => ({ MarkdownEditor: () => null }));
+vi.mock("@/components/markdown-editor", () => import("./fakes/markdown-editor"));
 vi.mock("@/components/member-typeahead", () => ({
   MemberTypeahead: ({ onSelect }: { onSelect: (m: object) => void }) => (
     <button type="button" onClick={() => onSelect({ id: "cy", displayName: "CY" })}>

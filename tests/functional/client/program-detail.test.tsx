@@ -9,7 +9,7 @@ vi.mock("@/lib/api", () => {
   return { apiClient: { api: { admin: { programs: { ":id": byId } } } } };
 });
 // These have their own tests, or need a real browser.
-vi.mock("@/components/markdown-editor", () => ({ MarkdownEditor: () => null }));
+vi.mock("@/components/markdown-editor", () => import("./fakes/markdown-editor"));
 vi.mock("@/app/admin/programs/[id]/program-features-panel", () => ({ ProgramFeaturesPanel: () => null }));
 vi.mock("@/app/admin/programs/[id]/program-emails-panel", () => ({ ProgramEmailsPanel: () => null }));
 vi.mock("@/components/member-typeahead", () => ({

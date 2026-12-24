@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/api", () => ({ apiClient: { api: { iv: { commons: { $get: vi.fn() } } } } }));
-vi.mock("@/components/markdown-editor", () => ({ MarkdownEditor: () => null }));
+vi.mock("@/components/markdown-editor", () => import("./fakes/markdown-editor"));
 
 import { CommonsClient } from "@/components/iv/commons/commons-client";
 import { apiClient } from "@/lib/api";

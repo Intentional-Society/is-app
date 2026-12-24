@@ -6,17 +6,7 @@ vi.mock("@/lib/api", () => {
   const byId = { $patch: vi.fn(), "publish-to-commons": { $post: vi.fn() } };
   return { apiClient: { api: { iv: { meetings: { events: { ":id": byId } } } } } };
 });
-vi.mock("@/components/markdown-editor", () => ({
-  MarkdownEditor: ({
-    value,
-    onChange,
-    ariaLabel,
-  }: {
-    value: string;
-    onChange: (v: string) => void;
-    ariaLabel: string;
-  }) => <textarea aria-label={ariaLabel} value={value} onChange={(e) => onChange(e.target.value)} />,
-}));
+vi.mock("@/components/markdown-editor", () => import("./fakes/markdown-editor"));
 vi.mock("@/components/iv/comments-thread", () => ({ CommentsThread: () => null }));
 vi.mock("@/components/iv/meetings/create-event-dialog", () => ({ CreateEventDialog: () => null }));
 vi.mock("@/components/iv/meetings/create-decision-dialog", () => ({ CreateDecisionDialog: () => null }));

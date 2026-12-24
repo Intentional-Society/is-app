@@ -16,21 +16,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 // MDXEditor is client-only and loaded lazily; a plain textarea stands in.
-vi.mock("@/components/markdown-editor", () => ({
-  MarkdownEditor: ({
-    value,
-    onChange,
-    ariaLabel,
-    disabled,
-  }: {
-    value: string;
-    onChange: (v: string) => void;
-    ariaLabel: string;
-    disabled?: boolean;
-  }) => (
-    <textarea aria-label={ariaLabel} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
-  ),
-}));
+vi.mock("@/components/markdown-editor", () => import("./fakes/markdown-editor"));
 
 import { MessageBoxSettings } from "@/app/admin/programs/[id]/message-box-settings";
 import { apiClient } from "@/lib/api";
