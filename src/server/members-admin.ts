@@ -58,7 +58,9 @@ export const listActiveMemberEmails = async (programId?: string): Promise<string
   return rows.map((r) => r.email);
 };
 
-// Nobody can demote themself, so an admin always remains.
+// Nobody can demote themself, which keeps at least one admin. Two admins demoting
+// each other at the same moment could still leave none; acceptable for a small,
+// trusted admin set.
 export const setAdminStatus = async (
   targetId: string,
   isAdmin: boolean,
