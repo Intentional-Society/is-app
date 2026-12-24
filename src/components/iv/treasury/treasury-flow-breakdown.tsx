@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { formatMoney } from "@/lib/iv/money";
 import { plural } from "@/lib/plural";
 
 export type CustodialAccountSummary = {
@@ -38,8 +39,7 @@ export type FundFlowSummary = {
   ventureFlows: VentureFlowSummary[];
 };
 
-const formatCurrency = (value: number, currency = "USD") =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
+const formatCurrency = (value: number, currency?: string) => formatMoney(value, currency, { cents: true });
 
 const fundHref = (slug: string): `/iv/funds/${string}` => `/iv/funds/${slug}`;
 const ventureHref = (slug: string): `/iv/ventures/${string}` => `/iv/ventures/${slug}`;

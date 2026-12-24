@@ -8,6 +8,7 @@ import { ivTreasuryKey } from "@/app/iv/query-keys";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
+import { formatMoney } from "@/lib/iv/money";
 import type { IVAdminMemberRow, IVEntitySummary, IVTreasurySummary, IVViewerTier } from "@/lib/iv/types";
 import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
@@ -24,8 +25,8 @@ export type InitialTreasuryPayload = {
   canRecordTransactions: boolean;
 };
 
-const formatCurrency = (value: number | string, currency = "USD") =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency }).format(Number(value));
+const formatCurrency = (value: number | string, currency?: string) =>
+  formatMoney(Number(value), currency, { cents: true });
 
 export function SystemClient({
   initialTreasuryData,
