@@ -95,9 +95,10 @@ const MAX_SLUG_ATTEMPTS = 9;
 // name twin still gets a readable URL (#188). Past the cap it writes a null
 // slug (a UUID URL). Explicitly chosen slugs never come through here.
 export const withSlugPermutation = async <T>(slug: string, write: (slug: string | null) => Promise<T>): Promise<T> => {
-  // Permuting "" would make "-2" the whole URL.
-  if (slug === "") return write(null);
-  let candidate = slug;
+  // Permuting "" would make "-2" the whole URL, and /members/<uuid> always means
+  // an id.
+  if (slug === "" || isUuid(slug)) return write(null);
+  let candidate: string = slug;
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt++) {
     try {
       return await write(candidate);

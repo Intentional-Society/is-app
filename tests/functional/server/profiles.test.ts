@@ -90,6 +90,12 @@ describe("withSlugPermutation", () => {
     expect(calls).toEqual([null]);
   });
 
+  it("writes a null slug when the name looks like a member ID", async () => {
+    const calls: (string | null)[] = [];
+    expect(await withSlugPermutation(randomUUID(), fakeWrite([], calls))).toBeNull();
+    expect(calls).toEqual([null]);
+  });
+
   it("permutes through taken slugs to the first free one", async () => {
     const calls: (string | null)[] = [];
     expect(await withSlugPermutation("aria-chen", fakeWrite(["aria-chen", "aria-chen-2"], calls))).toBe("aria-chen-3");
