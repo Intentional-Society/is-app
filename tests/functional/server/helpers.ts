@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import { eq, inArray, or, sql } from "drizzle-orm";
+import postgres from "postgres";
 import { vi } from "vitest";
 
 import { db } from "@/server/db";
@@ -140,6 +141,11 @@ export const cleanup = async () => {
   }
   await deleteUsersAndProfiles(...createdUsers.splice(0));
 };
+
+// What a query rejects with when Postgres refuses it: Drizzle's error around
+// the driver's.
+export const failedQuery = (error: Partial<postgres.PostgresError>) =>
+  new Error("Failed query", { cause: new postgres.PostgresError(error) });
 
 // A JSON request init for app.request().
 export const jsonInit = (method: string, body: unknown): RequestInit => ({

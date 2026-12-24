@@ -10,7 +10,7 @@ import app from "@/server/api";
 import { db } from "@/server/db";
 import { inviteHints, invites, profiles } from "@/server/schema";
 
-import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, failedQuery, jsonInit } from "./helpers";
 
 type AdminInvite = {
   id: string;
@@ -135,8 +135,8 @@ describe("Admin invites API", () => {
 
     it("answers 409 when a redemption lands between the checks and the delete", async () => {
       const id = await seedInvite();
-      // The RESTRICT key's refusal, as postgres.js surfaces it through Drizzle.
-      const fkViolation = Object.assign(new Error("Failed query"), { cause: { code: "23503" } });
+      // The RESTRICT key's refusal.
+      const fkViolation = failedQuery({ code: "23503" });
       const spy = vi
         .spyOn(db, "delete")
         .mockImplementationOnce(() => ({ where: () => ({ returning: () => Promise.reject(fkViolation) }) }) as never);

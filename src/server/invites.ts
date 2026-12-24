@@ -8,6 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
+import { pgError } from "./pg-error";
 import { validateInviteHints } from "./relations";
 import { invites, profiles } from "./schema";
 
@@ -19,10 +20,7 @@ const MAX_ACTIVE_INVITES_PER_USER = 50;
 const INVITE_LIFETIME_DAYS = 30;
 const CODE_ATTEMPTS = 3;
 
-const isCodeCollision = (err: unknown): boolean => {
-  const msg = err instanceof Error ? err.message : String(err);
-  return msg.includes("invites_code_unique") || msg.includes("duplicate");
-};
+const isCodeCollision = (err: unknown): boolean => pgError(err)?.constraint_name === "invites_code_unique";
 
 export type InviteStatus = "active" | "redeemed" | "revoked" | "expired";
 
@@ -435,7 +433,7 @@ export const deleteInvite = async (id: string): Promise<{ ok: true } | { error: 
   } catch (err) {
     // 23503 = foreign_key_violation: a redemption committed after the checks
     // above, and the RESTRICT key refused the delete.
-    if ((err as { cause?: { code?: string } })?.cause?.code === "23503") return { error: "in_use" };
+    if (pgError(err)?.code === "23503") return { error: "in_use" };
     throw err;
   }
 };

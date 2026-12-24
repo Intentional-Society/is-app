@@ -7,6 +7,7 @@ import { isRelationValue, type RelationValue } from "@/lib/relation-value";
 import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
 import { db } from "./db";
+import { pgError } from "./pg-error";
 import { inviteHints, profiles, relations } from "./schema";
 
 const personColumns = { id: profiles.id, displayName: profiles.displayName, slug: profiles.slug };
@@ -186,7 +187,7 @@ export const updateRelationValue = async (params: {
   } catch (err) {
     // 23503 = foreign_key_violation. The only FK that can fail here is
     // relations.ratee_id → profiles.id.
-    if ((err as { cause?: { code?: string } })?.cause?.code === "23503") return { error: "relatee_not_found" };
+    if (pgError(err)?.code === "23503") return { error: "relatee_not_found" };
     throw err;
   }
   return { ok: true };

@@ -7,6 +7,7 @@ import { flushSentry } from "@/lib/sentry-flush";
 import { createClient } from "@/lib/supabase/server";
 import { db } from "@/server/db";
 import { isActiveInvite, isMultiUseCode, redeemMultiUseInvite } from "@/server/invites";
+import { pgError } from "@/server/pg-error";
 import { upsertProfile } from "@/server/profiles";
 import { autoSubscribeNewMember } from "@/server/programs";
 import { materializeInviteRelations } from "@/server/relations";
@@ -168,7 +169,7 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
       inviteCode: invite,
       userId,
       error: err instanceof Error ? err.message : String(err),
-      pgCode: err instanceof Error ? (err as Error & { code?: string }).code : undefined,
+      pgCode: pgError(err)?.code,
     });
     await log.flush();
     return redirect("/signin?error=profile_error");

@@ -7,10 +7,19 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(),
 }));
 
+// Lets a test make a step fail in the database.
+vi.mock(import("@/server/profiles"), { spy: true });
+vi.mock(import("@/server/relations"), { spy: true });
+
+import { captureException as Sentry_captureException } from "@sentry/nextjs";
+import { log } from "next-axiom";
+
 import { GET, POST } from "@/app/auth/callback/route";
 import { createClient } from "@/lib/supabase/server";
 import { db } from "@/server/db";
 import { createInvite, createMultiUseInvite } from "@/server/invites";
+import { upsertProfile } from "@/server/profiles";
+import { materializeInviteRelations } from "@/server/relations";
 import { invites, profilePrograms, profiles } from "@/server/schema";
 
 import { deleteUsersAndProfiles, ensureWeeklyProgram, insertAuthUser } from "./helpers";
@@ -66,6 +75,7 @@ const profileRows = (id: string) => db.select().from(profiles).where(eq(profiles
 
 beforeEach(() => {
   mockCreateClient.mockReset();
+  vi.mocked(Sentry_captureException).mockClear();
 });
 
 describe("GET /auth/callback (renders the transit page, never verifies)", () => {
@@ -163,6 +173,14 @@ describe("POST /auth/callback (ordinary sign-in, auto-subscribe to weekly-web-up
     expect((await membershipsOf(userId)).map((r) => r.programId)).toEqual([weeklyProgramId]);
   });
 
+  it("reports a failed profile upsert and asks the member to retry", async () => {
+    mockSupabase(userId);
+    vi.mocked(upsertProfile).mockRejectedValueOnce(new Error("connection reset"));
+    expectRedirect(await POST(makePost({ token_hash: "hash", type: "email" })), 303, "/signin?error=profile_error");
+    expect(Sentry_captureException).toHaveBeenCalled();
+    expect(await membershipsOf(userId)).toHaveLength(0);
+  });
+
   it("does not re-subscribe an existing member who has opted out", async () => {
     // Simulate a member who signed in once (so their profile exists)
     // and then opted out of the weekly update.
@@ -230,6 +248,24 @@ describe("POST /auth/callback (invited sign-in, invite field)", () => {
     const { signOut } = mockSupabase(newUserId);
     expectRedirect(await POST(invitePost("ZZZZZZZZZZ")), 303, "/signin?error=invite_invalid");
     expect(signOut).toHaveBeenCalledOnce();
+  });
+
+  it("reports a database failure, keeps the invite unspent, and asks the member to retry", async () => {
+    const code = await seedInvite();
+    mockSupabase(newUserId);
+    vi.mocked(materializeInviteRelations).mockImplementationOnce(async (tx) => {
+      await tx.execute(sql`SELECT 1 / 0`);
+    });
+    const warn = vi.spyOn(log, "warn");
+
+    expectRedirect(await POST(invitePost(code)), 303, "/signin?error=profile_error");
+    expect(Sentry_captureException).toHaveBeenCalled();
+    // 22012 = division_by_zero, the SQLSTATE of the failure above.
+    expect(warn).toHaveBeenCalledWith("invite redemption failed", expect.objectContaining({ pgCode: "22012" }));
+
+    const [inviteRow] = await db.select().from(invites).where(eq(invites.code, code));
+    expect(inviteRow.redeemedAt).toBeNull();
+    expect(await profileRows(newUserId)).toHaveLength(0);
   });
 
   it("auto-subscribes the newly redeemed member to weekly-web-updates", async () => {

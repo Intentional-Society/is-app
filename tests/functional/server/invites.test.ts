@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import { eq, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
@@ -7,6 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
+
+// Lets a test choose the next invite code.
+vi.mock(import("node:crypto"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, randomInt: vi.fn(actual.randomInt) as unknown as typeof actual.randomInt };
+});
 
 import app from "@/server/api";
 import { db } from "@/server/db";
@@ -50,6 +56,22 @@ describe("invites module", () => {
     const result = await mintInvite(creatorId);
     expect(result.code).toMatch(/^[A-HJ-NP-Z2-9]{10}$/);
     expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it.each([
+    ["createInvite", () => createInvite({ createdBy: creatorId, note: "note text" })],
+    [
+      "createMultiUseInvite",
+      () => createMultiUseInvite({ createdBy: creatorId, note: "note text", expiresAt: IN_30_DAYS }),
+    ],
+  ])("%s draws another code when the first is taken", async (_name, create) => {
+    const { code: taken } = await mintInvite(creatorId);
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    for (const char of taken) vi.mocked(randomInt).mockImplementationOnce(() => alphabet.indexOf(char));
+
+    const invite = await create();
+    expect(invite).toMatchObject({ code: expect.stringMatching(/^[A-HJ-NP-Z2-9]{10}$/) });
+    expect(invite).not.toMatchObject({ code: taken });
   });
 
   it("enforces the 50-active-invite cap", async () => {
