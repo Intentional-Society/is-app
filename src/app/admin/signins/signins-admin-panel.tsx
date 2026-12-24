@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { ErrorText } from "@/components/error-text";
+import { SectionHeading } from "@/components/section-heading";
 import { apiClient } from "@/lib/api";
 import type { AdminSignin } from "@/lib/api-types";
 import { formatDateTime } from "@/lib/format-date";
@@ -51,7 +52,7 @@ export function SigninsAdminPanel() {
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Most recent sign-in</h2>
+        <SectionHeading>Most recent sign-in</SectionHeading>
         <p className="text-sm text-muted-foreground">
           Timestamps record the last full sign-in — a member with a live session who only refreshes their token keeps
           their old timestamp. An "active" line shows the latest token refresh, available only while that session is
@@ -69,7 +70,7 @@ export function SigninsAdminPanel() {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Never signed in</h2>
+        <SectionHeading>Never signed in</SectionHeading>
         {neverSignedIn.length === 0 ? (
           <p className="text-sm text-muted-foreground">Everyone has signed in at least once.</p>
         ) : (

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -58,9 +59,7 @@ export function MultiUseInviteForm({ onCreated }: { onCreated: () => Promise<unk
       aria-labelledby="multi-use-heading"
       className="flex w-full max-w-xl flex-col gap-3 rounded border border-border p-4"
     >
-      <h2 id="multi-use-heading" className="text-lg font-semibold">
-        New multi-use invite
-      </h2>
+      <SectionHeading id="multi-use-heading">New multi-use invite</SectionHeading>
       <p className="text-sm text-muted-foreground">
         One link anyone can use to join until it expires or you revoke it. No relation or recommendations are attached.
       </p>

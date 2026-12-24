@@ -8,6 +8,7 @@ import { Avatar } from "@/components/avatar";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
 import { MarkdownInline } from "@/components/markdown";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { Program } from "@/lib/api-types";
@@ -53,14 +54,14 @@ function ProgramCard({
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           {statusBlip}
-          <h2 className="text-lg font-semibold">
+          <SectionHeading>
             <Link
               href={{ pathname: `/programs/${program.slug}` } satisfies UrlObject}
               className="hover:underline focus-visible:underline"
             >
               {program.name}
             </Link>
-          </h2>
+          </SectionHeading>
         </div>
         <p className="text-xs text-muted-foreground">
           {program.memberCount} {program.memberCount === 1 ? "member" : "members"}

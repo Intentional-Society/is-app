@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
@@ -100,7 +101,9 @@ export function AdminHints() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Pending hints</h3>
+        <SectionHeading as="h3" variant="label">
+          Pending hints
+        </SectionHeading>
         {hintsQuery.isPending ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : hintsQuery.isError ? (

@@ -9,6 +9,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
 import { LocalTime } from "@/components/local-time";
 import { Markdown, MarkdownInline } from "@/components/markdown";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { ProgramDetail } from "@/lib/api-types";
@@ -139,9 +140,9 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
       {children}
 
       <section className="flex flex-col gap-3">
-        <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
+        <SectionHeading as="h3" variant="label">
           Members ({program.members.length})
-        </h3>
+        </SectionHeading>
         {program.members.length === 0 ? (
           <p className="text-sm text-muted-foreground">No one's joined yet.</p>
         ) : (

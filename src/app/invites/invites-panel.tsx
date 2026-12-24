@@ -9,6 +9,7 @@ import { ErrorText } from "@/components/error-text";
 import { InviteStatusBadge } from "@/components/invite-status-badge";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
 import { RelationValueButton } from "@/components/relation-value-button";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -104,9 +105,7 @@ export function InvitesPanel({ me }: { me: Me }) {
       aria-labelledby="invites-heading"
       className="flex w-full max-w-xl flex-col gap-4 rounded border border-border p-4"
     >
-      <h2 id="invites-heading" className="text-lg font-semibold">
-        Invite a new member
-      </h2>
+      <SectionHeading id="invites-heading">Invite a new member</SectionHeading>
       <p className="text-base text-muted-foreground">
         You can bring others into the IS Web — ideally people <em>already</em> woven into our larger network of
         relationships. If you're their only connection here, make it a strong one.

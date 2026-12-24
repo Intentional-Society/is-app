@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { Page } from "@/components/page";
+import { SectionHeading } from "@/components/section-heading";
 import { TextLink } from "@/components/text-link";
 import { requireUser } from "@/lib/api-server";
 import { appVersion, changelog, formatChangelogDate } from "@/lib/changelog";
@@ -50,7 +51,7 @@ export default async function AboutPage() {
       </CollapsibleSection>
 
       <section className="w-full max-w-2xl">
-        <h2 className="text-lg font-semibold">The team</h2>
+        <SectionHeading>The team</SectionHeading>
         <p className="mt-2 text-base text-muted-foreground">
           This app is built by the IS Dev Team: James, Benji, Ola, Alexis, and Blake. The code is open — read it at{" "}
           <TextLink href="https://github.com/Intentional-Society/is-app" rel="noopener noreferrer">
@@ -62,7 +63,7 @@ export default async function AboutPage() {
       </section>
 
       <section className="w-full max-w-2xl">
-        <h2 className="text-lg font-semibold">Browser support</h2>
+        <SectionHeading>Browser support</SectionHeading>
         <p className="mt-2 text-base text-muted-foreground">
           This app is built to the{" "}
           <TextLink href="https://web.dev/baseline" rel="noopener noreferrer">

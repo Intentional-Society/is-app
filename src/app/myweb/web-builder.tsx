@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { ErrorText } from "@/components/error-text";
+import { SectionHeading } from "@/components/section-heading";
 import { apiClient } from "@/lib/api";
 import type { RelationCandidate, RelationCandidatesFeed } from "@/lib/api-types";
 import { readJson } from "@/lib/read-json";
@@ -74,9 +75,7 @@ export function WebBuilder({
       data-tour="add-people"
       className="flex w-full max-w-3xl flex-col gap-3"
     >
-      <h2 id="add-people-heading" className="text-lg font-semibold">
-        Add people to your relational web
-      </h2>
+      <SectionHeading id="add-people-heading">Add people to your relational web</SectionHeading>
       {allCandidates.length > 0 ? (
         <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
           {allCandidates.map((candidate) => (

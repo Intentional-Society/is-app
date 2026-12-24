@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Page } from "@/components/page";
 import { QueryProvider } from "@/components/query-provider";
+import { SectionHeading } from "@/components/section-heading";
 import { TextLink } from "@/components/text-link";
 import { requireAdminUser, serverApiClient } from "@/lib/api-server";
 import { titleFor } from "@/lib/page-titles";
@@ -12,6 +14,19 @@ import { ButtondownSyncButtons } from "./buttondown-sync-buttons";
 
 export const metadata: Metadata = { title: titleFor("/admin") };
 
+function AdminSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex w-full max-w-xl flex-col gap-2">
+      <SectionHeading>{title}</SectionHeading>
+      {children}
+    </section>
+  );
+}
+
+function AdminLink(props: ComponentProps<typeof TextLink>) {
+  return <TextLink className="text-sm hover:no-underline" {...props} />;
+}
+
 export default async function AdminPage() {
   await requireAdminUser();
 
@@ -21,8 +36,7 @@ export default async function AdminPage() {
 
   return (
     <Page title="Admin">
-      <section className="flex w-full max-w-xl flex-col gap-2">
-        <h2 className="text-lg font-semibold">App settings</h2>
+      <AdminSection title="App settings">
         {Object.keys(appSettings).length === 0 ? (
           <p className="text-sm text-muted-foreground">No settings yet.</p>
         ) : (
@@ -30,47 +44,33 @@ export default async function AdminPage() {
             {JSON.stringify(appSettings, null, 2)}
           </pre>
         )}
-      </section>
+      </AdminSection>
 
-      <section className="flex w-full max-w-xl flex-col gap-2">
-        <h2 className="text-lg font-semibold">Programs</h2>
-        <TextLink href="/admin/programs" className="text-sm hover:no-underline">
-          Manage programs →
-        </TextLink>
-      </section>
+      <AdminSection title="Programs">
+        <AdminLink href="/admin/programs">Manage programs →</AdminLink>
+      </AdminSection>
 
-      <section className="flex w-full max-w-xl flex-col gap-2">
-        <h2 className="text-lg font-semibold">Invites</h2>
-        <TextLink href="/admin/invites" className="text-sm hover:no-underline">
-          Manage invites →
-        </TextLink>
-      </section>
+      <AdminSection title="Invites">
+        <AdminLink href="/admin/invites">Manage invites →</AdminLink>
+      </AdminSection>
 
-      <section className="flex w-full max-w-xl flex-col gap-2">
-        <h2 className="text-lg font-semibold">Members</h2>
-        <TextLink href="/admin/members" className="text-sm hover:no-underline">
-          Manage members →
-        </TextLink>
-        <TextLink href="/admin/signins" className="text-sm hover:no-underline">
-          View sign-ins →
-        </TextLink>
-      </section>
+      <AdminSection title="Members">
+        <AdminLink href="/admin/members">Manage members →</AdminLink>
+        <AdminLink href="/admin/signins">View sign-ins →</AdminLink>
+      </AdminSection>
 
       <QueryProvider>
-        <section className="flex w-full max-w-xl flex-col gap-2">
-          <h2 className="text-lg font-semibold">Web</h2>
+        <AdminSection title="Web">
           <AdminHints />
-        </section>
+        </AdminSection>
 
-        <section className="flex w-full max-w-xl flex-col gap-2">
-          <h2 className="text-lg font-semibold">Hidden accounts</h2>
+        <AdminSection title="Hidden accounts">
           <AdminHidden />
-        </section>
+        </AdminSection>
 
-        <section className="flex w-full max-w-xl flex-col gap-2">
-          <h2 className="text-lg font-semibold">Buttondown sync</h2>
+        <AdminSection title="Buttondown sync">
           <ButtondownSyncButtons />
-        </section>
+        </AdminSection>
       </QueryProvider>
     </Page>
   );

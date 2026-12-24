@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { ComponentProps, ReactNode } from "react";
 
 import { AppWordmark } from "@/components/app-wordmark";
 import { CenteredPage } from "@/components/page";
 import { RefreshOnStale } from "@/components/refresh-on-stale";
+import { SectionHeading } from "@/components/section-heading";
 import { TextLink } from "@/components/text-link";
 import { Button } from "@/components/ui/button";
 import { loadMe } from "@/lib/api-server";
@@ -36,21 +38,31 @@ function LoggedOutHome() {
   );
 }
 
-type NavCardProps = {
-  href: React.ComponentProps<typeof Link>["href"];
-  title: string;
-  description: string;
-};
+type NavCardProps = ComponentProps<typeof Link> & { title: string; description: string };
 
-function NavCard({ href, title, description }: NavCardProps) {
+function NavCard({ title, description, ...link }: NavCardProps) {
   return (
     <Link
-      href={href}
+      {...link}
       className="group flex flex-col gap-2 rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:bg-accent hover:shadow-sm"
     >
-      <h3 className="text-lg font-semibold text-card-foreground group-hover:text-accent-foreground">{title}</h3>
+      <SectionHeading as="h3" className="text-card-foreground group-hover:text-accent-foreground">
+        {title}
+      </SectionHeading>
       <p className="text-sm text-muted-foreground">{description}</p>
     </Link>
+  );
+}
+
+function HomeSection({ title, children }: { title: string; children: ReactNode }) {
+  const id = `home-${title.toLowerCase()}`;
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <SectionHeading id={id} variant="label" className="text-sm">
+        {title}
+      </SectionHeading>
+      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+    </section>
   );
 }
 
@@ -73,66 +85,36 @@ function LoggedInHome({ displayName }: { displayName: string | null }) {
       </div>
 
       <div className="flex w-full max-w-lg flex-col gap-6">
-        <section aria-label="Community" className="flex flex-col gap-3">
-          <p
-            className="font-sans text-sm font-semibold uppercase tracking-wide text-muted-foreground"
-            aria-hidden="true"
-          >
-            Community
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <NavCard href="/programs" title="Programs" description="Explore and join IS Web programs." />
-            <NavCard href="/members" title="Member directory" description="Browse and find other members." />
-            <NavCard
-              href="/intentions"
-              title="Current intentions"
-              description="See what the whole network is working toward."
-            />
-            <NavCard href="/wishes" title="Wishes" description="Share what you're wishing for and discover others'." />
-          </div>
-        </section>
+        <HomeSection title="Community">
+          <NavCard href="/programs" title="Programs" description="Explore and join IS Web programs." />
+          <NavCard href="/members" title="Member directory" description="Browse and find other members." />
+          <NavCard
+            href="/intentions"
+            title="Current intentions"
+            description="See what the whole network is working toward."
+          />
+          <NavCard href="/wishes" title="Wishes" description="Share what you're wishing for and discover others'." />
+        </HomeSection>
 
-        <section aria-label="Personal" className="flex flex-col gap-3">
-          <p
-            className="font-sans text-sm font-semibold uppercase tracking-wide text-muted-foreground"
-            aria-hidden="true"
-          >
-            Personal
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <NavCard href="/myweb" title="My web" description="Build your relational map by adding connections!" />
-            <NavCard href="/me" title="My page" description="Edit your profile and app settings." />
-          </div>
-        </section>
+        <HomeSection title="Personal">
+          <NavCard href="/myweb" title="My web" description="Build your relational map by adding connections!" />
+          <NavCard href="/me" title="My page" description="Edit your profile and app settings." />
+        </HomeSection>
 
-        <section aria-label="System" className="flex flex-col gap-3">
-          <p
-            className="font-sans text-sm font-semibold uppercase tracking-wide text-muted-foreground"
-            aria-hidden="true"
-          >
-            System
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <NavCard
-              href="/invites"
-              title="Invite a friend"
-              description="Generate an invite code to bring someone into the network."
-            />
-            <a
-              href="https://docs.google.com/forms/d/e/1FAIpQLScXhdSxbQ3LxjiYhqN2fmuyy66SK292rTYEZV3QaHgzn1eVjA/viewform?usp=dialog"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex flex-col gap-2 rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:bg-accent hover:shadow-sm"
-            >
-              <h3 className="text-lg font-semibold text-card-foreground group-hover:text-accent-foreground">
-                Give Feedback
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                Share your thoughts, suggestions, or report issues with the app.
-              </p>
-            </a>
-          </div>
-        </section>
+        <HomeSection title="System">
+          <NavCard
+            href="/invites"
+            title="Invite a friend"
+            description="Generate an invite code to bring someone into the network."
+          />
+          <NavCard
+            href="https://docs.google.com/forms/d/e/1FAIpQLScXhdSxbQ3LxjiYhqN2fmuyy66SK292rTYEZV3QaHgzn1eVjA/viewform?usp=dialog"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Give Feedback"
+            description="Share your thoughts, suggestions, or report issues with the app."
+          />
+        </HomeSection>
       </div>
     </main>
   );

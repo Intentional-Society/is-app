@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { SectionHeading } from "@/components/section-heading";
 import { titleFor } from "@/lib/page-titles";
 
 export const metadata: Metadata = { title: titleFor("/colors") };
@@ -28,7 +29,7 @@ export default function ColorsPage() {
 function Palette({ label }: { label: string }) {
   return (
     <section className="rounded-lg border border-border bg-background p-6 text-foreground">
-      <h2 className="mb-6 text-lg font-semibold">{label}</h2>
+      <SectionHeading className="mb-6">{label}</SectionHeading>
 
       <Group title="Surfaces">
         <Pair name="background" fgName="foreground" />
@@ -58,7 +59,9 @@ function Palette({ label }: { label: string }) {
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-6 last:mb-0">
-      <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+      <SectionHeading as="h3" variant="label" className="mb-3 text-sm">
+        {title}
+      </SectionHeading>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">{children}</div>
     </div>
   );
@@ -67,7 +70,9 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 function BlockGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-6 last:mb-0">
-      <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+      <SectionHeading as="h3" variant="label" className="mb-3 text-sm">
+        {title}
+      </SectionHeading>
       {children}
     </div>
   );

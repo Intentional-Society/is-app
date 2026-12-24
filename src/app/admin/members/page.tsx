@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { Page } from "@/components/page";
+import { SectionHeading } from "@/components/section-heading";
 import { requireAdminUser } from "@/lib/api-server";
 import { titleFor } from "@/lib/page-titles";
 
@@ -17,7 +18,7 @@ export default async function AdminMembersPage() {
       <MembersAdminPanel currentUserId={admin.id} />
 
       <section className="flex w-full max-w-xl flex-col gap-2">
-        <h2 className="text-lg font-semibold">Email addresses</h2>
+        <SectionHeading>Email addresses</SectionHeading>
         <MemberEmailsPanel />
       </section>
     </Page>

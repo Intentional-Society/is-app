@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -69,7 +70,7 @@ export function ProgramsAdmin() {
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
       <section className="flex flex-col gap-3 rounded border border-border p-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">New program</h2>
+        <SectionHeading variant="label">New program</SectionHeading>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="program-name">Name</Label>
           <Input
@@ -117,7 +118,7 @@ export function ProgramsAdmin() {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">All programs</h2>
+        <SectionHeading variant="label">All programs</SectionHeading>
         {programsQuery.isPending ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : programsQuery.isError ? (

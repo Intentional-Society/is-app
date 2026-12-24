@@ -7,6 +7,7 @@ import type { CSSProperties } from "react";
 import { useState } from "react";
 
 import { initials } from "@/components/avatar";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -218,9 +219,9 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
 
       {!query.isPending && !query.isError && pastWishes.length > 0 && (
         <section className="flex flex-col gap-4" aria-labelledby="past-wishes-heading">
-          <h2 id="past-wishes-heading" className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          <SectionHeading variant="label" id="past-wishes-heading" className="text-sm">
             Past / Fulfilled Wishes
-          </h2>
+          </SectionHeading>
           <ul className="grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">
             {pastWishes.map((wish, i) => (
               <WishItem

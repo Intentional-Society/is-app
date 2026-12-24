@@ -1,5 +1,6 @@
 import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
 
+import { SectionHeading } from "@/components/section-heading";
 import { serverApiClient } from "@/lib/api-server";
 
 import { MessageBox } from "./message-box";
@@ -29,7 +30,9 @@ export async function MessageBoxSection({ programId }: { programId: string }) {
 export function MessageBoxFallback() {
   return (
     <section aria-busy="true" className={MESSAGE_BOX_CARD_CLASSNAME}>
-      <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Message box</h3>
+      <SectionHeading as="h3" variant="label">
+        Message box
+      </SectionHeading>
       <p className="text-sm text-muted-foreground">Loading…</p>
     </section>
   );

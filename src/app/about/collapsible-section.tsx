@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { SectionHeading } from "@/components/section-heading";
+
 // A native <details>, closed by default, with no client JS. The title stays an
 // <h2> inside the <summary>. `accessory` renders beside the title.
 export function CollapsibleSection({
@@ -15,7 +17,7 @@ export function CollapsibleSection({
     <details className="group w-full max-w-2xl rounded-xl bg-popover text-popover-foreground ring-1 ring-foreground/10">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-4 [&::-webkit-details-marker]:hidden">
         <div className="flex items-center gap-4">
-          <h2 className="text-lg font-semibold">{title}</h2>
+          <SectionHeading>{title}</SectionHeading>
           {accessory}
         </div>
         <svg

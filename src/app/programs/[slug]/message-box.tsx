@@ -8,6 +8,7 @@ import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -46,9 +47,9 @@ export function MessageBox({ programId }: { programId: string }) {
 
   return (
     <section className={MESSAGE_BOX_CARD_CLASSNAME} aria-labelledby="message-box-heading">
-      <h3 id="message-box-heading" className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
+      <SectionHeading as="h3" variant="label" id="message-box-heading">
         Message box
-      </h3>
+      </SectionHeading>
       {/* When a refetch fails, keep showing the last good data (so an Undo that is
           still counting down never disappears from under the admin) and say so. */}
       <ErrorText>

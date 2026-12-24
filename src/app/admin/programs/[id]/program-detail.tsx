@@ -9,6 +9,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -146,7 +147,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
       <section className="flex flex-col gap-3 rounded border border-border p-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Details</h2>
+        <SectionHeading variant="label">Details</SectionHeading>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="program-name">Name</Label>
           <Input
@@ -218,7 +219,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
       </section>
 
       <section className="flex flex-col gap-3 rounded border border-border p-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Visibility</h2>
+        <SectionHeading variant="label">Visibility</SectionHeading>
         <div className="flex flex-col gap-2 text-sm">
           <div className="flex items-center justify-between gap-3">
             <span>
@@ -262,9 +263,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
       <ProgramFeaturesPanel programId={program.id} />
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
-          Participants ({program.participants.length})
-        </h2>
+        <SectionHeading variant="label">Participants ({program.participants.length})</SectionHeading>
         <MemberTypeahead
           label="Add a participant"
           triggerLabel="Pick a member…"
@@ -304,7 +303,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
       </section>
 
       <section className="flex flex-col gap-3 rounded border border-destructive/40 p-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Delete program</h2>
+        <SectionHeading variant="label">Delete program</SectionHeading>
         <p className="text-sm text-muted-foreground">
           {hasParticipants
             ? "Remove every participant before deleting. Programs in real use will get a dedicated retire flow later."
