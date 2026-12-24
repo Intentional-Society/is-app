@@ -3,7 +3,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import { type AccessInput, eventVisibilityToKeys } from "@/lib/access";
 import type { EventVisibility } from "@/lib/events";
-import type { IVDecisionSummary, IVEventSummary, IVPersonRef } from "@/lib/iv/types";
+import type { IVDecisionSummary, IVEventSummary } from "@/lib/iv/types";
 
 import { db } from "../db";
 import { events, profiles } from "../schema";
@@ -100,21 +100,43 @@ export async function loadIVEvent(programId: string, eventId: string): Promise<I
   return row;
 }
 
-export function mapDecision(
+const mapDecision = (
   viewer: ResolvedIVViewer,
-  row: typeof ivDecisions.$inferSelect,
-  createdBy: IVPersonRef | null,
-): IVDecisionSummary {
-  return {
-    id: row.id,
-    summary: row.summary,
-    rationale: row.rationale,
-    decidedAt: row.decidedAt.toISOString(),
-    eventId: row.eventId,
-    taggedEntityIds: row.taggedEntityIds,
-    access: ivAccessOf(viewer, row.visibleTo),
-    createdBy,
-  };
+  decision: typeof ivDecisions.$inferSelect,
+  author: { displayName: string | null; slug: string | null } | null,
+): IVDecisionSummary => ({
+  id: decision.id,
+  summary: decision.summary,
+  rationale: decision.rationale,
+  decidedAt: decision.decidedAt.toISOString(),
+  eventId: decision.eventId,
+  taggedEntityIds: decision.taggedEntityIds,
+  access: ivAccessOf(viewer, decision.visibleTo),
+  createdBy: decision.createdBy
+    ? { id: decision.createdBy, displayName: author?.displayName ?? null, slug: author?.slug ?? null }
+    : null,
+});
+
+// The newest decisions the viewer may see, or only those tagged with a space.
+export async function listDecisions(
+  viewer: ResolvedIVViewer,
+  programId: string,
+  { limit, entityId }: { limit: number; entityId?: string },
+): Promise<IVDecisionSummary[]> {
+  const rows = await db
+    .select({ decision: ivDecisions, author: { displayName: profiles.displayName, slug: profiles.slug } })
+    .from(ivDecisions)
+    .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
+    .where(
+      and(
+        eq(ivDecisions.programId, programId),
+        entityId === undefined ? undefined : sql`${entityId}::uuid = ANY(${ivDecisions.taggedEntityIds})`,
+        ivVisibleTo(viewer, ivDecisions),
+      ),
+    )
+    .orderBy(desc(ivDecisions.decidedAt))
+    .limit(limit);
+  return rows.map(({ decision, author }) => mapDecision(viewer, decision, author));
 }
 
 export async function listIVEventsAndDecisions(viewer: ResolvedIVViewer): Promise<{
@@ -125,33 +147,11 @@ export async function listIVEventsAndDecisions(viewer: ResolvedIVViewer): Promis
     return { events: [], decisions: [] };
   }
 
-  const eventRows = await selectIVEvents()
-    .where(visibleIVEvents(viewer, viewer.programId))
-    .orderBy(desc(events.startsAt))
-    .limit(50);
-  const visibleEvents = eventRows.map(mapIVEvent);
-
-  const decisionRows = await db
-    .select({
-      decision: ivDecisions,
-      authorDisplayName: profiles.displayName,
-      authorSlug: profiles.slug,
-    })
-    .from(ivDecisions)
-    .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
-    .where(and(eq(ivDecisions.programId, viewer.programId), ivVisibleTo(viewer, ivDecisions)))
-    .orderBy(desc(ivDecisions.decidedAt))
-    .limit(50);
-
-  const decisions = decisionRows.map(({ decision, authorDisplayName, authorSlug }) =>
-    mapDecision(
-      viewer,
-      decision,
-      decision.createdBy ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug } : null,
-    ),
-  );
-
-  return { events: visibleEvents, decisions };
+  const [eventRows, decisions] = await Promise.all([
+    selectIVEvents().where(visibleIVEvents(viewer, viewer.programId)).orderBy(desc(events.startsAt)).limit(50),
+    listDecisions(viewer, viewer.programId, { limit: 50 }),
+  ]);
+  return { events: eventRows.map(mapIVEvent), decisions };
 }
 
 const MAX_TITLE_LENGTH = 200;
@@ -336,14 +336,6 @@ export async function isIVEventId(programId: string, eventId: string): Promise<b
   return Boolean(row);
 }
 
-async function loadPersonRef(profileId: string): Promise<IVPersonRef> {
-  const [row] = await db
-    .select({ id: profiles.id, displayName: profiles.displayName, slug: profiles.slug })
-    .from(profiles)
-    .where(eq(profiles.id, profileId));
-  return row ?? { id: profileId, displayName: null, slug: null };
-}
-
 export async function createIVDecision(
   viewer: ResolvedIVViewer,
   input: CreateIVDecisionInput,
@@ -388,6 +380,9 @@ export async function createIVDecision(
     })
     .returning();
 
-  const author = await loadPersonRef(viewer.userId);
+  const [author] = await db
+    .select({ displayName: profiles.displayName, slug: profiles.slug })
+    .from(profiles)
+    .where(eq(profiles.id, viewer.userId));
   return { decision: mapDecision(viewer, created, author) };
 }

@@ -10,8 +10,8 @@ import { events, profilePrograms, profiles } from "../schema";
 import { ivVisibleTo, type ResolvedIVViewer } from "./access";
 import { type ComputedEntityFinancialsMap, computeEntityFinancials } from "./balances";
 import { countMembersByEntityIds, toEntitySummary } from "./entities";
-import { mapDecision, mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
-import { ivDecisions, ivEntities, ivProfileExtensions } from "./schema";
+import { listDecisions, mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
+import { ivEntities, ivProfileExtensions } from "./schema";
 
 async function computeAtAGlanceWithFinancials(
   programId: string,
@@ -126,17 +126,7 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
   const displayEntities = (myEntitiesRows.length > 0 ? myEntitiesRows : visibleEntities).slice(0, 6);
   const memberCounts = await countMembersByEntityIds(displayEntities.map((e) => e.id));
 
-  const decisionRows = await db
-    .select({
-      decision: ivDecisions,
-      authorDisplayName: profiles.displayName,
-      authorSlug: profiles.slug,
-    })
-    .from(ivDecisions)
-    .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
-    .where(and(eq(ivDecisions.programId, viewer.programId), ivVisibleTo(viewer, ivDecisions)))
-    .orderBy(desc(ivDecisions.decidedAt))
-    .limit(5);
+  const recentDecisions = await listDecisions(viewer, viewer.programId, { limit: 5 });
 
   const eventRows = await selectIVEvents()
     .where(and(visibleIVEvents(viewer, viewer.programId), gte(events.startsAt, sql`now()`)))
@@ -158,13 +148,7 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
     stats,
     dashboardWidgets,
     myEntities: displayEntities.map((e) => toEntitySummary(viewer, e, financials, memberCounts.get(e.id) ?? 0)),
-    recentDecisions: decisionRows.map(({ decision, authorDisplayName, authorSlug }) =>
-      mapDecision(
-        viewer,
-        decision,
-        decision.createdBy ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug } : null,
-      ),
-    ),
+    recentDecisions,
     upcomingEvents: eventRows.map(mapIVEvent),
   };
 }

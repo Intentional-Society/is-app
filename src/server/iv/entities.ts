@@ -30,8 +30,8 @@ import {
   type ResolvedIVViewer,
 } from "./access";
 import { type ComputedEntityFinancialsMap, computeEntityFinancials } from "./balances";
-import { mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
-import { ivDecisions, ivEntities, ivEntityMembers, ivEntityRelations, ivEntityVersions, ivEvents } from "./schema";
+import { listDecisions, mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
+import { ivEntities, ivEntityMembers, ivEntityRelations, ivEntityVersions, ivEvents } from "./schema";
 
 export type ListEntitiesFilter = {
   viewer: ResolvedIVViewer;
@@ -246,7 +246,7 @@ export async function getIVEntityBySlug(
 
   if (!row || !canSeeIV(viewer, row)) return { error: "not_found" };
 
-  const [memberRows, relationRows, decisionRows, eventRows, financials] = await Promise.all([
+  const [memberRows, relationRows, decisions, eventRows, financials] = await Promise.all([
     db
       .select({
         id: profiles.id,
@@ -262,23 +262,7 @@ export async function getIVEntityBySlug(
       .select()
       .from(ivEntityRelations)
       .where(or(eq(ivEntityRelations.sourceEntityId, row.id), eq(ivEntityRelations.targetEntityId, row.id))),
-    db
-      .select({
-        decision: ivDecisions,
-        authorDisplayName: profiles.displayName,
-        authorSlug: profiles.slug,
-      })
-      .from(ivDecisions)
-      .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
-      .where(
-        and(
-          eq(ivDecisions.programId, viewer.programId),
-          sql`${row.id}::uuid = ANY(${ivDecisions.taggedEntityIds})`,
-          ivVisibleTo(viewer, ivDecisions),
-        ),
-      )
-      .orderBy(desc(ivDecisions.decidedAt))
-      .limit(20),
+    listDecisions(viewer, viewer.programId, { limit: 20, entityId: row.id }),
     selectIVEvents()
       .where(and(visibleIVEvents(viewer, viewer.programId), sql`${row.id}::uuid = ANY(${ivEvents.taggedEntityIds})`))
       .orderBy(desc(events.startsAt))
@@ -338,18 +322,7 @@ export async function getIVEntityBySlug(
         joinedAt: m.joinedAt.toISOString(),
       })),
       relations,
-      decisions: decisionRows.map(({ decision, authorDisplayName, authorSlug }) => ({
-        id: decision.id,
-        summary: decision.summary,
-        rationale: decision.rationale,
-        decidedAt: decision.decidedAt.toISOString(),
-        eventId: decision.eventId,
-        taggedEntityIds: decision.taggedEntityIds,
-        access: ivAccessOf(viewer, decision.visibleTo),
-        createdBy: decision.createdBy
-          ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug }
-          : null,
-      })),
+      decisions,
       events: eventRows.map(mapIVEvent),
       canEdit: canEditEntity({
         role: callerMember?.role ?? null,
