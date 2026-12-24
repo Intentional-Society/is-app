@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
+import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import { IV_ROLES, type IVAdminMemberRow, type IVRole } from "@/lib/iv/types";
 import { createWidget, IV_WIDGET_CATALOG, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { memberHref } from "@/lib/member-href";
@@ -47,6 +48,7 @@ export function IVAdminPanel({
   const { data } = useQuery({
     queryKey: ADMIN_MEMBERS_KEY,
     queryFn: async () => readJson(await apiClient.api.iv.treasury.admin.members.$get(), "iv admin members"),
+    staleTime: HYDRATED_STALE_TIME,
     initialData: { members: initialMembers },
   });
 
