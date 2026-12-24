@@ -1,17 +1,11 @@
 import { expect, test } from "./helpers/fixtures";
 
-// Page titles (#425): the layout template, some static titles, the home
-// page's bare default, and a generateMetadata title.
+// Page titles (#425): one page per way a title is set. page-titles.test.ts
+// covers the names themselves.
 test.describe("page titles", () => {
-  test("public pages carry distinct, prefixed titles", async ({ page }) => {
+  test("a public page carries a prefixed title", async ({ page }) => {
     await page.goto("/signin");
     await expect(page).toHaveTitle("IS Web: Sign in");
-
-    await page.goto("/signup");
-    await expect(page).toHaveTitle("IS Web: Sign up");
-
-    await page.goto("/forgot-password");
-    await expect(page).toHaveTitle("IS Web: Forgot password");
   });
 
   test.describe("signed in", () => {
@@ -25,9 +19,6 @@ test.describe("page titles", () => {
 
       await page.goto("/members");
       await expect(page).toHaveTitle("IS Web: Member directory");
-
-      await page.goto("/intentions");
-      await expect(page).toHaveTitle("IS Web: Current intentions");
 
       // The seeded members are hidden and 404, so this asserts the not-found
       // title, which still proves generateMetadata sets it.

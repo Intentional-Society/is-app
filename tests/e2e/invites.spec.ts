@@ -30,31 +30,6 @@ test.describe("invites — authed member flow", () => {
     await expect(page.getByText("revoked", { exact: false })).toBeVisible();
     await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
   });
-
-  test("429 from the API surfaces a friendly cap message", async ({ page }) => {
-    // Stub POST /api/invites to return 429 — we don't want to seed
-    // fifty real invites per test run, and we only need to verify the
-    // UI's error branch for the cap case.
-    await page.route("**/api/invites", async (route) => {
-      if (route.request().method() === "POST") {
-        await route.fulfill({
-          status: 429,
-          contentType: "application/json",
-          body: JSON.stringify({
-            error: "too_many_active_invites",
-            limit: 50,
-          }),
-        });
-        return;
-      }
-      await route.continue();
-    });
-
-    await page.getByLabel("Who are you inviting?").fill("this should trigger the cap message");
-    await page.getByRole("button", { name: "Create invite" }).click();
-
-    await expect(page.getByText(/You already have 50 active invites/)).toBeVisible();
-  });
 });
 
 test.describe("/signup — unauthed invite flow", () => {

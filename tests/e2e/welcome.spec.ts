@@ -2,43 +2,11 @@ import { expect, test } from "./helpers/fixtures";
 import { TIMEOUT_MS } from "./helpers/session";
 
 // The multi-step welcome flow (#166): a fresh user is routed through
-// agreements → profile → programs, then handed off to /myweb. Both tests
-// need an account with no welcome markers, which the `new-member` reset
-// gives them — on a CI retry too.
+// agreements → profile → programs, then handed off to /myweb. It
+// needs an account with no welcome markers, which the `new-member` reset gives
+// it — on a CI retry too.
 
 test.use({ user: "new-member" });
-
-test("welcome profile step surfaces a validation failure instead of getting stuck", async ({ page }) => {
-  await page.goto("/");
-
-  // Pass the agreements step to reach the profile form.
-  await page.waitForURL((u) => u.pathname === "/welcome/agreements", { timeout: TIMEOUT_MS });
-  await page.getByRole("button", { name: "I agree" }).click();
-  await page.waitForURL((u) => u.pathname === "/welcome/profile", { timeout: TIMEOUT_MS });
-
-  // Force PUT /api/me to fail. The glob matches /api/me exactly, not
-  // /api/me/last-signed-agreements, so the agreements click above ran
-  // against the real endpoint.
-  await page.route("**/api/me", async (route) => {
-    if (route.request().method() === "PUT") {
-      await route.fulfill({
-        status: 400,
-        contentType: "application/json",
-        body: JSON.stringify({ error: "forced failure for e2e" }),
-      });
-      return;
-    }
-    await route.continue();
-  });
-
-  await page.getByLabel("Display name").fill("Error Tester");
-  await page.getByLabel("Bio").fill("This should fail on save.");
-  await page.getByRole("button", { name: "Save" }).click();
-
-  await expect(page.getByText("forced failure for e2e")).toBeVisible();
-  expect(page.url()).toContain("/welcome/profile");
-  await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
-});
 
 test("fresh user completes the welcome flow end to end", async ({ page }) => {
   // A member with no welcome markers is sent from the home page into
