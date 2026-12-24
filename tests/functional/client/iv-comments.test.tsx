@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => {
@@ -52,6 +52,19 @@ it("keeps a half-written comment when a reply is posted", async () => {
   await waitFor(() => expect(screen.queryByPlaceholderText("Write a reply…")).toBeNull());
   expect($post).toHaveBeenCalledWith({ json: expect.objectContaining({ parentCommentId: "c1", body: "Agreed" }) });
   expect(draft()).toHaveValue("Still thinking");
+});
+
+it("keeps a half-written reply when refreshing the comments fails", async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+  fireEvent.change(screen.getByPlaceholderText("Write a reply…"), { target: { value: "Agreed" } });
+  // Posting a comment refreshes the list.
+  $get.mockResolvedValue(reply({}, 500));
+  fireEvent.change(draft(), { target: { value: "Hello" } });
+  fireEvent.click(screen.getByRole("button", { name: "Post Comment" }));
+  await waitFor(() => expect($get).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(draft()).toHaveValue(""));
+  await act(() => new Promise((resolve) => setTimeout(resolve)));
+  expect(screen.getByPlaceholderText("Write a reply…")).toHaveValue("Agreed");
 });
 
 it("shows a reply whose parent is hidden from the viewer", async () => {

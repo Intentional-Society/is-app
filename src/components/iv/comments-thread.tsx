@@ -99,7 +99,7 @@ export function CommentsThread({
       <ErrorText>{deleteMutation.error?.message}</ErrorText>
       {isPending ? (
         <HelperText>Loading discussion…</HelperText>
-      ) : isError ? (
+      ) : isError && !data ? (
         <ErrorText>Could not load comments.</ErrorText>
       ) : topLevel.length === 0 ? (
         <HelperText>No comments yet.</HelperText>
