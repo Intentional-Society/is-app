@@ -92,6 +92,20 @@ describe("RelatingDialog — rating a member", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("takes 1–4 as shortcuts, but leaves browser shortcuts like Ctrl+1 alone", async () => {
+    $put.mockResolvedValue(reply({ ok: true }));
+    const { onClose } = renderDialog({ id: "m1", displayName: "Ada" });
+    for (const modifier of ["ctrlKey", "metaKey", "altKey"]) {
+      // fireEvent returns false when a handler prevented the default.
+      expect(fireEvent.keyDown(window, { key: "1", [modifier]: true })).toBe(true);
+    }
+    expect($put).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: "2" });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect($put).toHaveBeenCalledExactlyOnceWith({ param: { relateeId: "m1" }, json: { value: 2 } });
+  });
+
   it("clears a failure when the dialog closes, so the next member starts clean", async () => {
     $put.mockResolvedValue(reply({}, 500));
     renderWithQuery(<OneDialog />);

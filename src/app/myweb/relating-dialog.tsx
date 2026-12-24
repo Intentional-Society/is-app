@@ -138,6 +138,8 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
       if (e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
         return;
       }
+      // Ctrl+1 and Cmd+1 switch browser tabs.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       // Like the button, only when there's a relationship to remove.
       if (e.key === "0" && target.currentValue != null) {
         e.preventDefault();
