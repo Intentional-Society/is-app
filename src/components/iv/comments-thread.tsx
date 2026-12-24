@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
@@ -14,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import type { IVCommentItem, IVCommentTargetType } from "@/lib/iv/types";
 import { memberHref } from "@/lib/member-href";
+import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 
 export function CommentsThread({
@@ -68,10 +70,8 @@ export function CommentsThread({
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) =>
-      readJson(await apiClient.api.iv.comments[":id"].$delete({ param: { id } }), "iv/comments"),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey });
-    },
+      readJson(await apiClient.api.iv.comments[":id"].$delete({ param: { id } }), "Couldn't delete the comment."),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   });
 
   const comments: IVCommentItem[] = data?.comments ?? [];
@@ -91,10 +91,11 @@ export function CommentsThread({
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold text-card-foreground">{heading}</h3>
         <HelperText as="span" size="xs">
-          {comments.length} comments
+          {plural(comments.length, "comment")}
         </HelperText>
       </div>
 
+      <ErrorText>{deleteMutation.error?.message}</ErrorText>
       {isPending ? (
         <HelperText>Loading discussion…</HelperText>
       ) : isError ? (
@@ -132,15 +133,16 @@ export function CommentsThread({
                       </Button>
                     ) : null}
                     {comment.canDelete ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
+                      <ConfirmButton
+                        label="Delete"
+                        confirmLabel={replies.length > 0 ? "Delete with its replies" : "Confirm delete"}
+                        pendingLabel="Deleting…"
+                        pending={deleteMutation.isPending}
+                        onConfirm={() => deleteMutation.mutateAsync(comment.id)}
                         size="xs"
-                        disabled={deleteMutation.isPending}
-                        onClick={() => deleteMutation.mutate(comment.id)}
-                      >
-                        Delete
-                      </Button>
+                        triggerVariant="ghost"
+                        cancelVariant="ghost"
+                      />
                     ) : null}
                   </div>
                 </div>
@@ -159,15 +161,16 @@ export function CommentsThread({
                             </HelperText>
                           </div>
                           {reply.canDelete ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
+                            <ConfirmButton
+                              label="Delete"
+                              confirmLabel="Confirm delete"
+                              pendingLabel="Deleting…"
+                              pending={deleteMutation.isPending}
+                              onConfirm={() => deleteMutation.mutateAsync(reply.id)}
                               size="xs"
-                              disabled={deleteMutation.isPending}
-                              onClick={() => deleteMutation.mutate(reply.id)}
-                            >
-                              Delete
-                            </Button>
+                              triggerVariant="ghost"
+                              cancelVariant="ghost"
+                            />
                           ) : null}
                         </div>
                         <p className="whitespace-pre-wrap text-sm text-foreground">{reply.body}</p>
