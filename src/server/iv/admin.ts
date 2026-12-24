@@ -6,16 +6,13 @@ import { createWidget, type IVWidgetType } from "@/lib/iv/widgets";
 import { attachAvatarUrls } from "../avatars";
 import { isParticipantOf } from "../conditions";
 import { db } from "../db";
+import { addParticipant } from "../programs";
 import { profilePrograms, profiles } from "../schema";
-import type { ResolvedIVViewer } from "./access";
+import { isActiveParticipant, type ResolvedIVViewer } from "./access";
 import { ivEntities, ivEntityVersions, ivProfileExtensions } from "./schema";
 
-export async function listIVAdminMembers(
-  viewer: ResolvedIVViewer,
-): Promise<{ members: IVAdminMemberRow[] } | { error: "forbidden" | "not_configured" }> {
-  if (!viewer.isIVAdmin) return { error: "forbidden" };
-  if (!viewer.programId) return { error: "not_configured" };
-
+// IV's participants with their role, by name; or just one of them.
+async function loadMembers(programId: string, profileId?: string): Promise<IVAdminMemberRow[]> {
   const rows = await db
     .select({
       id: profiles.id,
@@ -35,140 +32,60 @@ export async function listIVAdminMembers(
         eq(ivProfileExtensions.programId, profilePrograms.programId),
       ),
     )
-    .where(isParticipantOf(viewer.programId))
+    .where(and(isParticipantOf(programId), profileId ? eq(profiles.id, profileId) : undefined))
     .orderBy(asc(profiles.displayName), asc(profilePrograms.assignedAt));
 
-  const withAvatars = await attachAvatarUrls(rows);
-  return {
-    members: withAvatars.map((row) => ({
-      id: row.id,
-      displayName: row.displayName,
-      slug: row.slug,
-      avatarUrl: row.avatarUrl,
-      ivRole: (row.ivRole === "admin" ? "admin" : "member") as IVRole,
-      headline: row.headline ?? null,
-      assignedAt: row.assignedAt.toISOString(),
-    })),
-  };
+  return (await attachAvatarUrls(rows)).map((row) => ({
+    id: row.id,
+    displayName: row.displayName,
+    slug: row.slug,
+    avatarUrl: row.avatarUrl,
+    ivRole: row.ivRole === "admin" ? "admin" : "member",
+    headline: row.headline,
+    assignedAt: row.assignedAt.toISOString(),
+  }));
 }
 
-async function fetchSingleIVAdminMember(programId: string, profileId: string): Promise<IVAdminMemberRow | null> {
-  const [row] = await db
-    .select({
-      id: profiles.id,
-      displayName: profiles.displayName,
-      slug: profiles.slug,
-      avatarPath: profiles.avatarPath,
-      ivRole: ivProfileExtensions.ivRole,
-      headline: ivProfileExtensions.headline,
-      assignedAt: profilePrograms.assignedAt,
-    })
-    .from(profilePrograms)
-    .innerJoin(profiles, eq(profiles.id, profilePrograms.profileId))
-    .leftJoin(
-      ivProfileExtensions,
-      and(
-        eq(ivProfileExtensions.profileId, profilePrograms.profileId),
-        eq(ivProfileExtensions.programId, profilePrograms.programId),
-      ),
-    )
-    .where(and(isParticipantOf(programId), eq(profilePrograms.profileId, profileId)));
-
-  if (!row) return null;
-  const [withAvatar] = await attachAvatarUrls([row]);
-  return {
-    id: withAvatar.id,
-    displayName: withAvatar.displayName,
-    slug: withAvatar.slug,
-    avatarUrl: withAvatar.avatarUrl,
-    ivRole: (withAvatar.ivRole === "admin" ? "admin" : "member") as IVRole,
-    headline: withAvatar.headline ?? null,
-    assignedAt: withAvatar.assignedAt.toISOString(),
-  };
-}
-
-export async function enrollIVMember(
+export async function listIVAdminMembers(
   viewer: ResolvedIVViewer,
-  input: { profileId: string; ivRole: IVRole; headline?: string | null },
-): Promise<{ member: IVAdminMemberRow } | { error: "forbidden" | "not_configured" | "not_found" }> {
+): Promise<{ members: IVAdminMemberRow[] } | { error: "forbidden" | "not_configured" }> {
   if (!viewer.isIVAdmin) return { error: "forbidden" };
   if (!viewer.programId) return { error: "not_configured" };
-
-  const [profile] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, input.profileId));
-  if (!profile) return { error: "not_found" };
-
-  await db
-    .insert(profilePrograms)
-    .values({
-      profileId: input.profileId,
-      programId: viewer.programId,
-    })
-    .onConflictDoUpdate({
-      target: [profilePrograms.profileId, profilePrograms.programId],
-      set: { leftAt: null },
-    });
-
-  const cleanHeadline = input.headline !== undefined ? input.headline?.trim() || null : undefined;
-
-  await db
-    .insert(ivProfileExtensions)
-    .values({
-      profileId: input.profileId,
-      programId: viewer.programId,
-      ivRole: input.ivRole,
-      ...(cleanHeadline !== undefined ? { headline: cleanHeadline } : {}),
-    })
-    .onConflictDoUpdate({
-      target: [ivProfileExtensions.profileId, ivProfileExtensions.programId],
-      set: {
-        ivRole: input.ivRole,
-        ...(cleanHeadline !== undefined ? { headline: cleanHeadline } : {}),
-        updatedAt: new Date(),
-      },
-    });
-
-  const member = await fetchSingleIVAdminMember(viewer.programId, input.profileId);
-  if (!member) return { error: "not_found" };
-  return { member };
+  return { members: await loadMembers(viewer.programId) };
 }
 
+type MemberRole = { ivRole: IVRole; headline?: string | null };
+
+// Changes a participant's role. An omitted headline is left as it is.
 export async function updateIVMemberRole(
   viewer: ResolvedIVViewer,
   profileId: string,
-  input: { ivRole: IVRole; headline?: string | null },
+  { ivRole, headline }: MemberRole,
 ): Promise<{ member: IVAdminMemberRow } | { error: "forbidden" | "not_configured" | "not_found" }> {
   if (!viewer.isIVAdmin) return { error: "forbidden" };
-  if (!viewer.programId) return { error: "not_configured" };
+  const { programId } = viewer;
+  if (!programId) return { error: "not_configured" };
+  if (!(await isActiveParticipant(programId, profileId))) return { error: "not_found" };
 
-  const [membership] = await db
-    .select({ profileId: profilePrograms.profileId })
-    .from(profilePrograms)
-    .where(and(isParticipantOf(viewer.programId), eq(profilePrograms.profileId, profileId)));
-
-  if (!membership) return { error: "not_found" };
-
-  const cleanHeadline = input.headline !== undefined ? input.headline?.trim() || null : undefined;
-
+  const role = { ivRole, ...(headline === undefined ? {} : { headline }) };
   await db
     .insert(ivProfileExtensions)
-    .values({
-      profileId,
-      programId: viewer.programId,
-      ivRole: input.ivRole,
-      ...(cleanHeadline !== undefined ? { headline: cleanHeadline } : {}),
-    })
-    .onConflictDoUpdate({
-      target: [ivProfileExtensions.profileId, ivProfileExtensions.programId],
-      set: {
-        ivRole: input.ivRole,
-        ...(cleanHeadline !== undefined ? { headline: cleanHeadline } : {}),
-        updatedAt: new Date(),
-      },
-    });
-
-  const member = await fetchSingleIVAdminMember(viewer.programId, profileId);
-  if (!member) return { error: "not_found" };
+    .values({ profileId, programId, ...role })
+    .onConflictDoUpdate({ target: [ivProfileExtensions.profileId, ivProfileExtensions.programId], set: role });
+  const [member] = await loadMembers(programId, profileId);
   return { member };
+}
+
+// Adds someone to the program, or finds them in it, and gives them the role.
+export async function enrollIVMember(
+  viewer: ResolvedIVViewer,
+  { profileId, ...role }: MemberRole & { profileId: string },
+): ReturnType<typeof updateIVMemberRole> {
+  if (!viewer.isIVAdmin) return { error: "forbidden" };
+  if (!viewer.programId) return { error: "not_configured" };
+  const added = await addParticipant(viewer.programId, profileId);
+  if ("error" in added && added.error !== "already_member") return { error: "not_found" };
+  return updateIVMemberRole(viewer, profileId, role);
 }
 
 export async function injectWidgetGlobally(
