@@ -256,15 +256,13 @@ export async function attachIVDocumentFile(
 
   const storagePath = await uploadCommonsFile(viewer.programId, row.id, file.name, file.bytes, file.type);
 
-  const lowerName = file.name.toLowerCase();
-  const isTextMarkdown = lowerName.endsWith(".md") || lowerName.endsWith(".txt");
-  const shouldPopulateMarkdown = isTextMarkdown && row.markdownContent.trim() === "";
-
   const updates: Partial<typeof ivDocuments.$inferInsert> = { storagePath };
-  if (shouldPopulateMarkdown) {
-    updates.markdownContent = new TextDecoder("utf-8").decode(file.bytes);
+  if (/\.(md|txt)$/i.test(file.name) && row.markdownContent.trim() === "") {
+    const markdown = new TextDecoder("utf-8").decode(file.bytes);
+    // A NUL means it isn't UTF-8 (Windows tools write UTF-16), and Postgres text
+    // can't hold one.
+    if (!markdown.includes("\0")) updates.markdownContent = markdown;
   }
-
   await db.update(ivDocuments).set(updates).where(eq(ivDocuments.id, row.id));
 
   return getIVDocumentBySlug(viewer, slug);

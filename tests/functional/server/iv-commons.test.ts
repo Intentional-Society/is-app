@@ -300,6 +300,17 @@ describe("IV Learning Commons & storage API", () => {
     expect(uploadedBody.document.downloadUrl).toBe("https://storage.local/signed/notes.md?token=abc");
     expect(uploadedBody.document.markdownContent).toBe(mdText);
 
+    // UTF-16 text is kept as a file only.
+    await app.request(`/api/iv/commons/${document.slug}`, jsonInit("PATCH", { markdownContent: "" }));
+    const utf16 = new FormData();
+    utf16.append("file", new File([Buffer.from("\ufeffnotes", "utf16le")], "v2.txt"));
+    const replaceRes = await app.request(`/api/iv/commons/${document.slug}/file`, { method: "POST", body: utf16 });
+    expect(replaceRes.status).toBe(200);
+    expect(((await replaceRes.json()) as typeof uploadedBody).document).toMatchObject({
+      fileName: "v2.txt",
+      markdownContent: "",
+    });
+
     // Rejects oversize uploads cleanly without calling storage.
     const bigForm = new FormData();
     bigForm.append("file", new File([new Uint8Array(MAX_COMMONS_UPLOAD_BYTES + 1)], "huge.bin"));
