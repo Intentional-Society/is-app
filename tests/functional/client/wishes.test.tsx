@@ -39,6 +39,7 @@ const reactionsGet = vi.mocked(api.wishes[":id"].reactions.$get);
 const reactionsPost = vi.mocked(api.wishes[":id"].reactions.$post);
 const commentsGet = vi.mocked(api.wishes[":id"].comments.$get);
 const commentsPost = vi.mocked(api.wishes[":id"].comments.$post);
+const commentDelete = vi.mocked(api.wishes[":id"].comments[":commentId"].$delete);
 const memberWishesGet = vi.mocked(api.members[":id"].wishes.$get);
 
 const ME = "11111111-1111-1111-1111-111111111111";
@@ -161,6 +162,31 @@ describe("WishDetailDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Post" }));
     await waitFor(() => expect(box).toHaveValue(""));
     expect(commentsPost).toHaveBeenCalledWith({ param: { id: "w1" }, json: { body: "Me too" } });
+  });
+
+  it("offers no second delete while a deleted comment is still listed", async () => {
+    const mine = {
+      id: "c1",
+      body: "Mine",
+      createdAt: "2026-12-02T00:00:00.000Z",
+      authorId: ME,
+      authorDisplayName: "Me",
+    };
+    commentsGet.mockResolvedValueOnce(reply({ comments: [mine] }));
+    renderDialog();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete comment" }));
+
+    let refreshed = (_: never) => {};
+    commentsGet.mockReturnValueOnce(new Promise<never>((resolve) => (refreshed = resolve)));
+    commentDelete.mockResolvedValue(reply({ ok: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete comment" }));
+    await waitFor(() => expect(commentsGet).toHaveBeenCalledTimes(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(screen.getByText("Mine")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Delete comment" })).toBeNull();
+
+    refreshed(reply({ comments: [] }));
+    await waitFor(() => expect(screen.queryByText("Mine")).toBeNull());
   });
 
   it("shows an error when a comment fails to post, and keeps the draft", async () => {

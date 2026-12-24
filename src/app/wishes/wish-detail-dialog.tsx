@@ -117,8 +117,8 @@ export function WishComments({
   });
 
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: wishCommentsQueryKey(wishId) });
     onMutate?.();
+    return queryClient.invalidateQueries({ queryKey: wishCommentsQueryKey(wishId) });
   };
 
   const addMutation = useMutation({
@@ -128,7 +128,7 @@ export function WishComments({
     },
     onSuccess: () => {
       setDraft("");
-      refresh();
+      void refresh();
     },
   });
 
