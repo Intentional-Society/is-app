@@ -37,7 +37,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return {};
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function ProfileDetail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <dt className="text-sm uppercase tracking-wide text-muted-foreground">{label}</dt>
@@ -105,11 +105,13 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
         )}
 
         <dl className="flex w-full max-w-md flex-col gap-4">
-          <Field label="Bio">{profile.bio && <Markdown>{profile.bio}</Markdown>}</Field>
-          <Field label="Keywords">{profile.keywords.length > 0 ? profile.keywords.join(", ") : null}</Field>
-          <Field label="Location">{profile.location}</Field>
+          <ProfileDetail label="Bio">{profile.bio && <Markdown>{profile.bio}</Markdown>}</ProfileDetail>
+          <ProfileDetail label="Keywords">
+            {profile.keywords.length > 0 ? profile.keywords.join(", ") : null}
+          </ProfileDetail>
+          <ProfileDetail label="Location">{profile.location}</ProfileDetail>
           {profile.currentIntention && (
-            <Field label="Current intention">
+            <ProfileDetail label="Current intention">
               <Markdown>{profile.currentIntention}</Markdown>
               {profile.intentionUpdatedAt && (
                 <HelperText as="span" size="xs">
@@ -119,11 +121,11 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
                   })}
                 </HelperText>
               )}
-            </Field>
+            </ProfileDetail>
           )}
-          <Field label="Supplementary info">
+          <ProfileDetail label="Supplementary info">
             {profile.supplementaryInfo && <Markdown>{profile.supplementaryInfo}</Markdown>}
-          </Field>
+          </ProfileDetail>
         </dl>
 
         <MemberWishesList profileId={profile.id} isOwnProfile={isOwnProfile} currentUserId={me.id} />
