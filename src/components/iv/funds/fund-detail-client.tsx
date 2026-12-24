@@ -543,7 +543,7 @@ export function FundDetailClient({
         widgets={entity.widgets}
         context={{ entity }}
         isEditing={isEditing}
-        onUpdateWidgetConfig={handleUpdateWidgetConfig}
+        onUpdateWidgetConfig={entity.canEdit ? handleUpdateWidgetConfig : undefined}
       />
 
       <FundProposalsPanel fund={entity} ventures={ventures} viewer={viewer} onRefresh={refreshEntity} />

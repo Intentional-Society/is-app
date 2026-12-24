@@ -127,6 +127,13 @@ describe("editing a fund", () => {
   });
 });
 
+it("shows a viewer who can't edit no controls that would fail", () => {
+  show({ canEdit: false });
+  expect(screen.getByText("Call bank")).toBeInTheDocument();
+  expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
 it("locks the only owner's role and removal", () => {
   show({ members: [member("ada", "owner"), member("bea", "member")] });
   expect(screen.getByLabelText("Role for ADA")).toBeDisabled();
