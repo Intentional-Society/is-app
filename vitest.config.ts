@@ -37,6 +37,9 @@ export default defineConfig({
         test: {
           name: "functional-client",
           environment: "jsdom",
+          // Loads jsdom once per worker and gives each file a fresh context, so
+          // module mocks still don't leak between files.
+          pool: "vmThreads",
           testTimeout,
           include: ["tests/functional/client/**/*.test.{ts,tsx}"],
           setupFiles: ["tests/functional/client/setup.ts"],
