@@ -10,11 +10,7 @@ import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
-import {
-  MESSAGE_BOX_MAX_PROMPT_LENGTH,
-  MESSAGE_BOX_VISIBILITIES,
-  type MessageBoxVisibility,
-} from "@/lib/program-features";
+import { MESSAGE_BOX_MAX_PROMPT_LENGTH, MESSAGE_BOX_VISIBILITIES, type MessageBoxVisibility } from "@/lib/message-box";
 import { readJson } from "@/lib/read-json";
 
 const settingsQueryKey = (programId: string) => ["admin", "programs", programId, "message-box-settings"] as const;

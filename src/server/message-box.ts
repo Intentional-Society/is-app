@@ -6,7 +6,7 @@ import {
   MESSAGE_BOX_MAX_PROMPT_LENGTH,
   MESSAGE_BOX_VISIBILITIES,
   type MessageBoxVisibility,
-} from "@/lib/program-features";
+} from "@/lib/message-box";
 
 import { attachAvatarUrls } from "./avatars";
 import { isListed } from "./conditions";

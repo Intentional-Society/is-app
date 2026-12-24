@@ -6,7 +6,8 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-import { MESSAGE_BOX_FEATURE, MESSAGE_BOX_MAX_LENGTH, MESSAGE_BOX_MAX_PROMPT_LENGTH } from "@/lib/program-features";
+import { MESSAGE_BOX_MAX_LENGTH, MESSAGE_BOX_MAX_PROMPT_LENGTH } from "@/lib/message-box";
+import { MESSAGE_BOX_FEATURE } from "@/lib/program-features";
 import app from "@/server/api";
 import { db } from "@/server/db";
 import { E2E_ACCOUNTS } from "@/server/e2e-accounts";

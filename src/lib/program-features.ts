@@ -6,8 +6,10 @@
 export const MESSAGE_BOX_FEATURE = "message-box";
 export const INTENTIONAL_VENTURES_FEATURE = "intentional-ventures";
 
+export type ProgramFeatureKey = typeof MESSAGE_BOX_FEATURE | typeof INTENTIONAL_VENTURES_FEATURE;
+
 export type ProgramFeatureDefinition = {
-  key: string;
+  key: ProgramFeatureKey;
   name: string;
   description: string;
   // At most one program may have it. Admins aren't offered it on any other.
@@ -29,10 +31,5 @@ export const PROGRAM_FEATURES: readonly ProgramFeatureDefinition[] = [
   },
 ];
 
-export const isProgramFeatureKey = (key: unknown): key is string =>
-  typeof key === "string" && PROGRAM_FEATURES.some((f) => f.key === key);
-
-export const MESSAGE_BOX_VISIBILITIES = ["members", "admins"] as const;
-export type MessageBoxVisibility = (typeof MESSAGE_BOX_VISIBILITIES)[number];
-export const MESSAGE_BOX_MAX_LENGTH = 1000;
-export const MESSAGE_BOX_MAX_PROMPT_LENGTH = 2000;
+export const isProgramFeatureKey = (key: unknown): key is ProgramFeatureKey =>
+  PROGRAM_FEATURES.some((f) => f.key === key);

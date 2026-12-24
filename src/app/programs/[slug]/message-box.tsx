@@ -18,8 +18,8 @@ import { UndoNotices } from "@/components/undo-notices";
 import { apiClient } from "@/lib/api";
 import type { MessageBoxMessage, MessageBoxResponse } from "@/lib/api-types";
 import { memberHref } from "@/lib/member-href";
+import { MESSAGE_BOX_MAX_LENGTH } from "@/lib/message-box";
 import { MESSAGE_UNAVAILABLE, messageBoxErrors } from "@/lib/message-box-errors";
-import { MESSAGE_BOX_MAX_LENGTH } from "@/lib/program-features";
 import { readJson } from "@/lib/read-json";
 import { useUndoQueue } from "@/lib/use-undo-queue";
 

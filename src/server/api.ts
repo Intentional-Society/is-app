@@ -14,7 +14,6 @@ import { log } from "next-axiom";
 
 import { appVersion, urgentReleasedAt } from "@/lib/changelog";
 import { isUuid } from "@/lib/guards";
-import { MESSAGE_BOX_FEATURE } from "@/lib/program-features";
 import { isRelationValue } from "@/lib/relation-value";
 import { flushSentry } from "@/lib/sentry-flush";
 import { toSlug } from "@/lib/slug";
@@ -47,19 +46,7 @@ import {
 import { isIvParticipant } from "./iv";
 import { ivRoutes } from "./iv/router";
 import { deleteMemberAccount, listActiveMemberEmails, listMembersAdmin, setAdminStatus } from "./members-admin";
-import {
-  createMessage,
-  deleteMessage,
-  getSettings,
-  listArchivedMessages,
-  listMessages,
-  parseArchiveUpdate,
-  parseMessageBody,
-  parseSettingsUpdate,
-  setMessageArchived,
-  updateMessage,
-  updateSettings,
-} from "./message-box";
+import { messageBoxAdminRoutes, messageBoxRoutes } from "./message-box-routes";
 import { asObject, fieldParser, isBoolean, NOT_AN_OBJECT, type Parsed } from "./parse";
 import {
   deactivateProfile,
@@ -81,12 +68,7 @@ import {
   upsertProfile,
   withSlugPermutation,
 } from "./profiles";
-import {
-  type FeatureVariables,
-  listFeaturesForAdmin,
-  requireProgramFeature,
-  setFeatureAttached,
-} from "./program-features";
+import { listFeaturesForAdmin, setFeatureAttached } from "./program-features";
 import {
   addParticipant,
   createProgram,
@@ -231,32 +213,7 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
     if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   })
-  .get("/programs/:id/message-box", async (c) => {
-    const programId = c.req.param("id");
-    if (!isUuid(programId)) return c.json({ error: "not_found" }, 404);
-    return c.json(await getSettings(programId));
-  })
-  .patch("/programs/:id/message-box", jsonBody(parseSettingsUpdate), async (c) => {
-    const result = await updateSettings(c.req.param("id"), c.req.valid("json"));
-    if ("error" in result) return c.json(result, 404);
-    return c.json({ ok: true });
-  })
-  .get("/programs/:id/message-box/archived", async (c) => {
-    const programId = c.req.param("id");
-    if (!isUuid(programId)) return c.json({ error: "not_found" }, 404);
-    return c.json({ messages: await listArchivedMessages(programId) });
-  })
-  .patch("/programs/:id/message-box/messages/:messageId", jsonBody(parseArchiveUpdate), async (c) => {
-    const { id, messageId } = c.req.param();
-    const result = await setMessageArchived(id, messageId, c.req.valid("json").archived);
-    if ("error" in result) return c.json(result, 404);
-    return c.json({ ok: true, changed: result.changed });
-  })
-  .delete("/programs/:id/message-box/messages/:messageId", async (c) => {
-    const result = await deleteMessage(c.req.param("id"), c.req.param("messageId"));
-    if ("error" in result) return c.json(result, 404);
-    return c.json({ ok: true });
-  })
+  .route("/programs/:id/message-box", messageBoxAdminRoutes)
   .get("/profiles/hidden", async (c) => c.json({ members: await listHiddenMembers() }))
   .patch(
     "/profiles/:id",
@@ -327,49 +284,6 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
   .delete("/invites/:id", uuidParams("id"), async (c) => {
     const result = await deleteInvite(c.req.param("id"));
     if ("error" in result) return c.json(result, ({ not_found: 404, in_use: 409 } as const)[result.error]);
-    return c.json({ ok: true });
-  });
-
-// Mounted at /api/programs/:id/message-box; 404 for an archived program or one
-// without the feature (docs/design-programs.md, "Access rule"). Members read
-// when visibility is "members", admins always; only active participants post.
-// Moderation is in the admin routes.
-const messageBoxRoutes = new Hono<{ Variables: FeatureVariables }>()
-  .use("*", requireProgramFeature(MESSAGE_BOX_FEATURE))
-  .get("/", async (c) => {
-    const user = c.get("user");
-    const programId = c.req.param("id") ?? "";
-    const [{ visibility, prompt }, admin] = await Promise.all([getSettings(programId), hasAdminPowers(user)]);
-    const canRead = visibility === "members" || admin;
-    return c.json({
-      visibility,
-      prompt,
-      canRead,
-      canPost: c.get("featureParticipant"),
-      canModerate: admin,
-      messages: canRead ? await listMessages(programId, { id: user.id, isAdmin: admin }) : [],
-    });
-  })
-  .post("/", jsonBody(parseMessageBody), async (c) => {
-    if (!c.get("featureParticipant")) return c.json({ error: "not_participant" }, 403);
-    const { id } = await createMessage({
-      programId: c.req.param("id") ?? "",
-      authorId: c.get("user").id,
-      body: c.req.valid("json").body,
-    });
-    return c.json({ id }, 201);
-  })
-  // Authors only: someone else's message is a 404, even for an admin, so its
-  // existence isn't revealed.
-  .patch("/messages/:messageId", jsonBody(parseMessageBody), async (c) => {
-    if (!c.get("featureParticipant")) return c.json({ error: "not_participant" }, 403);
-    const result = await updateMessage({
-      programId: c.req.param("id") ?? "",
-      messageId: c.req.param("messageId"),
-      authorId: c.get("user").id,
-      body: c.req.valid("json").body,
-    });
-    if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   });
 
