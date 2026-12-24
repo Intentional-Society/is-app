@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
@@ -53,7 +54,7 @@ export function AdminHidden() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 rounded border border-border p-3">
+      <Panel>
         <p className="text-sm text-muted-foreground">
           Hide an account so it stops showing up in the directory, the web, and the suggestion feed — for everyone,
           admins included. Hidden accounts surface only here and on the admin members page.
@@ -70,7 +71,7 @@ export function AdminHidden() {
           {toggleMutation.isPending ? "Hiding…" : "Hide"}
         </Button>
         <ErrorText>{errorMessage}</ErrorText>
-      </div>
+      </Panel>
 
       <div className="flex flex-col gap-2">
         <SectionHeading as="h3" variant="label">

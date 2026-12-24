@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
+import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,8 +70,7 @@ export function ProgramsAdmin() {
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
-      <section className="flex flex-col gap-3 rounded border border-border p-3">
-        <SectionHeading variant="label">New program</SectionHeading>
+      <Panel title="New program">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="program-name">Name</Label>
           <Input
@@ -115,7 +115,7 @@ export function ProgramsAdmin() {
           {createMutation.isPending ? "Creating…" : "Create program"}
         </Button>
         <ErrorText>{errorMessage}</ErrorText>
-      </section>
+      </Panel>
 
       <section className="flex flex-col gap-2">
         <SectionHeading variant="label">All programs</SectionHeading>

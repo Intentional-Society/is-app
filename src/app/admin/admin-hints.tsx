@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
@@ -70,7 +71,7 @@ export function AdminHints() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 rounded border border-border p-3">
+      <Panel>
         <p className="text-sm text-muted-foreground">
           Seed a hint that <em>relator</em> might know <em>target</em>. The hint surfaces on the relator's suggestion
           feed; they convert it by relating, or it stays pending.
@@ -98,7 +99,7 @@ export function AdminHints() {
         </Button>
         {noOpMessage && <p className="text-sm text-muted-foreground">{noOpMessage}</p>}
         <ErrorText>{errorMessage}</ErrorText>
-      </div>
+      </Panel>
 
       <div className="flex flex-col gap-2">
         <SectionHeading as="h3" variant="label">

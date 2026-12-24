@@ -5,7 +5,7 @@ import type { ComponentType } from "react";
 
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
-import { SectionHeading } from "@/components/section-heading";
+import { Panel } from "@/components/panel";
 import { apiClient } from "@/lib/api";
 import type { AdminProgramFeature } from "@/lib/api-types";
 import { MESSAGE_BOX_FEATURE } from "@/lib/program-features";
@@ -54,8 +54,7 @@ export function ProgramFeaturesPanel({ programId }: { programId: string }) {
   });
 
   return (
-    <section className="flex flex-col gap-3 rounded border border-border p-3">
-      <SectionHeading variant="label">Features</SectionHeading>
+    <Panel title="Features">
       {/* Keep the last good list when a refetch fails, so the per-feature controls (and
           any Undo still counting down in them) are not unmounted. */}
       {!query.data ? (
@@ -94,6 +93,6 @@ export function ProgramFeaturesPanel({ programId }: { programId: string }) {
         </ul>
       )}
       <ErrorText>{toggleMutation.error?.message}</ErrorText>
-    </section>
+    </Panel>
   );
 }

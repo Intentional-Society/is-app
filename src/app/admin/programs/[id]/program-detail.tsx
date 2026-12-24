@@ -9,6 +9,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -146,8 +147,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
-      <section className="flex flex-col gap-3 rounded border border-border p-3">
-        <SectionHeading variant="label">Details</SectionHeading>
+      <Panel title="Details">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="program-name">Name</Label>
           <Input
@@ -216,10 +216,9 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
           {updateMutation.isPending ? "Saving…" : "Save changes"}
         </Button>
         <ErrorText>{editError}</ErrorText>
-      </section>
+      </Panel>
 
-      <section className="flex flex-col gap-3 rounded border border-border p-3">
-        <SectionHeading variant="label">Visibility</SectionHeading>
+      <Panel title="Visibility">
         <div className="flex flex-col gap-2 text-sm">
           <div className="flex items-center justify-between gap-3">
             <span>
@@ -258,7 +257,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             </Button>
           </div>
         </div>
-      </section>
+      </Panel>
 
       <ProgramFeaturesPanel programId={program.id} />
 
@@ -302,8 +301,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
         )}
       </section>
 
-      <section className="flex flex-col gap-3 rounded border border-destructive/40 p-3">
-        <SectionHeading variant="label">Delete program</SectionHeading>
+      <Panel title="Delete program" tone="danger">
         <p className="text-sm text-muted-foreground">
           {hasParticipants
             ? "Remove every participant before deleting. Programs in real use will get a dedicated retire flow later."
@@ -325,7 +323,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
           />
         </div>
         <ErrorText>{deleteError}</ErrorText>
-      </section>
+      </Panel>
     </div>
   );
 }
