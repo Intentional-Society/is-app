@@ -1,6 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -29,6 +27,8 @@ import { apiClient } from "@/lib/api";
 import type { DiscoverWish, Wish } from "@/lib/api-types";
 import { WISH_ACTIVE_LIMIT } from "@/lib/wishes";
 
+import { renderWithQuery, reply } from "./helpers";
+
 const api = apiClient.api;
 const wishesGet = vi.mocked(api.wishes.$get);
 const wishesPost = vi.mocked(api.wishes.$post);
@@ -42,8 +42,6 @@ const memberWishesGet = vi.mocked(api.members[":id"].wishes.$get);
 
 const ME = "11111111-1111-1111-1111-111111111111";
 const FRIEND = "22222222-2222-2222-2222-222222222222";
-
-const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body }) as never;
 
 const wish = (overrides: Partial<Wish> = {}): Wish => ({
   id: crypto.randomUUID(),
@@ -75,11 +73,6 @@ const discoverWish = (overrides: Partial<DiscoverWish> = {}): DiscoverWish => ({
 });
 
 const NO_REACTIONS = { counts: { love: 0, me_too: 0, supportive: 0, help: 0 }, mine: [] };
-
-const renderWithQuery = (ui: ReactNode) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
-};
 
 beforeEach(() => {
   vi.clearAllMocks();

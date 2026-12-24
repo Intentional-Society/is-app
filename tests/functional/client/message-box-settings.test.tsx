@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -36,22 +35,17 @@ vi.mock("@/components/markdown-editor", () => ({
 import { MessageBoxSettings } from "@/app/admin/programs/[id]/message-box-settings";
 import { apiClient } from "@/lib/api";
 
+import { renderWithQuery, reply } from "./helpers";
+
 const route = apiClient.api.admin.programs[":id"]["message-box"];
 const $get = vi.mocked(route.$get);
 const $patch = vi.mocked(route.$patch);
 
 const mockSettings = (settings: { visibility: "members" | "admins"; prompt: string | null }) => {
-  $get.mockResolvedValue({ ok: true, json: async () => settings } as never);
+  $get.mockResolvedValue(reply(settings));
 };
 
-const renderSettings = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MessageBoxSettings programId="p1" />
-    </QueryClientProvider>,
-  );
-};
+const renderSettings = () => renderWithQuery(<MessageBoxSettings programId="p1" />);
 
 describe("MessageBoxSettings", () => {
   beforeEach(() => {
@@ -78,7 +72,7 @@ describe("MessageBoxSettings", () => {
 
   it("saves the visibility and the trimmed prompt together in one request", async () => {
     mockSettings({ visibility: "admins", prompt: null });
-    $patch.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) } as never);
+    $patch.mockResolvedValue(reply({ ok: true }));
     renderSettings();
 
     fireEvent.click(await screen.findByRole("radio", { name: /All members/ }));
@@ -96,7 +90,7 @@ describe("MessageBoxSettings", () => {
 
   it("sends a blank prompt as null", async () => {
     mockSettings({ visibility: "admins", prompt: "Old" });
-    $patch.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) } as never);
+    $patch.mockResolvedValue(reply({ ok: true }));
     renderSettings();
 
     fireEvent.change(await screen.findByLabelText("Message box prompt"), { target: { value: "   " } });
@@ -109,7 +103,7 @@ describe("MessageBoxSettings", () => {
 
   it("keeps the edits and shows the error when saving fails", async () => {
     mockSettings({ visibility: "admins", prompt: null });
-    $patch.mockResolvedValue({ ok: false, status: 400, json: async () => ({ error: "prompt is too long" }) } as never);
+    $patch.mockResolvedValue(reply({ error: "prompt is too long" }, 400));
     renderSettings();
 
     fireEvent.click(await screen.findByRole("radio", { name: /All members/ }));
@@ -124,7 +118,7 @@ describe("MessageBoxSettings", () => {
     mockSettings({ visibility: "admins", prompt: null });
     $patch.mockImplementation((async () => {
       mockSettings({ visibility: "members", prompt: null });
-      return { ok: true, json: async () => ({ ok: true }) };
+      return reply({ ok: true });
     }) as never);
     renderSettings();
 

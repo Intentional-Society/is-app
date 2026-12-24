@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -20,15 +19,12 @@ vi.mock("@/lib/api", () => ({
 import { RelatingDialog, type RelatingTarget } from "@/app/myweb/relating-dialog";
 import { apiClient } from "@/lib/api";
 
+import { renderWithQuery, reply } from "./helpers";
+
 const $delete = vi.mocked(apiClient.api.relations.value[":relateeId"].$delete);
 
 const renderDialog = (target: RelatingTarget | null, onClose = vi.fn()) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RelatingDialog target={target} onClose={onClose} />
-    </QueryClientProvider>,
-  );
+  renderWithQuery(<RelatingDialog target={target} onClose={onClose} />);
   return { onClose };
 };
 
@@ -55,7 +51,7 @@ describe("RelatingDialog — No Relationship option", () => {
   });
 
   it("removes via DELETE and closes the dialog on success", async () => {
-    $delete.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) } as never);
+    $delete.mockResolvedValue(reply({ ok: true }));
     const { onClose } = renderDialog({ id: "m1", displayName: "Ada", currentValue: 3 });
 
     fireEvent.click(await screen.findByRole("button", { name: /No Relationship/ }));

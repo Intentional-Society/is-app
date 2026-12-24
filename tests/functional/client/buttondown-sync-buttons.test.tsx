@@ -17,9 +17,11 @@ vi.mock("@/lib/api", () => ({
 import { ButtondownSyncButtons } from "@/app/admin/buttondown-sync-buttons";
 import { apiClient } from "@/lib/api";
 
+import { reply } from "./helpers";
+
 const $dryRun = vi.mocked(apiClient.api.admin["buttondown-sync"]["dry-run"].$post);
 const $write = vi.mocked(apiClient.api.admin["buttondown-sync"].write.$post);
-const okSummary = { ok: true, json: async () => ({ status: "ok", summary: { patched: 0 } }) } as never;
+const okSummary = reply({ status: "ok", summary: { patched: 0 } });
 
 describe("ButtondownSyncButtons", () => {
   beforeEach(() => {
@@ -54,7 +56,7 @@ describe("ButtondownSyncButtons", () => {
   });
 
   it("shows the error and resets the button when the write fails", async () => {
-    $write.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+    $write.mockResolvedValue(reply({}, 500));
     render(<ButtondownSyncButtons />);
     fireEvent.click(screen.getByRole("button", { name: "Sync Buttondown (write)" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, write to Buttondown" }));

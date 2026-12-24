@@ -15,6 +15,8 @@ vi.mock("@/lib/api", () => ({
 import { ProgramsList } from "@/app/programs/programs-list";
 import { apiClient } from "@/lib/api";
 
+import { reply } from "./helpers";
+
 const $list = vi.mocked(apiClient.api.programs.$get);
 const $leave = vi.mocked(apiClient.api.programs[":id"].leave.$post);
 const $join = vi.mocked(apiClient.api.programs[":id"].join.$post);
@@ -31,14 +33,14 @@ const program = (joined: boolean, id = "p1", name = "Book Club") => ({
   joined,
   joinedAt: joined ? "2026-01-01T00:00:00.000Z" : null,
 });
-const listOf = (...programs: ReturnType<typeof program>[]) => ({ ok: true, json: async () => ({ programs }) }) as never;
+const listOf = (...programs: ReturnType<typeof program>[]) => reply({ programs });
 const listResponse = (joined: boolean) => listOf(program(joined));
 
 describe("ProgramsList leave confirmation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     $list.mockResolvedValue(listResponse(true));
-    $leave.mockResolvedValue({ ok: true, json: async () => ({}) } as never);
+    $leave.mockResolvedValue(reply());
   });
 
   it("does not leave on the first click, and Cancel backs out", async () => {
@@ -72,7 +74,7 @@ describe("ProgramsList leave confirmation", () => {
   });
 
   it("shows the error and returns to the Leave button when leaving fails", async () => {
-    $leave.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+    $leave.mockResolvedValue(reply({}, 500));
     render(<ProgramsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Leave program" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, leave program" }));
@@ -81,7 +83,7 @@ describe("ProgramsList leave confirmation", () => {
   });
   it("ignores a slower, older refetch that lands after a newer one", async () => {
     $list.mockResolvedValue(listOf(program(true, "p1", "Book Club"), program(false, "p2", "Garden Club")));
-    $join.mockResolvedValue({ ok: true, json: async () => ({}) } as never);
+    $join.mockResolvedValue(reply());
     render(<ProgramsList />);
     const card = (name: string) => within(screen.getByRole("heading", { name }).closest("li") as HTMLElement);
     await screen.findByRole("heading", { name: "Book Club" });
@@ -107,7 +109,7 @@ describe("ProgramsList leave confirmation", () => {
   });
   it("keeps a card locked until the newest refetch lands, even when its own was superseded", async () => {
     $list.mockResolvedValue(listOf(program(true, "p1", "Book Club"), program(false, "p2", "Garden Club")));
-    $join.mockResolvedValue({ ok: true, json: async () => ({}) } as never);
+    $join.mockResolvedValue(reply());
     render(<ProgramsList />);
     const card = (name: string) => within(screen.getByRole("heading", { name }).closest("li") as HTMLElement);
     await screen.findByRole("heading", { name: "Book Club" });
@@ -152,7 +154,7 @@ describe("ProgramsList leave confirmation", () => {
     await waitFor(() => expect($list.mock.calls.length).toBeGreaterThan(1));
     expect(card("Garden Club").getByRole("button", { name: "Joining…" })).toHaveAttribute("aria-disabled", "true");
 
-    await act(async () => finishJoin({ ok: true, json: async () => ({}) } as never));
+    await act(async () => finishJoin(reply()));
   });
   it("keeps keyboard focus on the Join button while the join runs", async () => {
     $list.mockResolvedValue(listResponse(false));
@@ -187,7 +189,7 @@ describe("ProgramsList leave confirmation", () => {
     fireEvent.click(leave);
     expect(card("Book Club").queryByRole("button", { name: "Yes, leave program" })).not.toBeInTheDocument();
 
-    await act(async () => finishJoin({ ok: true, json: async () => ({}) } as never));
+    await act(async () => finishJoin(reply()));
   });
   it("refetches after a request that throws, and only then unlocks the card", async () => {
     $list.mockResolvedValue(listResponse(false));
@@ -230,14 +232,14 @@ describe("ProgramsList leave confirmation", () => {
   it("keeps the programs and reports the load failure when the refetch after a successful request fails", async () => {
     render(<ProgramsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Leave program" }));
-    $list.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) } as never);
+    $list.mockResolvedValueOnce(reply({}, 503));
     fireEvent.click(screen.getByRole("button", { name: "Yes, leave program" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load programs (503).");
     expect(screen.getByRole("heading", { name: "Book Club" })).toBeInTheDocument();
   });
 
   it("still shows a load error when the first load fails", async () => {
-    $list.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+    $list.mockResolvedValue(reply({}, 500));
     render(<ProgramsList />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load programs (500).");
     expect(screen.queryByRole("heading", { name: "Book Club" })).not.toBeInTheDocument();

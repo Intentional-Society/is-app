@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -19,13 +18,12 @@ import { InvitesPanel } from "@/app/invites/invites-panel";
 import { apiClient } from "@/lib/api";
 import type { Me } from "@/lib/api-types";
 
+import { renderWithQuery, reply } from "./helpers";
+
 const $members = vi.mocked(apiClient.api.members.$get);
 const $mine = vi.mocked(apiClient.api.invites.mine.$get);
 const $create = vi.mocked(apiClient.api.invites.$post);
 const $revoke = vi.mocked(apiClient.api.invites[":code"].revoke.$post);
-
-const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as never;
-const fail = (status: number, body: unknown = {}) => ({ ok: false, status, json: async () => body }) as never;
 
 const invite = {
   code: "ABCDEFGHJK",
@@ -37,20 +35,13 @@ const invite = {
   status: "active",
 };
 
-const renderPanel = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <InvitesPanel me={{ id: "me" } as Me} />
-    </QueryClientProvider>,
-  );
-};
+const renderPanel = () => renderWithQuery(<InvitesPanel me={{ id: "me" } as Me} />);
 
 describe("InvitesPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    $members.mockResolvedValue(ok({ members: [] }));
-    $mine.mockResolvedValue(ok({ invites: [invite] }));
+    $members.mockResolvedValue(reply({ members: [] }));
+    $mine.mockResolvedValue(reply({ invites: [invite] }));
   });
 
   it("lists the member's invites with status, code and actions", async () => {
@@ -62,7 +53,7 @@ describe("InvitesPanel", () => {
   });
 
   it("revokes only after the second click", async () => {
-    $revoke.mockResolvedValue(ok({ ok: true }));
+    $revoke.mockResolvedValue(reply({ ok: true }));
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
     expect($revoke).not.toHaveBeenCalled();
@@ -71,7 +62,7 @@ describe("InvitesPanel", () => {
   });
 
   it("shows a failed revoke on its row", async () => {
-    $revoke.mockResolvedValue(fail(500));
+    $revoke.mockResolvedValue(reply({}, 500));
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
@@ -79,7 +70,7 @@ describe("InvitesPanel", () => {
   });
 
   it("creates an invite, clears the form and refetches the list", async () => {
-    $create.mockResolvedValue(ok({}));
+    $create.mockResolvedValue(reply({}));
     renderPanel();
     await screen.findByText("For Ada");
     fireEvent.change(screen.getByLabelText(/Who are you inviting/), { target: { value: "A friend from the garden" } });
@@ -95,7 +86,7 @@ describe("InvitesPanel", () => {
   });
 
   it("explains the cap when creating hits 429", async () => {
-    $create.mockResolvedValue(fail(429, { error: "too_many_active_invites", limit: 50 }));
+    $create.mockResolvedValue(reply({ error: "too_many_active_invites", limit: 50 }, 429));
     renderPanel();
     fireEvent.change(screen.getByLabelText(/Who are you inviting/), { target: { value: "One friend too many" } });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
@@ -103,7 +94,7 @@ describe("InvitesPanel", () => {
   });
 
   it("shows a load error when the list fails to load", async () => {
-    $mine.mockResolvedValue(fail(500));
+    $mine.mockResolvedValue(reply({}, 500));
     renderPanel();
     expect(await screen.findByText("Couldn't load invites.")).toBeInTheDocument();
   });

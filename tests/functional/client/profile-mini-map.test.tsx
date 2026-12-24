@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,10 +43,11 @@ vi.mock("@/lib/api", () => ({
 import { ProfileMiniMap } from "@/app/members/[id]/profile-mini-map";
 import { apiClient } from "@/lib/api";
 
+import { renderWithQuery, reply } from "./helpers";
+
 const $get = vi.mocked(apiClient.api.relations["mini-map"][":profileId"].$get);
 
 const node = (id: string, displayName: string) => ({ id, slug: id, displayName, avatarUrl: null });
-const okResponse = (data: unknown) => ({ ok: true, status: 200, json: async () => data }) as never;
 
 const withPath = {
   emphasizedId: "them",
@@ -68,14 +68,7 @@ const justThem = {
   pathToViewer: [],
 };
 
-const renderMiniMap = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ProfileMiniMap profileId="them" memberName="Them" />
-    </QueryClientProvider>,
-  );
-};
+const renderMiniMap = () => renderWithQuery(<ProfileMiniMap profileId="them" memberName="Them" />);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -95,14 +88,14 @@ describe("ProfileMiniMap", () => {
   });
 
   it("mounts the canvas once the map loads", async () => {
-    $get.mockResolvedValue(okResponse(withPath));
+    $get.mockResolvedValue(reply(withPath));
     renderMiniMap();
     expect(await screen.findByTestId("reactflow")).toBeInTheDocument();
     expect(screen.queryByText("Loading map…")).not.toBeInTheDocument();
   });
 
   it("renders the canvas for a member with no path to the viewer", async () => {
-    $get.mockResolvedValue(okResponse(justThem));
+    $get.mockResolvedValue(reply(justThem));
     renderMiniMap();
     expect(await screen.findByTestId("reactflow")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
