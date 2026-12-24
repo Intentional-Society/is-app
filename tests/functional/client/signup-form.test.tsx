@@ -89,4 +89,14 @@ describe("SignupForm — creating the account", () => {
     expect(await screen.findByText(message)).toBeVisible();
     expect(signInWithOtp).not.toHaveBeenCalled();
   });
+
+  it("tries again from the same form after a failure", async () => {
+    signup.mockResolvedValueOnce(Response.json({ error: "invalid_email" }, { status: 400 }));
+    await submit();
+    expect(await screen.findByText("That email address doesn't look right.")).toBeVisible();
+
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "fixed@testfake.local" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify your email" }));
+    expect(await screen.findByText(/for a sign-in link/)).toHaveTextContent("fixed@testfake.local");
+  });
 });

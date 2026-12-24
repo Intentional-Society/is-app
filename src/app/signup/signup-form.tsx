@@ -85,7 +85,7 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
 
   const sendMagicLink = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (step.kind !== "code-valid") return;
+    if (step.kind !== "code-valid" && step.kind !== "error") return;
     const { code, note } = step;
     setStep({ kind: "submitting", code, note });
 
