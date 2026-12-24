@@ -9,7 +9,7 @@ vi.mock("@/lib/api", () => {
 });
 // These have their own data, or need a real browser.
 vi.mock("@/components/markdown-editor", () => ({ MarkdownEditor: () => null }));
-vi.mock("@/components/member-typeahead", () => ({ MemberTypeahead: () => null, MemberChip: () => null }));
+vi.mock("@/components/member-typeahead", () => ({ MemberTypeahead: () => null }));
 vi.mock("@/components/iv/comments-thread", () => ({ CommentsThread: () => null }));
 vi.mock("@/components/iv/funds/fund-proposals-panel", () => ({ FundProposalsPanel: () => null }));
 vi.mock("@/components/iv/space-versions-dialog", () => ({ SpaceVersionsDialog: () => null }));

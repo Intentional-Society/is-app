@@ -10,7 +10,7 @@ This directory holds the original product discovery artifacts for Intentional Ve
 
 - **IV Architecture & Boundary Spec:** [`docs/architecture-iv.md`](../docs/architecture-iv.md)
 - **Parallel Builder Dev Plan:** [`docs/plan-iv-dev.md`](../docs/plan-iv-dev.md)
-- **Shared Contracts & Adapters:** `src/lib/iv/` (`types.ts`, `widgets.ts`, `adapters.ts`)
+- **Shared Contracts & Adapters:** `src/lib/iv/` (`types.ts`, `widgets.ts`, `entities.ts`, `money.ts`)
 - **Database Schema & Hono API:** `src/server/iv/` (`schema.ts`, `access.ts`, `router.ts`, domain modules)
 - **UI Shell & Modular Widgets:** `src/components/iv/` (`iv-shell.tsx`, `widget-renderer.tsx`, `widgets/`)
 - **App Router Pages:** `src/app/iv/`
