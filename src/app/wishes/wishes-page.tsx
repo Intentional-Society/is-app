@@ -7,6 +7,7 @@ import type { CSSProperties } from "react";
 import { useState } from "react";
 
 import { initials } from "@/components/avatar";
+import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
@@ -276,8 +276,7 @@ function CreateWishForm({ onDone }: { onDone: (newWishId: string | null) => void
       }}
     >
       <h3 className="text-sm font-semibold">New Wish</h3>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="wish-title">Title</Label>
+      <Field label="Title" htmlFor="wish-title" className="gap-1">
         <Input
           id="wish-title"
           value={title}
@@ -286,11 +285,16 @@ function CreateWishForm({ onDone }: { onDone: (newWishId: string | null) => void
           disabled={createMutation.isPending}
           autoFocus
         />
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="wish-description">
-          Description <span className="text-muted-foreground">(optional)</span>
-        </Label>
+      </Field>
+      <Field
+        label={
+          <>
+            Description <span className="text-muted-foreground">(optional)</span>
+          </>
+        }
+        htmlFor="wish-description"
+        className="gap-1"
+      >
         <Textarea
           id="wish-description"
           value={description}
@@ -299,7 +303,7 @@ function CreateWishForm({ onDone }: { onDone: (newWishId: string | null) => void
           rows={3}
           disabled={createMutation.isPending}
         />
-      </div>
+      </Field>
       <div className="flex items-center gap-2">
         <Button type="submit" variant="secondary" disabled={!title.trim() || createMutation.isPending}>
           {createMutation.isPending ? "Saving…" : "Save wish"}

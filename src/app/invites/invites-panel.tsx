@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyInviteLinkButton } from "@/components/copy-invite-link-button";
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { InviteStatusBadge } from "@/components/invite-status-badge";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
@@ -13,7 +14,6 @@ import { RelationValueButton } from "@/components/relation-value-button";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
 import type { Me, MemberSummary, MyInvite } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
@@ -112,8 +112,11 @@ export function InvitesPanel({ me }: { me: Me }) {
         relationships. If you're their only connection here, make it a strong one.
       </HelperText>
       <form onSubmit={create} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="invite-note">Who are you inviting? (We'll use this to greet them initially.)</Label>
+        <Field
+          label="Who are you inviting? (We'll use this to greet them initially.)"
+          htmlFor="invite-note"
+          className="gap-2"
+        >
           <Input
             id="invite-note"
             required
@@ -122,7 +125,7 @@ export function InvitesPanel({ me }: { me: Me }) {
             onChange={(event) => setNote(event.target.value)}
             disabled={submitting}
           />
-        </div>
+        </Field>
 
         <RelationValuePicker value={relationValue} onChange={setRelationValue} disabled={submitting} />
 

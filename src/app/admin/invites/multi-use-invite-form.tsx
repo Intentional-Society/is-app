@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
 import { MIN_NOTE_LENGTH } from "@/lib/invite-limits";
 
@@ -65,8 +65,7 @@ export function MultiUseInviteForm({ onCreated }: { onCreated: () => Promise<unk
         One link anyone can use to join until it expires or you revoke it. No relation or recommendations are attached.
       </HelperText>
       <form onSubmit={create} className="flex flex-col gap-3">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="multi-use-note">Who is it for? (Shown on the signup page.)</Label>
+        <Field label="Who is it for? (Shown on the signup page.)" htmlFor="multi-use-note" className="gap-2">
           <Input
             id="multi-use-note"
             required
@@ -75,9 +74,8 @@ export function MultiUseInviteForm({ onCreated }: { onCreated: () => Promise<unk
             onChange={(event) => setNote(event.target.value)}
             disabled={submitting}
           />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="multi-use-expires">Expires</Label>
+        </Field>
+        <Field label="Expires" htmlFor="multi-use-expires" className="gap-2">
           <Input
             id="multi-use-expires"
             type="datetime-local"
@@ -86,7 +84,7 @@ export function MultiUseInviteForm({ onCreated }: { onCreated: () => Promise<unk
             onChange={(event) => setExpires(event.target.value)}
             disabled={submitting}
           />
-        </div>
+        </Field>
         <Button type="submit" disabled={submitting || !expires} className="self-start">
           {submitting ? "Creating…" : "Create multi-use invite"}
         </Button>

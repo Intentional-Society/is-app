@@ -5,10 +5,10 @@ import { useState } from "react";
 
 import { messageBoxQueryKey } from "@/app/programs/[slug]/query-keys";
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
 import {
   MESSAGE_BOX_MAX_PROMPT_LENGTH,
@@ -101,10 +101,15 @@ function MessageBoxSettingsForm({ programId, settings }: { programId: string; se
         <HelperText size="xs">Admins can always read and delete messages. Posting is for participants.</HelperText>
       </fieldset>
 
-      <div className="flex flex-col gap-1.5">
-        {/* The editor renders a contenteditable div (no labelable control), so the
-            field name rides on the editor's ariaLabel rather than htmlFor. */}
-        <Label>Prompt</Label>
+      <Field
+        label="Prompt"
+        hint={
+          <>
+            Shown above the message box on the program page. Leave blank for none. Max {MESSAGE_BOX_MAX_PROMPT_LENGTH}{" "}
+            characters.
+          </>
+        }
+      >
         <MarkdownEditor
           variant="full"
           ariaLabel="Message box prompt"
@@ -113,11 +118,7 @@ function MessageBoxSettingsForm({ programId, settings }: { programId: string; se
           disabled={saveMutation.isPending}
           placeholder="e.g. Won't be there at the next call? Send a short message of connection."
         />
-        <HelperText size="xs">
-          Shown above the message box on the program page. Leave blank for none. Max {MESSAGE_BOX_MAX_PROMPT_LENGTH}{" "}
-          characters.
-        </HelperText>
-      </div>
+      </Field>
 
       <div className="flex items-center gap-3">
         <Button

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberTypeahead } from "@/components/member-typeahead";
@@ -14,7 +15,6 @@ import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
 import type { AdminProgramDetail, AdminProgramUpdate } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
@@ -149,29 +149,23 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
       <Panel title="Details">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="program-name">Name</Label>
+        <Field label="Name" htmlFor="program-name">
           <Input
             id="program-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={updateMutation.isPending}
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="program-slug">Slug</Label>
+        </Field>
+        <Field label="Slug" htmlFor="program-slug" hint="Used in URLs — lowercase letters, numbers, and hyphens.">
           <Input
             id="program-slug"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             disabled={updateMutation.isPending}
           />
-          <HelperText size="xs">Used in URLs — lowercase letters, numbers, and hyphens.</HelperText>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          {/* Editor renders a contenteditable div (no labelable control), so the
-              field name rides on the editor's ariaLabel rather than htmlFor. */}
-          <Label>Blurb</Label>
+        </Field>
+        <Field label="Blurb" hint="Short tagline shown on the programs list. Max 200 characters.">
           <MarkdownEditor
             variant="inline"
             ariaLabel="Blurb"
@@ -180,10 +174,8 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             disabled={updateMutation.isPending}
             placeholder="One sentence shown on the program card"
           />
-          <HelperText size="xs">Short tagline shown on the programs list. Max 200 characters.</HelperText>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label>Full description</Label>
+        </Field>
+        <Field label="Full description">
           <MarkdownEditor
             variant="full"
             ariaLabel="Full description"
@@ -192,9 +184,12 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             disabled={updateMutation.isPending}
             placeholder="Shown on the program detail page"
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="program-buttondown-tag">Buttondown tag</Label>
+        </Field>
+        <Field
+          label="Buttondown tag"
+          htmlFor="program-buttondown-tag"
+          hint="When set, members joining this program get tagged with this exact string in Buttondown. Leave blank to opt out entirely."
+        >
           <Input
             id="program-buttondown-tag"
             value={buttondownTag}
@@ -202,11 +197,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             disabled={updateMutation.isPending}
             placeholder="(leave blank to opt out of Buttondown sync)"
           />
-          <HelperText size="xs">
-            When set, members joining this program get tagged with this exact string in Buttondown. Leave blank to opt
-            out entirely.
-          </HelperText>
-        </div>
+        </Field>
         <Button
           type="button"
           variant="secondary"

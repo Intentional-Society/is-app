@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
 import type { AdminProgram } from "@/lib/api-types";
 import { readJson } from "@/lib/read-json";
@@ -72,8 +72,7 @@ export function ProgramsAdmin() {
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
       <Panel title="New program">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="program-name">Name</Label>
+        <Field label="Name" htmlFor="program-name">
           <Input
             id="program-name"
             value={name}
@@ -81,9 +80,8 @@ export function ProgramsAdmin() {
             placeholder="Program name"
             disabled={createMutation.isPending}
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="program-slug">Slug</Label>
+        </Field>
+        <Field label="Slug" htmlFor="program-slug" hint="Used in URLs — lowercase letters, numbers, and hyphens.">
           <Input
             id="program-slug"
             value={slug}
@@ -91,12 +89,8 @@ export function ProgramsAdmin() {
             placeholder="program-slug"
             disabled={createMutation.isPending}
           />
-          <HelperText size="xs">Used in URLs — lowercase letters, numbers, and hyphens.</HelperText>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          {/* Editor renders a contenteditable div (no labelable control), so the
-              field name rides on the editor's ariaLabel rather than htmlFor. */}
-          <Label>Description</Label>
+        </Field>
+        <Field label="Description">
           <MarkdownEditor
             variant="full"
             ariaLabel="Description"
@@ -105,7 +99,7 @@ export function ProgramsAdmin() {
             placeholder="What is this program about?"
             disabled={createMutation.isPending}
           />
-        </div>
+        </Field>
         <Button
           type="button"
           variant="secondary"

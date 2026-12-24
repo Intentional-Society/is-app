@@ -5,10 +5,10 @@ import { ChevronDown } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
@@ -52,8 +52,7 @@ export function MemberTypeahead({
   const visible = useMemo(() => (members ?? []).filter((m) => !hidden.has(m.id)), [members, hidden]);
 
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={triggerId}>{label}</Label>
+    <Field label={label} htmlFor={triggerId} className="gap-2">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
@@ -110,7 +109,7 @@ export function MemberTypeahead({
           </Command>
         </PopoverContent>
       </Popover>
-    </div>
+    </Field>
   );
 }
 
