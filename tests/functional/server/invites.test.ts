@@ -22,7 +22,7 @@ import {
   createInvite,
   createMultiUseInvite,
   getInvitesForCreator,
-  redeemInvite,
+  redeemSingleUseInvite,
   revokeInvite,
 } from "@/server/invites";
 import { inviteHints, invites } from "@/server/schema";
@@ -94,7 +94,7 @@ describe("invites module", () => {
     expect(await checkInvite(code)).toEqual({ valid: true, note: "friends at the convening" });
     expect(await getInvitesForCreator(creatorId)).toEqual([]);
     expect(await countActiveInvitesForCreator(creatorId)).toBe(0);
-    expect(await redeemInvite({ code, userId: creatorId })).toEqual({ error: "invalid" });
+    expect(await redeemSingleUseInvite({ code, userId: creatorId, displayName: null })).toBeNull();
   });
 
   it("redeeming an invite frees the slot so the creator can mint another", async () => {
@@ -310,18 +310,17 @@ describe("GET /api/invites/:code/check (public)", () => {
   });
 });
 
-describe("redeemInvite atomic contention", () => {
+describe("redeemSingleUseInvite atomic contention", () => {
   it("two concurrent redemptions of the same code — exactly one wins", async () => {
     const { code } = await mintInvite(await createUser());
     const redeemerA = await createUser();
     const redeemerB = await createUser();
 
     const results = await Promise.all([
-      redeemInvite({ code, userId: redeemerA }),
-      redeemInvite({ code, userId: redeemerB }),
+      redeemSingleUseInvite({ code, userId: redeemerA, displayName: null }),
+      redeemSingleUseInvite({ code, userId: redeemerB, displayName: null }),
     ]);
-    expect(results.filter((x) => "ok" in x)).toHaveLength(1);
-    expect(results.filter((x) => "error" in x)).toHaveLength(1);
+    expect(results.filter((x) => x === null)).toHaveLength(1);
 
     // DB reflects the winner.
     const [row] = await db

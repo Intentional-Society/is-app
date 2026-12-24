@@ -9,7 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { pgError } from "./pg-error";
-import { validateInviteHints } from "./relations";
+import { materializeInviteRelations, validateInviteHints } from "./relations";
 import { invites, profiles } from "./schema";
 
 // 32 chars, without the confusable I, O, 0 and 1.
@@ -244,19 +244,51 @@ export const revokeInvite = async (params: {
   return { ok: true };
 };
 
-export type RedeemInviteResult = { ok: true; inviterId: string | null } | { error: "invalid" };
+type Redemption = { code: string; userId: string; displayName: string | null };
 
-// Single-use only. Returns the inviter id for referredBy. One guarded UPDATE,
-// so row locking gives concurrent callers exactly one success.
-export const redeemInvite = async (params: { code: string; userId: string }): Promise<RedeemInviteResult> => {
-  const rows = await db
-    .update(invites)
-    .set({ redeemedBy: params.userId, redeemedAt: sql`now()` })
-    .where(and(eq(invites.code, params.code), eq(invites.multiUse, false), isActiveInvite))
-    .returning({ inviterId: invites.createdBy });
+// Tells an insert from an upsert's update, so an existing member redeeming a
+// later invite isn't treated as new.
+const profileWasCreated = sql<boolean>`xmax = 0`;
 
-  if (rows.length === 0) return { error: "invalid" };
-  return { ok: true, inviterId: rows[0].inviterId };
+class InviteSpent extends Error {}
+
+// Signs a member up with a single-use invite. The profile insert and the
+// redemption land together: the profile must exist first (redeemed_by references
+// it), and an invite spent since the signup check rolls both back. The guarded
+// UPDATE's row lock gives concurrent redeemers exactly one winner. Null when the
+// invite isn't an active single-use one.
+export const redeemSingleUseInvite = async (params: Redemption): Promise<{ created: boolean } | null> => {
+  const { code, userId, displayName } = params;
+  try {
+    return await db.transaction(async (tx) => {
+      const [profile] = await tx
+        .insert(profiles)
+        .values({ id: userId, displayName })
+        .onConflictDoUpdate({
+          target: profiles.id,
+          set: { displayName: sql`coalesce(${profiles.displayName}, excluded.display_name)` },
+        })
+        .returning({ created: profileWasCreated });
+
+      const [invite] = await tx
+        .update(invites)
+        .set({ redeemedBy: userId, redeemedAt: sql`now()` })
+        .where(and(eq(invites.code, code), eq(invites.multiUse, false), isActiveInvite))
+        .returning({ inviteId: invites.id, inviterId: invites.createdBy, relationValue: invites.relationValue });
+      if (!invite) throw new InviteSpent();
+      const { inviteId, inviterId, relationValue } = invite;
+
+      await tx
+        .update(profiles)
+        .set({ referredBy: inviterId, referredByInvite: inviteId })
+        .where(eq(profiles.id, userId));
+      await materializeInviteRelations(tx, { inviteId, inviterId, redeemerId: userId, relationValue });
+      return profile;
+    });
+  } catch (err) {
+    if (err instanceof InviteSpent) return null;
+    throw err;
+  }
 };
 
 // Null for an unknown code.
@@ -269,11 +301,7 @@ export const isMultiUseCode = async (code: string): Promise<boolean | null> => {
 // db.transaction over the pooler (docs/strategy-db-transactions.md). The
 // invite row is untouched. An existing profile keeps its referral columns.
 // Null when the invite isn't an active multi-use one.
-export const redeemMultiUseInvite = async (params: {
-  code: string;
-  userId: string;
-  displayName: string | null;
-}): Promise<{ created: boolean } | null> => {
+export const redeemMultiUseInvite = async (params: Redemption): Promise<{ created: boolean } | null> => {
   const rows = (await db.execute(sql`
     INSERT INTO profiles (id, display_name, referred_by_invite)
     SELECT ${params.userId}, ${params.displayName}, i.id
