@@ -1,7 +1,7 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
+import type { AccessInput } from "@/lib/access";
 import { isOneOf } from "@/lib/guards";
-import { isAmount } from "@/lib/iv/money";
 import {
   type IVAffiliation,
   type IVEntityDetail,
@@ -47,7 +47,7 @@ export type CreateIVEntityInput = {
   stage?: IVEntityStage;
   affiliation?: IVAffiliation;
   // An authoring preset ({ audience, entityIds }); defaults to the program.
-  access?: unknown;
+  access?: AccessInput;
   themeColor?: string | null;
   widgets?: IVWidgetInstance[];
   metadata?: IVEntityMetadata;
@@ -159,10 +159,7 @@ export async function createIVEntity(
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
   if (!viewer.userId) return { error: "forbidden" };
 
-  const title = input.title.trim();
-  if (!title || title.length > 140) return { error: "invalid_input" };
-
-  const slug = await allocateUniqueEntitySlug(viewer.programId, title);
+  const slug = await allocateUniqueEntitySlug(viewer.programId, input.title);
   const widgets =
     input.widgets && input.widgets.length > 0
       ? input.widgets
@@ -182,7 +179,7 @@ export async function createIVEntity(
       programId: viewer.programId,
       entityType: input.entityType,
       slug,
-      title,
+      title: input.title,
       subtitleOrThesis: input.subtitleOrThesis?.trim() || null,
       bodyMarkdown,
       themeColor: input.themeColor?.trim() || null,
@@ -387,7 +384,7 @@ export type UpdateIVEntityInput = {
   bodyMarkdown?: string;
   stage?: IVEntityStage;
   affiliation?: IVAffiliation;
-  access?: unknown;
+  access?: AccessInput;
   themeColor?: string | null;
   widgets?: IVWidgetInstance[];
   metadata?: IVEntityMetadata;
@@ -427,11 +424,7 @@ export async function updateIVEntityBySlug(
   const { row } = check;
 
   const updates: Partial<typeof ivEntities.$inferInsert> = {};
-  if (input.title !== undefined) {
-    const t = input.title.trim();
-    if (!t || t.length > 140) return { error: "invalid_input" };
-    updates.title = t;
-  }
+  if (input.title !== undefined) updates.title = input.title;
   if (input.subtitleOrThesis !== undefined) {
     updates.subtitleOrThesis = input.subtitleOrThesis ? input.subtitleOrThesis.trim() : null;
   }
@@ -608,15 +601,13 @@ export async function createIVEntityRelation(
 
   const desiredStatus: IVRelationStatus = input.status ?? (input.relationType === "funded_by" ? "approved" : "pending");
 
-  const cleanAmount = input.amount && isAmount(input.amount) ? input.amount.trim() : null;
-
   const [created] = await db
     .insert(ivEntityRelations)
     .values({
       sourceEntityId: source.id,
       targetEntityId: target.id,
       relationType: input.relationType,
-      amount: cleanAmount,
+      amount: input.amount,
       status: desiredStatus,
       notes: input.notes?.trim() || null,
     })
@@ -659,9 +650,7 @@ export async function updateIVEntityRelation(
   const updates: Partial<typeof ivEntityRelations.$inferInsert> = {};
   if (input.relationType !== undefined) updates.relationType = input.relationType;
   if (input.status !== undefined) updates.status = input.status;
-  if (input.amount !== undefined) {
-    updates.amount = input.amount && isAmount(input.amount) ? input.amount.trim() : null;
-  }
+  if (input.amount !== undefined) updates.amount = input.amount;
   if (input.notes !== undefined) {
     updates.notes = input.notes ? input.notes.trim() : null;
   }

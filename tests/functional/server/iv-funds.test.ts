@@ -118,6 +118,22 @@ describe("IV funds & proposals API", () => {
     expect(badCoHost.status).toBe(400);
   });
 
+  // Every page about a fund does arithmetic on these.
+  it.each([
+    ["an amount that isn't a number", { totalCommitted: "abc" }],
+    ["links that aren't a list", { externalLinks: "x" }],
+    ["an application link that isn't a web address", { applicationLink: "example.org/apply" }],
+  ])("rejects metadata with %s, on creation and on update", async (_case, metadata) => {
+    authAs(fundHostUser);
+    const title = `Metadata Fund ${randomUUID().slice(0, 8)}`;
+    expect((await app.request("/api/iv/funds", jsonInit("POST", { title, metadata }))).status).toBe(400);
+
+    const created = await app.request("/api/iv/funds", jsonInit("POST", { title }));
+    const { entity } = (await created.json()) as { entity: { slug: string } };
+    const res = await app.request(`/api/iv/entities/${entity.slug}`, jsonInit("PATCH", { metadata }));
+    expect(res.status).toBe(400);
+  });
+
   it("updates a Fund via PATCH /api/iv/entities/:slug and restores an earlier version snapshot", async () => {
     authAs(fundHostUser);
     const createRes = await app.request(

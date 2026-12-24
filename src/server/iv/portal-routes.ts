@@ -1,22 +1,15 @@
 import { Hono } from "hono";
 
 import { isUuid } from "@/lib/guards";
-import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
 import { jsonBody } from "../http";
-import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
-import { sanitizeWidgets } from "./entities";
+import { objectParser } from "../parse";
 import { getIVNetworkGraph } from "./network";
 import { getIVPortalOverview, updateIVDashboardWidgets } from "./overview";
+import { widgets } from "./parsers";
 import { type IVVariables, ivError } from "./route-helpers";
 
-function parseDashboardUpdate(body: unknown): Parsed<{ widgets: IVWidgetInstance[] }> {
-  const obj = asObject(body);
-  if (!obj) return NOT_AN_OBJECT;
-  const widgets = sanitizeWidgets(obj.widgets);
-  if (!widgets) return { error: "widgets must be a valid widget array" };
-  return { widgets };
-}
+const parseDashboardUpdate = objectParser({ widgets }, {});
 
 export const portalRoutes = new Hono<{ Variables: IVVariables }>()
   .get("/", async (c) => {
@@ -25,8 +18,7 @@ export const portalRoutes = new Hono<{ Variables: IVVariables }>()
   })
   .patch("/dashboard", jsonBody(parseDashboardUpdate), async (c) => {
     const viewer = c.get("ivViewer");
-    const { widgets } = c.req.valid("json");
-    const result = await updateIVDashboardWidgets(viewer, widgets);
+    const result = await updateIVDashboardWidgets(viewer, c.req.valid("json").widgets);
     if ("error" in result) return ivError(c, result);
     return c.json({ widgets: result.widgets });
   })

@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 
-import { parseAccessInput } from "@/lib/access";
 import { isOneOf, isUuid } from "@/lib/guards";
 import {
   IV_AFFILIATIONS,
@@ -10,150 +9,45 @@ import {
   IV_RELATION_STATUSES,
   IV_RELATION_TYPES,
   type IVAffiliation,
-  type IVEntityMetadata,
   type IVEntityStage,
   type IVEntityType,
-  type IVMemberRole,
-  type IVRelationStatus,
-  type IVRelationType,
 } from "@/lib/iv/types";
 
 import { jsonBody } from "../http";
-import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
+import { nullable, objectParser, oneOf, text, uuid } from "../parse";
 import {
+  createIVEntity,
   createIVEntityRelation,
   getIVEntityBySlug,
   listIVEntities,
   listIVEntityVersions,
   removeIVEntityMember,
   restoreIVEntityVersion,
-  sanitizeWidgets,
-  type UpdateIVEntityInput,
   updateIVEntityBySlug,
   updateIVEntityRelation,
   upsertIVEntityMember,
 } from "./entities";
+import { amount, parseEntityCreate, parseEntityUpdate } from "./parsers";
 import { type IVVariables, ivError, viewerSummary } from "./route-helpers";
 
-function parseEntityUpdate(body: unknown): Parsed<UpdateIVEntityInput> {
-  const obj = asObject(body);
-  if (!obj) return NOT_AN_OBJECT;
-  const out: UpdateIVEntityInput = {};
-  if (obj.title !== undefined) {
-    if (typeof obj.title !== "string" || obj.title.trim() === "") return { error: "title must be a non-empty string" };
-    out.title = obj.title;
-  }
-  if (obj.subtitleOrThesis !== undefined) {
-    if (obj.subtitleOrThesis !== null && typeof obj.subtitleOrThesis !== "string") {
-      return { error: "subtitleOrThesis must be string or null" };
-    }
-    out.subtitleOrThesis = obj.subtitleOrThesis;
-  }
-  if (obj.bodyMarkdown !== undefined) {
-    if (typeof obj.bodyMarkdown !== "string") return { error: "bodyMarkdown must be a string" };
-    out.bodyMarkdown = obj.bodyMarkdown;
-  }
-  if (obj.stage !== undefined) {
-    if (!isOneOf(IV_ENTITY_STAGES, obj.stage)) return { error: "invalid stage" };
-    out.stage = obj.stage;
-  }
-  if (obj.affiliation !== undefined) {
-    if (!isOneOf(IV_AFFILIATIONS, obj.affiliation)) return { error: "invalid affiliation" };
-    out.affiliation = obj.affiliation;
-  }
-  if (obj.access !== undefined) {
-    const access = parseAccessInput(obj.access);
-    if (!access) return { error: "invalid access" };
-    out.access = access;
-  }
-  if (obj.themeColor !== undefined) {
-    if (obj.themeColor !== null && typeof obj.themeColor !== "string") {
-      return { error: "themeColor must be string or null" };
-    }
-    out.themeColor = obj.themeColor;
-  }
-  if (obj.widgets !== undefined) {
-    const parsedWidgets = sanitizeWidgets(obj.widgets);
-    if (!parsedWidgets) return { error: "invalid widgets array" };
-    out.widgets = parsedWidgets;
-  }
-  if (obj.metadata !== undefined) {
-    const metaObj = asObject(obj.metadata);
-    if (!metaObj) return { error: "metadata must be an object" };
-    out.metadata = metaObj as IVEntityMetadata;
-  }
-  return out;
-}
+const parseMemberUpsert = objectParser({ profileId: uuid, role: oneOf(IV_MEMBER_ROLES) }, {});
 
-function parseMemberUpsert(body: unknown): Parsed<{ profileId: string; role: IVMemberRole }> {
-  const obj = asObject(body);
-  if (!obj) return NOT_AN_OBJECT;
-  if (!isUuid(obj.profileId)) return { error: "profileId must be a UUID" };
-  if (!isOneOf(IV_MEMBER_ROLES, obj.role)) return { error: "invalid role" };
-  return { profileId: obj.profileId, role: obj.role };
-}
+const RELATION_FIELDS = {
+  amount: nullable(amount),
+  status: oneOf(IV_RELATION_STATUSES),
+  notes: nullable(text),
+};
+const relationType = oneOf(IV_RELATION_TYPES);
+const parseRelationCreate = objectParser({ targetEntityId: uuid, relationType }, RELATION_FIELDS);
+const parseRelationUpdate = objectParser({}, { relationType, ...RELATION_FIELDS });
 
-function parseRelationCreate(body: unknown): Parsed<{
-  targetEntityId: string;
-  relationType: IVRelationType;
-  amount?: string | null;
-  status?: IVRelationStatus;
-  notes?: string | null;
-}> {
-  const obj = asObject(body);
-  if (!obj) return NOT_AN_OBJECT;
-  if (!isUuid(obj.targetEntityId)) return { error: "targetEntityId must be a UUID" };
-  if (!isOneOf(IV_RELATION_TYPES, obj.relationType)) return { error: "invalid relationType" };
-  if (obj.amount !== undefined && obj.amount !== null && typeof obj.amount !== "string") {
-    return { error: "amount must be string or null" };
-  }
-  if (obj.status !== undefined && !isOneOf(IV_RELATION_STATUSES, obj.status)) {
-    return { error: "invalid status" };
-  }
-  if (obj.notes !== undefined && obj.notes !== null && typeof obj.notes !== "string") {
-    return { error: "notes must be string or null" };
-  }
-  return {
-    targetEntityId: obj.targetEntityId,
-    relationType: obj.relationType,
-    amount: obj.amount as string | null | undefined,
-    status: obj.status as IVRelationStatus | undefined,
-    notes: obj.notes as string | null | undefined,
-  };
-}
-
-function parseRelationUpdate(body: unknown): Parsed<{
-  relationType?: IVRelationType;
-  status?: IVRelationStatus;
-  amount?: string | null;
-  notes?: string | null;
-}> {
-  const obj = asObject(body);
-  if (!obj) return NOT_AN_OBJECT;
-  const out: {
-    relationType?: IVRelationType;
-    status?: IVRelationStatus;
-    amount?: string | null;
-    notes?: string | null;
-  } = {};
-  if (obj.relationType !== undefined) {
-    if (!isOneOf(IV_RELATION_TYPES, obj.relationType)) return { error: "invalid relationType" };
-    out.relationType = obj.relationType;
-  }
-  if (obj.status !== undefined) {
-    if (!isOneOf(IV_RELATION_STATUSES, obj.status)) return { error: "invalid status" };
-    out.status = obj.status;
-  }
-  if (obj.amount !== undefined) {
-    if (obj.amount !== null && typeof obj.amount !== "string") return { error: "amount must be string or null" };
-    out.amount = obj.amount;
-  }
-  if (obj.notes !== undefined) {
-    if (obj.notes !== null && typeof obj.notes !== "string") return { error: "notes must be string or null" };
-    out.notes = obj.notes;
-  }
-  return out;
-}
+// POST creates a fund or a venture. Everything after that is under /entities.
+export const createEntityRoute = <T extends "fund" | "venture">(entityType: T) =>
+  new Hono<{ Variables: IVVariables }>().post("/", jsonBody(parseEntityCreate), async (c) => {
+    const result = await createIVEntity(c.get("ivViewer"), { ...c.req.valid("json"), entityType });
+    if ("error" in result) return ivError(c, result);
+    return c.json({ entity: result.entity }, 201);
+  });
 
 export const entitiesRoutes = new Hono<{ Variables: IVVariables }>()
   .get("/", async (c) => {

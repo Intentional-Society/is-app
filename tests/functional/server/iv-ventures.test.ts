@@ -243,7 +243,7 @@ describe("IV ventures & Kanban API", () => {
         stage: "active",
         visibleTo: [`program:${ivProgramId}`],
       })
-      .returning({ id: ivEntities.id });
+      .returning({ id: ivEntities.id, slug: ivEntities.slug });
 
     authAs(ivOwnerUser);
     const createRes = await app.request(
@@ -283,6 +283,16 @@ describe("IV ventures & Kanban API", () => {
       }),
     );
     expect(proposeRes.status).toBe(201);
+
+    // An amount it can't read is refused, never saved as none.
+    const { id: relationId } = (await proposeRes.json()) as { id: string };
+    authAs(ivAdminUser);
+    const badAmount = await app.request(
+      `/api/iv/entities/${fund.slug}/relations/${relationId}`,
+      jsonInit("PATCH", { status: "approved", amount: "12,000" }),
+    );
+    expect(badAmount.status).toBe(400);
+    authAs(ivOtherUser);
 
     // Cannot remove the last owner.
     const demoteLastOwnerRes = await app.request(

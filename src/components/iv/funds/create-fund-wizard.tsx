@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
+import { isHttpUrl } from "@/lib/guards";
 import { IV_STAGE_LABELS } from "@/lib/iv/entities";
 import { IV_ENTITY_STAGES, type IVEntityStage, type IVFundMetadata } from "@/lib/iv/types";
 import { createWidget, DEFAULT_WIDGET_TYPES, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
@@ -92,6 +93,12 @@ export function CreateFundWizard() {
       setStep(2);
       return;
     }
+    const link = applicationLink.trim();
+    if (link && !isHttpUrl(link)) {
+      setError("The application link must start with http:// or https://.");
+      setStep(2);
+      return;
+    }
 
     const widgets = FUND_CATALOG.filter((entry) => selectedWidgets.includes(entry.type)).map((entry) =>
       createWidget(entry.type, "fund"),
@@ -100,7 +107,7 @@ export function CreateFundWizard() {
     const metadata: IVFundMetadata = {
       currency: currency.trim().toUpperCase() || "USD",
       ...(parsedAmount !== undefined ? { totalCommitted: parsedAmount } : {}),
-      applicationLink: applicationLink.trim() || null,
+      applicationLink: link || null,
       applicationInstructions: applicationInstructions.trim() || null,
     };
 

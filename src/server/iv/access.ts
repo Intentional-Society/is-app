@@ -2,7 +2,7 @@ import type { User } from "@supabase/supabase-js";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
-import { type Access, audienceToKeys, isAccessAudience, isAccessKey, keysToAccess, PUBLIC_KEY } from "@/lib/access";
+import { type Access, type AccessInput, audienceToKeys, keysToAccess, PUBLIC_KEY } from "@/lib/access";
 import type { IVDashboardConfig, IVViewerContext, IVViewerTier } from "@/lib/iv/types";
 import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 
@@ -133,21 +133,17 @@ export const ivAccessOf = (viewer: ResolvedIVViewer, visibleTo: readonly string[
 // anything else is invalid input.
 export async function ivVisibleToFromInput(
   viewer: ResolvedIVViewer,
-  input: unknown,
+  { audience, entityIds = [] }: AccessInput,
   opts: { selfEntityId?: string } = {},
 ): Promise<string[] | null> {
-  if (!viewer.programId || !input || typeof input !== "object") return null;
-  const { audience, entityIds } = input as { audience?: unknown; entityIds?: unknown };
-  if (!isAccessAudience(audience)) return null;
+  if (!viewer.programId) return null;
   let ids: string[] = [];
   if (audience === "entities") {
-    if (entityIds !== undefined && !Array.isArray(entityIds)) return null;
-    ids = [...new Set(((entityIds as unknown[] | undefined) ?? []).filter((id) => typeof id === "string"))] as string[];
+    ids = [...new Set(entityIds)];
     if (ids.length === 0 && opts.selfEntityId) ids = [opts.selfEntityId];
     if (ids.length === 0) return null;
     // The entity itself may not exist yet (create); every other id must.
     const others = ids.filter((id) => id !== opts.selfEntityId);
-    if (others.some((id) => !isAccessKey(`entity:${id}`))) return null;
     if (others.length > 0) {
       const rows = await db
         .select({ id: ivEntities.id })

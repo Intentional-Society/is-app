@@ -1,6 +1,6 @@
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 
-import { ACCESS_AUDIENCE_LABELS } from "@/lib/access";
+import { ACCESS_AUDIENCE_LABELS, type AccessInput } from "@/lib/access";
 import type { IVDocumentDetail, IVDocumentSummary, IVDocumentType } from "@/lib/iv/types";
 import { toSlug } from "@/lib/slug";
 
@@ -29,7 +29,7 @@ export type CreateIVDocumentInput = {
   markdownContent?: string;
   externalUrl?: string | null;
   // An authoring preset ({ audience, entityIds }); defaults to the program.
-  access?: unknown;
+  access?: AccessInput;
   taggedEntityIds?: string[];
   eventId?: string | null;
 };
@@ -39,7 +39,7 @@ export type UpdateIVDocumentInput = {
   docType?: IVDocumentType;
   markdownContent?: string;
   externalUrl?: string | null;
-  access?: unknown;
+  access?: AccessInput;
   taggedEntityIds?: string[];
   eventId?: string | null;
 };

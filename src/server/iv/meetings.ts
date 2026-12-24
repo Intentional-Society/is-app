@@ -1,7 +1,7 @@
 import { and, desc, eq, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
-import { eventVisibilityToKeys, isAccessAudience } from "@/lib/access";
+import { type AccessInput, eventVisibilityToKeys } from "@/lib/access";
 import type { EventVisibility } from "@/lib/events";
 import type { IVDecisionSummary, IVEventSummary, IVPersonRef } from "@/lib/iv/types";
 
@@ -50,8 +50,7 @@ export type CreateIVDecisionInput = {
   taggedEntityIds?: string[];
   participantIds?: string[];
   // An authoring preset ({ audience, entityIds }); defaults to the program.
-  // "entities" with none named means the tagged entities.
-  access?: unknown;
+  access?: AccessInput;
 };
 
 // The IV program's events with their meeting record and creator. IV lists
@@ -368,18 +367,12 @@ export async function createIVDecision(
   const taggedEntityIds = Array.from(new Set(input.taggedEntityIds ?? []));
   const participantIds = Array.from(new Set(input.participantIds ?? []));
 
-  let access = input.access ?? { audience: "program" };
-  if (access && typeof access === "object") {
-    const { audience, entityIds } = access as { audience?: unknown; entityIds?: unknown };
-    if (
-      isAccessAudience(audience) &&
-      audience === "entities" &&
-      (!Array.isArray(entityIds) || entityIds.length === 0)
-    ) {
-      access = { audience, entityIds: taggedEntityIds };
-    }
-  }
-  const visibleTo = await ivVisibleToFromInput(viewer, access);
+  // "entities" with none named means the tagged ones.
+  const { audience, entityIds } = input.access ?? { audience: "program" as const };
+  const visibleTo = await ivVisibleToFromInput(viewer, {
+    audience,
+    entityIds: entityIds?.length ? entityIds : taggedEntityIds,
+  });
   if (!visibleTo) return { error: "invalid_input" };
 
   const [created] = await db

@@ -1,134 +1,33 @@
 import { Hono } from "hono";
 
-import { parseAccessInput } from "@/lib/access";
 import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_DOCUMENT_TYPES, type IVDocumentType } from "@/lib/iv/types";
 
 import { jsonBody } from "../http";
-import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
+import { line, listOf, nullable, objectParser, oneOf, text, uuid } from "../parse";
 import {
   attachIVDocumentFile,
-  type CreateIVDocumentInput,
   createIVDocument,
   exportIVDocumentMarkdown,
   getIVDocumentBySlug,
   listIVDocuments,
-  type UpdateIVDocumentInput,
   updateIVDocumentBySlug,
 } from "./commons";
 import { MAX_COMMONS_UPLOAD_BYTES } from "./commons-storage";
+import { access, optionalWebAddress } from "./parsers";
 import { type IVVariables, ivError, viewerSummary } from "./route-helpers";
 
-function parseUuidArray(value: unknown, field: string): Parsed<string[]> {
-  if (!Array.isArray(value)) return { error: `${field} must be an array of UUIDs` };
-  for (const item of value) {
-    if (!isUuid(item)) return { error: `${field} must contain valid UUIDs` };
-  }
-  return value as string[];
-}
-
-function parseExternalUrl(value: unknown): Parsed<string | null> {
-  if (value === null) return null;
-  if (typeof value !== "string") return { error: "externalUrl must be a string or null" };
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return { error: "externalUrl must use http:// or https://" };
-    }
-    return parsed.toString();
-  } catch {
-    return { error: "externalUrl must be a valid URL" };
-  }
-}
-
-function parseDocumentCreate(body: unknown): Parsed<CreateIVDocumentInput> {
-  const obj = asObject(body);
-  if (!obj) return NOT_AN_OBJECT;
-  if (typeof obj.title !== "string" || obj.title.trim() === "") {
-    return { error: "title must be a non-empty string" };
-  }
-
-  const out: CreateIVDocumentInput = { title: obj.title };
-
-  if (obj.docType !== undefined) {
-    if (!isOneOf(IV_DOCUMENT_TYPES, obj.docType)) return { error: "invalid docType" };
-    out.docType = obj.docType;
-  }
-  if (obj.markdownContent !== undefined) {
-    if (typeof obj.markdownContent !== "string") return { error: "markdownContent must be a string" };
-    out.markdownContent = obj.markdownContent;
-  }
-  if (obj.externalUrl !== undefined) {
-    const url = parseExternalUrl(obj.externalUrl);
-    if (url !== null && typeof url === "object") return url;
-    out.externalUrl = url;
-  }
-  if (obj.access !== undefined) {
-    const access = parseAccessInput(obj.access);
-    if (!access) return { error: "invalid access" };
-    out.access = access;
-  }
-  if (obj.taggedEntityIds !== undefined) {
-    const ids = parseUuidArray(obj.taggedEntityIds, "taggedEntityIds");
-    if ("error" in ids) return ids;
-    out.taggedEntityIds = ids;
-  }
-  if (obj.eventId !== undefined) {
-    if (obj.eventId !== null && !isUuid(obj.eventId)) {
-      return { error: "eventId must be a UUID or null" };
-    }
-    out.eventId = obj.eventId as string | null;
-  }
-
-  return out;
-}
-
-function parseDocumentUpdate(body: unknown): Parsed<UpdateIVDocumentInput> {
-  const obj = asObject(body);
-  if (!obj) return NOT_AN_OBJECT;
-
-  const out: UpdateIVDocumentInput = {};
-
-  if (obj.title !== undefined) {
-    if (typeof obj.title !== "string" || obj.title.trim() === "") {
-      return { error: "title must be a non-empty string" };
-    }
-    out.title = obj.title;
-  }
-  if (obj.docType !== undefined) {
-    if (!isOneOf(IV_DOCUMENT_TYPES, obj.docType)) return { error: "invalid docType" };
-    out.docType = obj.docType;
-  }
-  if (obj.markdownContent !== undefined) {
-    if (typeof obj.markdownContent !== "string") return { error: "markdownContent must be a string" };
-    out.markdownContent = obj.markdownContent;
-  }
-  if (obj.externalUrl !== undefined) {
-    const url = parseExternalUrl(obj.externalUrl);
-    if (url !== null && typeof url === "object") return url;
-    out.externalUrl = url;
-  }
-  if (obj.access !== undefined) {
-    const access = parseAccessInput(obj.access);
-    if (!access) return { error: "invalid access" };
-    out.access = access;
-  }
-  if (obj.taggedEntityIds !== undefined) {
-    const ids = parseUuidArray(obj.taggedEntityIds, "taggedEntityIds");
-    if ("error" in ids) return ids;
-    out.taggedEntityIds = ids;
-  }
-  if (obj.eventId !== undefined) {
-    if (obj.eventId !== null && !isUuid(obj.eventId)) {
-      return { error: "eventId must be a UUID or null" };
-    }
-    out.eventId = obj.eventId as string | null;
-  }
-
-  return out;
-}
+const DOCUMENT_FIELDS = {
+  docType: oneOf(IV_DOCUMENT_TYPES),
+  markdownContent: text,
+  externalUrl: optionalWebAddress,
+  access,
+  taggedEntityIds: listOf(uuid),
+  eventId: nullable(uuid),
+};
+const title = line();
+const parseDocumentCreate = objectParser({ title }, DOCUMENT_FIELDS);
+const parseDocumentUpdate = objectParser({}, { title, ...DOCUMENT_FIELDS });
 
 export const commonsRoutes = new Hono<{ Variables: IVVariables }>()
   .get("/", async (c) => {
