@@ -44,7 +44,7 @@ export type IVWidgetConfigMap = {
   decision_log: { maxItems?: number };
   kanban_board: { columns: IVKanbanColumn[] };
   meetings_list: { maxItems?: number };
-  offers_needs_stub: { heading?: string };
+  offers_needs_stub: Record<string, never>;
   markdown_callout: { body: string; tone?: "neutral" | "accent" };
   network_mini_map: { maxNodes?: number };
 };
@@ -115,7 +115,7 @@ export const IV_WIDGET_CATALOG: readonly IVWidgetCatalogEntry[] = [
   {
     type: "offers_needs_stub",
     label: "Offers & Needs (IS Web Wishes)",
-    description: "Adapter slot connecting to IS Web's Wishes & Offers module (#656).",
+    description: "A link to Wishes, where members share offers and needs.",
     surfaces: ["dashboard", "venture"],
   },
   {

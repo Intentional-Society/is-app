@@ -12,7 +12,7 @@ The **Intentional Ventures (IV) Platform** is a modular workspace nested inside 
 
 1. Plugs into IS Web's **Program Feature** mechanism (`"intentional-ventures"` in `src/lib/program-features.ts` + `program_features` table).
 2. Reuses built IS Web foundations directly (**Orange — Built**).
-3. Isolates in-flight IS Web capabilities behind typed adapters (**Orange — Deferred via Adapters**) so core IS Web teams can ship them once without IV creating duplicate tables.
+3. Leaves planned IS Web capabilities to IS Web (**Orange — Deferred**), so they are built once and IV has no duplicate tables.
 4. Scopes all IV domain tables (**Blue — Native IV**) with `program_id UUID NOT NULL REFERENCES programs(id) ON DELETE CASCADE` so any IV module can graduate cleanly into a general multi-program IS Web feature (`docs/design-programs.md`).
 
 ---
@@ -26,7 +26,7 @@ The **Intentional Ventures (IV) Platform** is a modular workspace nested inside 
 | Network Map & Connections          | Orange (IS Web) | Built (`relations`, `/myweb`)                                                                | Reused directly; future overlay adds IV program/entity filters on top of `/myweb`.                                              |
 | Program Enrollment & Admin         | Orange (IS Web) | Built (`programs`, `profile_programs`, `program_features`)                                   | Active IV membership = `profile_programs.leftAt IS NULL` for a program with `"intentional-ventures"` attached.                  |
 | Markdown Authoring & Render        | Orange (IS Web) | Built (`MarkdownEditor`, `Markdown`)                                                         | Reused for entity pages, meeting minutes, and Learning Commons `.md` artifacts.                                                 |
-| **Offers & Needs (Wishes)**        | Orange (IS Web) | In flight (`docs/spec-wishes.md`, #656)                                                      | **Adapter (`src/lib/iv/adapters.ts`, `/iv/offers`):** No competing `OfferOrNeed` table.                                         |
+| **Offers & Needs (Wishes)**        | Orange (IS Web) | Built (`/wishes`, `docs/spec-wishes.md`)                                                     | `/iv/offers` and a dashboard widget link to it. No competing `OfferOrNeed` table.                                               |
 | **Events & Calendaring**           | Orange (IS Web) | Events built (`events`, `event_invitees`); calendaring draft (`docs/design-calendaring.md`)  | **Reused:** an IV meeting is an `events` row owned by the IV program; `iv_events` adds the meeting record.                      |
 | **Video Recordings**               | Orange (IS Web) | Draft (`docs/design-video.md`, Bunny Stream)                                                 | **Adapter (`iv_events.recording_url`, `iv_documents.storage_path`):** Links to IS Video IDs once built.                         |
 | **Messaging**                      | Orange (IS Web) | Planned                                                                                      | **Adapter:** Phase 1 uses IS Web profile links & shared `comments`.                                                             |

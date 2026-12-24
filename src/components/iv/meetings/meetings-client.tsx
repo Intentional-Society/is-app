@@ -10,7 +10,6 @@ import { SpaceTags } from "@/components/iv/space-tags";
 import { LocalTime } from "@/components/local-time";
 import { SectionHeading } from "@/components/section-heading";
 import { Card } from "@/components/ui/card";
-import { ORANGE_FEATURE_DEPENDENCIES } from "@/lib/iv/adapters";
 import type { IVDecisionSummary, IVEntitySummary, IVEventSummary, IVViewerTier } from "@/lib/iv/types";
 
 import { EventCard } from "./event-card";
@@ -34,8 +33,6 @@ export function MeetingsClient({
   const [decisions, setDecisions] = useState<IVDecisionSummary[]>(initialDecisions);
 
   const canContribute = viewer.isParticipant || viewer.isIVAdmin;
-  const eventsDep = ORANGE_FEATURE_DEPENDENCIES.find((d) => d.key === "events_calendaring");
-  const videoDep = ORANGE_FEATURE_DEPENDENCIES.find((d) => d.key === "video_recordings");
 
   const eventById = useMemo(() => new Map(events.map((s) => [s.id, s])), [events]);
 
@@ -85,10 +82,12 @@ export function MeetingsClient({
       <section className="rounded-xl border border-dashed border-border bg-card p-4 text-xs text-muted-foreground">
         <p className="font-semibold text-foreground">IS Web (Orange) Adapter Boundaries</p>
         <p className="mt-1">
-          <strong>Calendaring:</strong> {eventsDep?.summary}
+          <strong>Calendaring:</strong> Recurring RRULE series, RSVPs, and Google Calendar invites belong to IS Web
+          Events &amp; Calendaring (docs/design-calendaring.md).
         </p>
         <p className="mt-1">
-          <strong>Video:</strong> {videoDep?.summary}
+          <strong>Video:</strong> Large video upload/transcoding/signed playback will live in IS Web's Bunny Stream
+          pipeline rather than inside IV.
         </p>
       </section>
 

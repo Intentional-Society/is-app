@@ -14,7 +14,7 @@ import { MarkdownCalloutWidget } from "./widgets/markdown-callout-widget";
 import { MeetingsListWidget } from "./widgets/meetings-list-widget";
 import { MembersRosterWidget } from "./widgets/members-roster-widget";
 import { NetworkMiniMapWidget } from "./widgets/network-mini-map-widget";
-import { OrangeStubsWidget } from "./widgets/orange-stubs-widget";
+import { WishesLinkWidget } from "./widgets/wishes-link-widget";
 
 // Every widget type's component. A type added to IV_WIDGET_TYPES has to be added
 // here to compile.
@@ -27,7 +27,7 @@ const WIDGETS: { [T in IVWidgetType]: ComponentType<IVWidgetProps<T>> } = {
   decision_log: DecisionLogWidget,
   kanban_board: KanbanWidget,
   meetings_list: MeetingsListWidget,
-  offers_needs_stub: OrangeStubsWidget,
+  offers_needs_stub: WishesLinkWidget,
   markdown_callout: MarkdownCalloutWidget,
   network_mini_map: NetworkMiniMapWidget,
 };
