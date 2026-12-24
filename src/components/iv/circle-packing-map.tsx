@@ -169,14 +169,12 @@ function packEntities(entities: IVEntitySummary[]): PackedCircle[] {
 function entityTone(entity: IVEntitySummary): {
   fill: string;
   stroke: string;
-  badgeClass: string;
   kindLabel: string;
 } {
   if (entity.entityType === "fund") {
     return {
       fill: "color-mix(in oklch, var(--primary) 16%, var(--card))",
       stroke: "var(--primary)",
-      badgeClass: "bg-primary/15 text-primary",
       kindLabel: "Fund",
     };
   }
@@ -184,14 +182,12 @@ function entityTone(entity: IVEntitySummary): {
     return {
       fill: "color-mix(in oklch, var(--success) 16%, var(--card))",
       stroke: "var(--success)",
-      badgeClass: "bg-success/15 text-success",
       kindLabel: "Internal Venture",
     };
   }
   return {
-    fill: "color-mix(in oklch, var(--chart-4) 16%, var(--card))",
-    stroke: "var(--chart-4)",
-    badgeClass: "bg-muted text-muted-foreground",
+    fill: "color-mix(in oklch, var(--muted-foreground) 16%, var(--card))",
+    stroke: "var(--muted-foreground)",
     kindLabel: "External Project",
   };
 }
