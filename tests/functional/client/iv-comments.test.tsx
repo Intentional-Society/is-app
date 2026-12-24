@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => {
@@ -52,6 +52,15 @@ it("keeps a half-written comment when a reply is posted", async () => {
   await waitFor(() => expect(screen.queryByPlaceholderText("Write a reply…")).toBeNull());
   expect($post).toHaveBeenCalledWith({ json: expect.objectContaining({ parentCommentId: "c1", body: "Agreed" }) });
   expect(draft()).toHaveValue("Still thinking");
+});
+
+it("shows a reply whose parent is hidden from the viewer", async () => {
+  cleanup();
+  $get.mockResolvedValue(
+    reply({ canComment: true, comments: [{ ...comment, parentCommentId: "gone", body: "Orphan", canDelete: false }] }),
+  );
+  renderWithQuery(<CommentsThread targetType="entity" targetId="e1" />);
+  expect(await screen.findByText("Orphan")).toBeInTheDocument();
 });
 
 describe("deleting a comment", () => {

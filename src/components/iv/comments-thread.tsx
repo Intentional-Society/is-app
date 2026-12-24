@@ -77,14 +77,12 @@ export function CommentsThread({
   const comments: IVCommentItem[] = data?.comments ?? [];
   const canComment = data?.canComment ?? false;
 
-  const topLevel = comments.filter((c) => !c.parentCommentId);
-  const repliesByParent = new Map<string, IVCommentItem[]>();
-  for (const c of comments) {
-    if (!c.parentCommentId) continue;
-    const list = repliesByParent.get(c.parentCommentId) ?? [];
-    list.push(c);
-    repliesByParent.set(c.parentCommentId, list);
-  }
+  // A reply whose parent the viewer can't see stands on its own.
+  const visibleIds = new Set(comments.map((c) => c.id));
+  const parentOf = (c: IVCommentItem) =>
+    c.parentCommentId && visibleIds.has(c.parentCommentId) ? c.parentCommentId : null;
+  const repliesByParent = Map.groupBy(comments, parentOf);
+  const topLevel = repliesByParent.get(null) ?? [];
 
   return (
     <Card as="section" className="flex flex-col gap-4">
