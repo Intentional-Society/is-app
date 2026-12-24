@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SiteHeader } from "@/components/site-header";
+import { applyThemePreference } from "@/lib/theme";
 
 // jsdom renders outside a Next router, where usePathname() is null;
 // SiteHeader branches on it (all header chrome hidden during /welcome).
@@ -126,6 +127,23 @@ describe("SiteHeader", () => {
     const link = await screen.findByText("IV Dashboard");
     expect(link).toBeVisible();
     expect(link).toHaveAttribute("href", "/iv");
+  });
+
+  it("offers the theme the page isn't in, however it got there", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    render(
+      <AuthProvider initialUser={user}>
+        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
+      </AuthProvider>,
+    );
+    // As when a member picks Dark in settings.
+    applyThemePreference("dark");
+    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Switch to light mode" }));
+    expect(document.documentElement).not.toHaveClass("dark");
+    expect(await screen.findByRole("button", { name: "Switch to dark mode" })).toBeVisible();
+    vi.unstubAllGlobals();
+    localStorage.clear();
   });
 
   it("shows an About link to /about", async () => {

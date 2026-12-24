@@ -3,14 +3,14 @@
 import { House, Menu, Moon, Settings, ShieldCheck, Sun, XIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useLogger } from "next-axiom";
-import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
 import { FreshLink } from "@/components/fresh-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { clearNavHistory } from "@/lib/page-titles";
-import { applyThemePreference, readThemePreference, type ThemePreference } from "@/lib/theme";
+import { applyThemePreference, type ThemePreference } from "@/lib/theme";
+import { useIsDark } from "@/lib/use-is-dark";
 import { cn } from "@/lib/utils";
 
 // Internal nav links share one shape: a SheetClose (so the menu closes
@@ -59,29 +59,11 @@ type MenuProps = { displayName: string | null; isAdmin: boolean; isIvParticipant
 function MenuSheet({ displayName, isAdmin, isIvParticipant }: MenuProps) {
   const { user } = useAuth();
   const log = useLogger();
-  const [isDark, setIsDark] = useState(false);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    const pref = readThemePreference();
-    if (pref === "dark") {
-      setIsDark(true);
-    } else if (pref === "system") {
-      const prefersDark =
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches;
-      setIsDark(prefersDark);
-    } else {
-      setIsDark(false);
-    }
-  }, []);
+  const isDark = useIsDark();
 
   const toggleTheme = () => {
     const next: ThemePreference = isDark ? "light" : "dark";
     applyThemePreference(next);
-    setIsDark(!isDark);
     // Mirror the settings-page selector's log so theme adoption is
     // countable per-person; `source` distinguishes which affordance.
     log.info("theme-selected", { theme: next, userId: user?.id ?? null, source: "nav" });
@@ -116,20 +98,14 @@ function MenuSheet({ displayName, isAdmin, isIvParticipant }: MenuProps) {
                   </button>
                 }
               />
-              {mounted ? (
-                <button
-                  type="button"
-                  className="cursor-pointer rounded p-1.5 hover:bg-muted"
-                  aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                  onClick={toggleTheme}
-                >
-                  {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-                </button>
-              ) : (
-                <span className="p-1.5">
-                  <span className="block h-4 w-4" />
-                </span>
-              )}
+              <button
+                type="button"
+                className="cursor-pointer rounded p-1.5 hover:bg-muted"
+                aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                onClick={toggleTheme}
+              >
+                {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+              </button>
               <SheetClose
                 render={
                   <button type="button" className="cursor-pointer rounded p-1.5 hover:bg-muted" aria-label="Close">
