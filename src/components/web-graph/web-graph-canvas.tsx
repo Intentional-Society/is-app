@@ -2,7 +2,7 @@
 
 import "@xyflow/react/dist/style.css";
 
-import { type Edge, type EdgeMouseHandler, type Node, type NodeMouseHandler, ReactFlow } from "@xyflow/react";
+import { Controls, type Edge, type EdgeMouseHandler, type Node, type NodeMouseHandler, ReactFlow } from "@xyflow/react";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useMemo } from "react";
 
 import type { Framing } from "./framing";
@@ -192,6 +192,18 @@ export function WebGraphCanvas({
           edgesFocusable={false}
           proOptions={{ hideAttribution: true }}
         >
+          {/* Zoom buttons for those who can't scroll-zoom. The lock toggle is hidden:
+              selection and connection are already disabled. */}
+          {interactive && (
+            <Controls
+              position="top-left"
+              showInteractive={false}
+              // Their zoom reaches onMove as a programmatic one.
+              onZoomIn={markUserMoved}
+              onZoomOut={markUserMoved}
+              fitViewOptions={{ padding: framing.padding }}
+            />
+          )}
           {children}
         </ReactFlow>
       </NodeHighlightContext.Provider>

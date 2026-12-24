@@ -206,6 +206,7 @@ export function useSimulation(subgraph: SimulationSubgraph, framing: Framing): W
     (_event, node) => {
       if (!holdAtPointer(node)) return;
       draggedNodeIdRef.current = node.id;
+      setLayoutSettled(false);
       if (simRef.current) holdWarm(simRef.current);
     },
     [holdAtPointer],

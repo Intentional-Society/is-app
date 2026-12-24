@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Controls, Panel } from "@xyflow/react";
+import { Panel } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
@@ -170,9 +170,6 @@ function LoadedWebGraph({
             onReady={handleCanvasReady}
             {...handlers}
           >
-            {/* Zoom buttons for those who can't scroll-zoom. The lock toggle is
-             * hidden: selection and connection are already disabled. */}
-            <Controls position="top-left" showInteractive={false} />
             <Panel position="bottom-left" className="flex flex-col items-start gap-2">
               {doneError && (
                 <ErrorText className="max-w-[16rem] rounded border border-border bg-background/90 p-2">

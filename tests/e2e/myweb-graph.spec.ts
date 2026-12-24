@@ -90,7 +90,9 @@ const fitMargin = (page: Page) =>
 // applying xyflow's position changes and the simulation pinning it under the
 // pointer, and either alone carries it, so this fails only when dragging
 // breaks outright.
-test("the settled web is framed with padding, and a dragged node follows the pointer", async ({ page }) => {
+test("the settled web is framed with padding, a dragged node follows the pointer, and a zoom stays", async ({
+  page,
+}) => {
   await openStubbedWeb(page);
   await waitForSettledLayout(page);
 
@@ -118,6 +120,21 @@ test("the settled web is framed with padding, and a dragged node follows the poi
     })
     .toBeLessThanOrEqual(2);
   await page.mouse.up();
+  await waitForSettledLayout(page);
+
+  // Once someone has zoomed, with the buttons too, a drag leaves the zoom alone.
+  const zoom = () =>
+    page.locator(".react-flow__viewport").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+  const fitted = await zoom();
+  await page.getByRole("button", { name: "Zoom In" }).click();
+  await expect.poll(zoom).toBeGreaterThan(fitted * 1.15);
+  const node = await drawnNodeBox(page, "Stub 3");
+  await page.mouse.move(node.x + node.width / 2, node.y + node.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(node.x + 30, node.y + 30, { steps: 5 });
+  await page.mouse.up();
+  await waitForSettledLayout(page);
+  expect(await zoom()).toBeGreaterThan(fitted * 1.15);
 });
 
 // xyflow follows the OS colour scheme unless told otherwise, and its

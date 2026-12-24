@@ -1,7 +1,6 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Controls } from "@xyflow/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -180,9 +179,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 onNodeDoubleClick={(_event, node) => {
                   router.push(memberHref(node.data));
                 }}
-              >
-                <Controls showInteractive={false} />
-              </WebGraphCanvas>
+              />
             </section>
           )}
 
