@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatDate, formatDateTime, formatDay } from "@/lib/format-date";
 
 const noopSubscribe = () => () => {};
 
@@ -23,10 +23,11 @@ const formatForServer = (iso: string, withTime: boolean): string => {
 // A timestamp shown in the viewer's own locale and time zone. Safe to render on
 // the server: the server HTML (and hydration) uses UTC, then useSyncExternalStore
 // swaps in the viewer's local format right after hydration with no mismatch.
-export function LocalTime({ iso, withTime = false }: { iso: string; withTime?: boolean }) {
+// `day` is for a calendar day, which has no time zone (see formatDay).
+export function LocalTime({ iso, withTime = false, day = false }: { iso: string; withTime?: boolean; day?: boolean }) {
   const text = useSyncExternalStore(
     noopSubscribe,
-    () => (withTime ? formatDateTime(iso) : formatDate(iso)),
+    () => (day ? formatDay(iso) : withTime ? formatDateTime(iso) : formatDate(iso)),
     () => formatForServer(iso, withTime),
   );
   return <time dateTime={iso}>{text}</time>;

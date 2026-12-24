@@ -126,7 +126,7 @@ export function SystemClient({
                 {treasury.transactions.map((tx) => (
                   <tr key={tx.id}>
                     <td className="py-2.5 pr-3 text-xs text-muted-foreground">
-                      <LocalTime iso={tx.occurredAt} />
+                      <LocalTime iso={tx.occurredAt} day />
                     </td>
                     <td className="py-2.5 pr-3 capitalize">{tx.transactionType.replaceAll("_", " ")}</td>
                     <td className="py-2.5 pr-3">

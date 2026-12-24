@@ -40,7 +40,8 @@ export function ActivityItem({ item }: { item: IVActivityItem }) {
         ) : null}
       </p>
       <HelperText as="span" size="xs">
-        <LocalTime iso={item.occurredAt} withTime />
+        {/* A ledger entry has a date and no time. */}
+        <LocalTime iso={item.occurredAt} withTime day={item.source === "money_moved"} />
       </HelperText>
     </li>
   );

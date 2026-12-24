@@ -17,6 +17,12 @@ describe("LocalTime", () => {
     expect(screen.getByText(/2026/).closest("time")).toHaveAttribute("datetime", ISO);
   });
 
+  it("shows a calendar day as that day in every zone", () => {
+    // The tests run on Pacific time, where this moment is still the evening before.
+    const { container } = render(<LocalTime iso="2026-12-05T03:00:00Z" day />);
+    expect(container).toHaveTextContent("Dec 5, 2026");
+  });
+
   it("does not throw on an unparseable value", () => {
     expect(renderToString(<LocalTime iso="not-a-date" />)).toContain("Invalid Date");
   });
