@@ -10,6 +10,7 @@ import { canSeeIV, ivAccessOf, ivVisibleTo, ivVisibleToFromInput, type ResolvedI
 import {
   extractCommonsFileName,
   MAX_COMMONS_UPLOAD_BYTES,
+  removeCommonsFile,
   signCommonsDownloadUrl,
   uploadCommonsFile,
 } from "./commons-storage";
@@ -264,6 +265,7 @@ export async function attachIVDocumentFile(
     if (!markdown.includes("\0")) updates.markdownContent = markdown;
   }
   await db.update(ivDocuments).set(updates).where(eq(ivDocuments.id, row.id));
+  if (row.storagePath && row.storagePath !== storagePath) await removeCommonsFile(row.storagePath);
 
   return getIVDocumentBySlug(viewer, slug);
 }

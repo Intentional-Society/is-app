@@ -65,6 +65,10 @@ export async function uploadCommonsFile(
   return storagePath;
 }
 
+export async function removeCommonsFile(storagePath: string): Promise<void> {
+  await supabaseAdmin.storage.from(IV_COMMONS_BUCKET).remove([storagePath]);
+}
+
 export async function signCommonsDownloadUrl(storagePath: string | null): Promise<string | null> {
   if (!storagePath) return null;
   try {

@@ -249,6 +249,7 @@ describe("IV Learning Commons & storage API", () => {
     const createBucketSpy = vi
       .spyOn(supabaseAdmin.storage, "createBucket")
       .mockResolvedValue({ data: { name: IV_COMMONS_BUCKET }, error: null } as never);
+    const removeMock = vi.fn().mockResolvedValue({ data: [], error: null });
     const uploadMock = vi.fn().mockResolvedValue({ data: { path: "mock-path" }, error: null });
     const createSignedUrlMock = vi
       .fn()
@@ -256,6 +257,7 @@ describe("IV Learning Commons & storage API", () => {
 
     vi.spyOn(supabaseAdmin.storage, "from").mockReturnValue({
       upload: uploadMock,
+      remove: removeMock,
       createSignedUrl: createSignedUrlMock,
     } as never);
 
@@ -300,7 +302,7 @@ describe("IV Learning Commons & storage API", () => {
     expect(uploadedBody.document.downloadUrl).toBe("https://storage.local/signed/notes.md?token=abc");
     expect(uploadedBody.document.markdownContent).toBe(mdText);
 
-    // UTF-16 text is kept as a file only.
+    // A replacement takes the old file away. A UTF-16 one is kept as a file only.
     await app.request(`/api/iv/commons/${document.slug}`, jsonInit("PATCH", { markdownContent: "" }));
     const utf16 = new FormData();
     utf16.append("file", new File([Buffer.from("\ufeffnotes", "utf16le")], "v2.txt"));
@@ -310,6 +312,7 @@ describe("IV Learning Commons & storage API", () => {
       fileName: "v2.txt",
       markdownContent: "",
     });
+    expect(removeMock).toHaveBeenCalledExactlyOnceWith([`${ivProgramId}/${document.id}/session-notes.md`]);
 
     // Rejects oversize uploads cleanly without calling storage.
     const bigForm = new FormData();
