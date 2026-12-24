@@ -109,7 +109,7 @@ The message box is the example to copy. For a feature `x`:
 1. **Register it** in `src/lib/program-features.ts`: its key constant, the key in `ProgramFeatureKey`, and its name and description. It then shows on `/admin/programs/[id]`, off for every program.
 2. **Tables** in `src/server/schema.ts`, prefixed with the feature's name.
 3. **Data and parsers** in `src/server/x.ts`, and limits the UI also needs in `src/lib/x.ts`.
-4. **Routes** in `src/server/x-routes.ts`: a member router that starts with `requireProgramFeature(X_FEATURE)` and an admin router, each mounted with one line in `api.ts`. `jsonBody` and `uuidParams` are in `src/server/http.ts`; `isListed` and `isParticipantOf` in `src/server/conditions.ts`.
+4. **Routes** in `src/server/x-routes.ts`: a member router that starts with `requireProgramFeature(X_FEATURE)` and an admin router, each mounted with one line in `api.ts`. `jsonBody` and `uuidParams` are in `src/server/http.ts`; build a body's parser from field readers with `objectParser` (`src/server/parse.ts`); `isListed` and `isParticipantOf` in `src/server/conditions.ts`.
 5. **Program-page section**: an entry in `feature-sections.tsx`. Start its query keys with `programFeaturesQueryKey(programId)`, so joining and leaving refresh it.
 6. **Admin controls**: an entry in `FEATURE_SETTINGS` (`program-features-panel.tsx`), shown under the feature's toggle.
 
