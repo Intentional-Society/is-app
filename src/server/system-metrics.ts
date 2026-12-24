@@ -109,7 +109,7 @@ export const getSystemMetrics = async (): Promise<SystemMetrics> => {
       db
         .select({ id: profiles.id, name: profiles.displayName })
         .from(profiles)
-        .where(and(isNotNull(profiles.referredByInvite), visible))
+        .where(and(isNotNull(profiles.referredByInvite), isListed))
         .orderBy(desc(profiles.createdAt)),
       inviteCount(),
       // The un-redeemed invites; counts only.
