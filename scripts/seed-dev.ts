@@ -13,13 +13,14 @@ import { seedIVDevData } from "./seed-iv-dev.js";
 // Load .env.local so this script works standalone via `npx tsx`.
 config({ path: resolve(process.cwd(), ".env.local") });
 
-// Guard: refuse to run against anything other than local Supabase.
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-if (!supabaseUrl.includes("localhost") && !supabaseUrl.includes("127.0.0.1")) {
-  throw new Error(
-    `Refusing to seed: NEXT_PUBLIC_SUPABASE_URL is "${supabaseUrl}".\n` +
-      `This script only runs against local Supabase (localhost / 127.0.0.1).`,
-  );
+// Local only: it writes through DATABASE_URL, and gives the demo account a known
+// password. A value set in the shell wins over .env.local's. Prints the host
+// alone, since the URLs carry credentials.
+for (const name of ["NEXT_PUBLIC_SUPABASE_URL", "DATABASE_URL"]) {
+  const host = URL.parse(process.env[name] ?? "")?.hostname;
+  if (host !== "127.0.0.1" && host !== "localhost") {
+    throw new Error(`Refusing to seed: ${name} points at ${host ?? "nothing"}, not a local Supabase.`);
+  }
 }
 
 // Use a single postgres client for both raw auth.users inserts and Drizzle.
@@ -296,7 +297,7 @@ async function seedRelations(): Promise<SeedResult> {
 }
 
 async function main() {
-  console.log(`\nSeeding local database at ${supabaseUrl}...\n`);
+  console.log(`\nSeeding local database at ${process.env.NEXT_PUBLIC_SUPABASE_URL!}...\n`);
 
   // In order: each step's rows reference the ones before.
   const steps: [string, () => Promise<SeedResult>][] = [
