@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,7 +23,7 @@ import {
   programFeatures,
 } from "@/server/schema";
 
-import { authAs, cleanup, createProgram, createUser } from "./helpers";
+import { authAs, cleanup, createProgram, createUser, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("Intentional Ventures (IV) platform API", () => {
@@ -32,8 +31,6 @@ describe("Intentional Ventures (IV) platform API", () => {
   let ivMemberUser: string;
   let nonParticipantUser: string;
   let ivProgramId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "IV Admin" });

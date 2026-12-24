@@ -14,7 +14,7 @@ import app from "@/server/api";
 import { db } from "@/server/db";
 import { ivEntities, ivEntityMembers, ivEntityVersions, profilePrograms } from "@/server/schema";
 
-import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("IV ventures & Kanban API", () => {
@@ -24,8 +24,6 @@ describe("IV ventures & Kanban API", () => {
   let ivOtherUser: string;
   let nonParticipantUser: string;
   let ivProgramId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "IV Admin" });

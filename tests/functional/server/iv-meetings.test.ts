@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,7 +20,7 @@ import {
   profilePrograms,
 } from "@/server/schema";
 
-import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("IV meetings & decision logs API", () => {
@@ -30,8 +29,6 @@ describe("IV meetings & decision logs API", () => {
   let ivOtherMemberUser: string;
   let nonParticipantUser: string;
   let ivProgramId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "IV Admin" });

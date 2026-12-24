@@ -13,7 +13,7 @@ import { db } from "@/server/db";
 import { ensureCommonsBucket, IV_COMMONS_BUCKET, MAX_COMMONS_UPLOAD_BYTES } from "@/server/iv/commons-storage";
 import { ivEntities, ivEntityMembers, ivProfileExtensions, profilePrograms } from "@/server/schema";
 
-import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("IV Learning Commons & storage API", () => {
@@ -25,8 +25,6 @@ describe("IV Learning Commons & storage API", () => {
   let ivProgramId: string;
   let fundEntityId: string;
   let ventureEntityId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "Commons Admin" });

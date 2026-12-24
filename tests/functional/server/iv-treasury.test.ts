@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +11,7 @@ import app from "@/server/api";
 import { db } from "@/server/db";
 import { ivEntities, ivEntityMembers, ivEntityVersions, ivProfileExtensions, profilePrograms } from "@/server/schema";
 
-import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("IV system, dual-layer treasury & admin API", () => {
@@ -23,8 +22,6 @@ describe("IV system, dual-layer treasury & admin API", () => {
   let ivProgramId: string;
   let fundAId: string;
   let ventureVId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "Treasury Admin" });

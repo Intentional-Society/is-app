@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@supabase/ssr", () => ({
@@ -19,7 +18,7 @@ import {
   relations,
 } from "@/server/schema";
 
-import { authAs, cleanup, createUser } from "./helpers";
+import { authAs, cleanup, createUser, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("IV portal, dashboard & network map API", () => {
@@ -29,8 +28,6 @@ describe("IV portal, dashboard & network map API", () => {
   let hiddenIvMember: string;
   let nonParticipantUser: string;
   let ivProgramId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "IV Admin A", slug: uniqueSlug("iv-admin") });

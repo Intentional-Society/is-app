@@ -86,6 +86,10 @@ export const trackProgram = (id: string): string => {
   return id;
 };
 
+// Files run in parallel against one database, and a run killed before its
+// cleanup leaves rows behind, so a slug a test needs to name is unique per run.
+export const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
+
 // A program with a fresh id and a unique slug, deleted by cleanup().
 export const createProgram = async ({
   slug,
@@ -93,9 +97,7 @@ export const createProgram = async ({
   ...values
 }: Partial<typeof programs.$inferInsert> = {}): Promise<string> => {
   const id = randomUUID();
-  await db
-    .insert(programs)
-    .values({ id, slug: slug ?? `seed-${id.slice(0, 8)}`, name: name ?? "Test Program", ...values });
+  await db.insert(programs).values({ id, slug: slug ?? uniqueSlug("seed"), name: name ?? "Test Program", ...values });
   return trackProgram(id);
 };
 

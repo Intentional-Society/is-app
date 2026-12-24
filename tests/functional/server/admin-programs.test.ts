@@ -10,7 +10,7 @@ import app from "@/server/api";
 import { db } from "@/server/db";
 import { profilePrograms, programs } from "@/server/schema";
 
-import { authAs, cleanup, createProgram, createUser, jsonInit, trackProgram } from "./helpers";
+import { authAs, cleanup, createProgram, createUser, jsonInit, trackProgram, uniqueSlug } from "./helpers";
 
 const programRow = async (id: string) => (await db.select().from(programs).where(eq(programs.id, id)))[0];
 const membershipRows = (programId: string) =>
@@ -79,12 +79,13 @@ describe("Admin programs API", () => {
 
     it("stores the name and slug as separate, admin-chosen values", async () => {
       authAs(admin);
-      const res = await post({ name: "Deep Work Cohort", slug: "dw-2026", description: "Focus time." });
+      const slug = uniqueSlug("dw");
+      const res = await post({ name: "Deep Work Cohort", slug, description: "Focus time." });
       expect(res.status).toBe(201);
 
       const body = (await res.json()) as { program: { id: string; slug: string; name: string } };
       trackProgram(body.program.id);
-      expect(body.program).toMatchObject({ name: "Deep Work Cohort", slug: "dw-2026" });
+      expect(body.program).toMatchObject({ name: "Deep Work Cohort", slug });
     });
 
     it.each([
@@ -98,10 +99,11 @@ describe("Admin programs API", () => {
 
     it("returns 409 when the slug collides with an existing program", async () => {
       authAs(admin);
-      const first = await post({ name: "Mentorship", slug: "mentorship" });
+      const slug = uniqueSlug("mentorship");
+      const first = await post({ name: "Mentorship", slug });
       trackProgram(((await first.json()) as { program: { id: string } }).program.id);
 
-      const second = await post({ name: "Mentorship Two", slug: "mentorship" });
+      const second = await post({ name: "Mentorship Two", slug });
       expect(second.status).toBe(409);
       expect(await second.json()).toEqual({ error: "slug_conflict" });
     });
@@ -140,13 +142,14 @@ describe("Admin programs API", () => {
 
     it("updates name, slug, and description independently", async () => {
       const programId = await seedProgram("Old Name");
+      const slug = uniqueSlug("renamed");
 
       authAs(admin);
-      const res = await patch(programId, { name: "New Name", slug: "renamed-slug", description: "Updated." });
+      const res = await patch(programId, { name: "New Name", slug, description: "Updated." });
       expect(res.status).toBe(200);
       expect(await programRow(programId)).toMatchObject({
         name: "New Name",
-        slug: "renamed-slug",
+        slug,
         description: "Updated.",
       });
     });
@@ -158,10 +161,11 @@ describe("Admin programs API", () => {
     });
 
     it("returns 409 when a new slug collides with another program's slug", async () => {
-      await seedProgram("Slug Holder", "taken-slug");
+      const taken = uniqueSlug("taken");
+      await seedProgram("Slug Holder", taken);
       const programId = await seedProgram("Slug Mover");
       authAs(admin);
-      expect((await patch(programId, { slug: "taken-slug" })).status).toBe(409);
+      expect((await patch(programId, { slug: taken })).status).toBe(409);
     });
 
     it("returns 404 for a non-existent program", async () => {
