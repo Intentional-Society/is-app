@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { ErrorText } from "@/components/error-text";
+import { FormStatusLine } from "@/components/form-status-line";
 import { HelperText } from "@/components/helper-text";
 import { CommentsThread } from "@/components/iv/comments-thread";
 import { SpaceTags } from "@/components/iv/space-tags";
@@ -20,6 +20,7 @@ import { EVENT_VISIBILITY_LABELS } from "@/lib/events";
 import { isHttpUrl } from "@/lib/guards";
 import type { IVEntitySummary, IVEventSummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
+import { useFormStatus } from "@/lib/use-form-status";
 
 // Where the meeting is, or something it produced: a link when it is a web
 // address, or else the text as typed.
@@ -61,63 +62,43 @@ export function EventCard({
   const [expanded, setExpanded] = useState(false);
   const [minutesDraft, setMinutesDraft] = useState(event.minutesMarkdown ?? "");
   const [recordingDraft, setRecordingDraft] = useState(event.recordingUrl ?? "");
-  const [saving, setSaving] = useState(false);
-  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
-  const [publishing, setPublishing] = useState(false);
+  const { status: saveStatus, submitting: saving, run: runSave } = useFormStatus();
+  const { status: publishStatus, submitting: publishing, run: runPublish } = useFormStatus();
   const [publishDocType, setPublishDocType] = useState<"meeting_summary" | "meeting_transcript">("meeting_summary");
   const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
-  const [publishError, setPublishError] = useState<string | null>(null);
 
-  async function handleSaveMinutes(e: React.FormEvent) {
+  const meeting = apiClient.api.iv.meetings.events[":id"];
+  const param = { id: event.id };
+
+  const handleSaveMinutes = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSaveFeedback(null);
-    setSaving(true);
-    try {
-      const data = await readJson(
-        await apiClient.api.iv.meetings.events[":id"].$patch({
-          param: { id: event.id },
-          json: {
-            minutesMarkdown: minutesDraft,
-            recordingUrl: recordingDraft.trim() || null,
-          },
-        }),
-        "Failed to save meeting minutes.",
-      );
-      onUpdated(data.event);
-      setSaveFeedback("Minutes saved.");
-      router.refresh();
-    } catch (err) {
-      setSaveFeedback(err instanceof Error ? err.message : "Failed to save meeting minutes.");
-    } finally {
-      setSaving(false);
-    }
-  }
+    const saved = await runSave(async () => {
+      const res = await meeting.$patch({
+        param,
+        json: { minutesMarkdown: minutesDraft, recordingUrl: recordingDraft.trim() || null },
+      });
+      onUpdated((await readJson(res, "Failed to save meeting minutes.")).event);
+    });
+    if (saved) router.refresh();
+  };
 
-  async function handlePublishToCommons() {
-    setPublishError(null);
+  const handlePublishToCommons = async () => {
     setPublishedSlug(null);
-    setPublishing(true);
-    try {
-      const data = await readJson(
-        await apiClient.api.iv.meetings.events[":id"]["publish-to-commons"].$post({
-          param: { id: event.id },
-          json: {
-            docType: publishDocType,
-            // Without text of our own, the server uses the saved minutes, or the
-            // description.
-            ...(canEdit && minutesDraft.trim() ? { markdownContent: minutesDraft } : {}),
-          },
-        }),
-        "Could not publish to Learning Commons.",
-      );
-      setPublishedSlug(data.document.slug);
-      router.refresh();
-    } catch (err) {
-      setPublishError(err instanceof Error ? err.message : "Could not publish to Learning Commons.");
-    } finally {
-      setPublishing(false);
-    }
-  }
+    const published = await runPublish(async () => {
+      const res = await meeting["publish-to-commons"].$post({
+        param,
+        json: {
+          docType: publishDocType,
+          // Without text of our own, the server uses the saved minutes, or the
+          // description.
+          ...(canEdit && minutesDraft.trim() ? { markdownContent: minutesDraft } : {}),
+        },
+      });
+      const { document } = await readJson(res, "Could not publish to Learning Commons.");
+      setPublishedSlug(document.slug);
+    });
+    if (published) router.refresh();
+  };
 
   return (
     <Card as="article" className="flex flex-col gap-3">
@@ -193,7 +174,9 @@ export function EventCard({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs text-muted-foreground">{saveFeedback ? <span>{saveFeedback}</span> : null}</div>
+                <div>
+                  <FormStatusLine status={saveStatus} success="Minutes saved." className="text-xs" />
+                </div>
                 <Button type="submit" variant="secondary" size="sm" disabled={saving}>
                   {saving ? "Saving…" : "Save Minutes"}
                 </Button>
@@ -235,7 +218,7 @@ export function EventCard({
                     </Link>
                   </span>
                 ) : null}
-                <ErrorText className="text-xs">{publishError}</ErrorText>
+                <FormStatusLine status={publishStatus} className="text-xs" />
               </div>
 
               <Button type="button" variant="primary" size="sm" onClick={handlePublishToCommons} disabled={publishing}>

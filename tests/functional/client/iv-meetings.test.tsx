@@ -109,3 +109,14 @@ it("publishes the minutes on screen, or leaves the text to the server when there
   await waitFor(() => expect($publish).toHaveBeenCalledTimes(2));
   expect($publish.mock.calls[1][0].json).toEqual({ docType: "meeting_summary", markdownContent: "Draft minutes" });
 });
+
+it("announces that minutes were saved, or why they weren't", async () => {
+  show([event({ minutesMarkdown: "We met." })]);
+  click("Details & Minutes");
+  click("Save Minutes");
+  expect(await screen.findByRole("status")).toHaveTextContent("Minutes saved.");
+
+  $save.mockResolvedValue(reply("Internal Server Error", 500));
+  click("Save Minutes");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Failed to save meeting minutes.");
+});
