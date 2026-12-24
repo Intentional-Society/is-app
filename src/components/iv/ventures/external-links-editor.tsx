@@ -41,7 +41,9 @@ export function ExternalLinksEditor({
           Add Link
         </Button>
       </div>
-      {links.length === 0 && <HelperText size="xs">No external links added yet.</HelperText>}
+      {links.length === 0 && (
+        <HelperText size="xs">No external links added yet (website, pitch deck, repo).</HelperText>
+      )}
       {links.map((link) => (
         <div key={link.id} className="flex items-center gap-2">
           <Input

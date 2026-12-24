@@ -24,7 +24,7 @@ import { Select } from "@/components/ui/select";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
-import { AFFILIATION_LABELS, VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
+import { VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
 import { IV_AFFILIATIONS, IV_ENTITY_STAGES, type IVAffiliation, type IVEntityStage } from "@/lib/iv/types";
 import { createWidget, DEFAULT_WIDGET_TYPES, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
@@ -32,6 +32,12 @@ import { readJson } from "@/lib/read-json";
 import { ExternalLinksEditor, type LinkDraft, linksFrom } from "./external-links-editor";
 
 const VENTURE_WIDGET_OPTIONS = widgetsFor("venture");
+
+// Longer than the badges' labels, for someone choosing one for the first time.
+const AFFILIATION_OPTIONS: Record<IVAffiliation, string> = {
+  internal_iv: "Internal IV Venture",
+  external_peripheral: "External / Peripheral Project",
+};
 
 export function CreateVentureWizard({ currentUserId }: { currentUserId?: string }) {
   const router = useRouter();
@@ -190,7 +196,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                 >
                   {IV_AFFILIATIONS.map((aff) => (
                     <option key={aff} value={aff}>
-                      {AFFILIATION_LABELS[aff]}
+                      {AFFILIATION_OPTIONS[aff]}
                     </option>
                   ))}
                 </Select>
