@@ -1,6 +1,6 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -50,15 +50,16 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
         "iv/portal/network",
       ),
     initialData: selectedEntityId === null ? initialData : undefined,
-    placeholderData: keepPreviousData,
   });
 
-  const graph = data ?? initialData;
+  // The scopes to choose from don't depend on the one chosen.
+  const { entities } = initialData;
+  const graph = data ?? { ...initialData, nodes: [], edges: [] };
   const focusNodeId = hoveredNodeId ?? selectedNodeId;
 
   const selectedEntity = useMemo(
-    () => (selectedEntityId ? (graph.entities.find((e) => e.id === selectedEntityId) ?? null) : null),
-    [graph.entities, selectedEntityId],
+    () => (selectedEntityId ? (entities.find((e) => e.id === selectedEntityId) ?? null) : null),
+    [entities, selectedEntityId],
   );
 
   const subgraph = useMemo<WebGraphSubgraph | null>(() => {
@@ -103,8 +104,8 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
 
   const memberSpaces = useMemo(() => {
     if (!selectedNodeId) return [];
-    return graph.entities.filter((e) => e.memberIds.includes(selectedNodeId));
-  }, [graph.entities, selectedNodeId]);
+    return entities.filter((e) => e.memberIds.includes(selectedNodeId));
+  }, [entities, selectedNodeId]);
 
   function handleSelectEntity(nextEntityId: string | null) {
     setSelectedEntityId(nextEntityId);
@@ -132,7 +133,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
             onValueChange={(value) => handleSelectEntity(value || null)}
           >
             <option value="">All IV Members</option>
-            {graph.entities.map((entity) => (
+            {entities.map((entity) => (
               <option key={entity.id} value={entity.id}>
                 {entity.title} ({entity.entityType} · {entity.memberCount})
               </option>
@@ -143,11 +144,11 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <section className="flex flex-col gap-2">
-          {isError ? (
+          {isError && !data ? (
             <div className="flex h-[520px] items-center justify-center rounded-xl border border-border bg-canvas p-6">
               <ErrorText>Couldn&apos;t load the IV network graph.</ErrorText>
             </div>
-          ) : isPending && !subgraph ? (
+          ) : isPending ? (
             <div className="flex h-[520px] items-center justify-center rounded-xl border border-border bg-canvas p-6">
               <HelperText>Loading network map…</HelperText>
             </div>
@@ -193,9 +194,11 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
             <h2 className="text-sm font-semibold">
               {selectedEntity ? selectedEntity.title : "All IV Participants & Spaces"}
             </h2>
-            <HelperText size="xs" className="mt-1">
-              {plural(graph.nodes.length, "member")} · {plural(graph.edges.length, "confirmed relation")}
-            </HelperText>
+            {data && (
+              <HelperText size="xs" className="mt-1">
+                {plural(graph.nodes.length, "member")} · {plural(graph.edges.length, "confirmed relation")}
+              </HelperText>
+            )}
             {selectedEntity ? (
               <div className="mt-3 flex items-center gap-2">
                 <Link
@@ -252,12 +255,12 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
           ) : null}
 
           <Card className="flex flex-col gap-2 p-4">
-            <h2 className="text-sm font-semibold">Funds &amp; Ventures ({graph.entities.length})</h2>
-            {graph.entities.length === 0 ? (
+            <h2 className="text-sm font-semibold">Funds &amp; Ventures ({entities.length})</h2>
+            {entities.length === 0 ? (
               <HelperText size="xs">No visible Funds or Ventures yet.</HelperText>
             ) : (
               <ul className="flex max-h-60 flex-col gap-1.5 overflow-y-auto pr-1">
-                {graph.entities.map((entity) => {
+                {entities.map((entity) => {
                   const active = selectedEntityId === entity.id;
                   return (
                     <li key={entity.id} className="flex items-center justify-between gap-2">
