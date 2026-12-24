@@ -1,8 +1,7 @@
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 
 import { ACCESS_AUDIENCE_LABELS } from "@/lib/access";
-import { isOneOf } from "@/lib/guards";
-import { IV_DOCUMENT_TYPES, type IVDocumentDetail, type IVDocumentSummary, type IVDocumentType } from "@/lib/iv/types";
+import type { IVDocumentDetail, IVDocumentSummary, IVDocumentType } from "@/lib/iv/types";
 import { toSlug } from "@/lib/slug";
 
 import { db } from "../db";
@@ -14,7 +13,7 @@ import {
   signCommonsDownloadUrl,
   uploadCommonsFile,
 } from "./commons-storage";
-import { isIVEventId } from "./meetings";
+import { isIVEventId, loadIVEvent, mapIVEvent } from "./meetings";
 import { ivDocuments } from "./schema";
 
 export type ListDocumentsFilter = {
@@ -49,11 +48,16 @@ function canEditDocument(uploadedBy: string | null, viewer: ResolvedIVViewer): b
   return viewer.isIVAdmin || (viewer.userId !== null && uploadedBy === viewer.userId);
 }
 
+// Documents with their uploader; toDocumentSummary shapes a row.
+const selectDocuments = () =>
+  db
+    .select({ doc: ivDocuments, uploaderDisplayName: profiles.displayName, uploaderSlug: profiles.slug })
+    .from(ivDocuments)
+    .leftJoin(profiles, eq(profiles.id, ivDocuments.uploadedBy));
+
 function toDocumentSummary(
   viewer: ResolvedIVViewer,
-  doc: typeof ivDocuments.$inferSelect,
-  uploaderDisplayName: string | null,
-  uploaderSlug: string | null,
+  { doc, uploaderDisplayName, uploaderSlug }: Awaited<ReturnType<typeof selectDocuments>>[number],
 ): IVDocumentSummary {
   return {
     id: doc.id,
@@ -103,21 +107,12 @@ export async function listIVDocuments(filter: ListDocumentsFilter): Promise<IVDo
     if (searchCond) conditions.push(searchCond);
   }
 
-  const rows = await db
-    .select({
-      doc: ivDocuments,
-      uploaderDisplayName: profiles.displayName,
-      uploaderSlug: profiles.slug,
-    })
-    .from(ivDocuments)
-    .leftJoin(profiles, eq(profiles.id, ivDocuments.uploadedBy))
+  const rows = await selectDocuments()
     .where(and(...conditions))
     .orderBy(desc(ivDocuments.updatedAt))
     .limit(50);
 
-  return rows.map(({ doc, uploaderDisplayName, uploaderSlug }) =>
-    toDocumentSummary(viewer, doc, uploaderDisplayName, uploaderSlug),
-  );
+  return rows.map((row) => toDocumentSummary(viewer, row));
 }
 
 export async function createIVDocument(
@@ -130,7 +125,6 @@ export async function createIVDocument(
   const title = input.title.trim();
   if (!title || title.length > 200) return { error: "invalid_input" };
 
-  const docType: IVDocumentType = input.docType && isOneOf(IV_DOCUMENT_TYPES, input.docType) ? input.docType : "note";
   const visibleTo = await ivVisibleToFromInput(viewer, input.access ?? { audience: "program" });
   if (!visibleTo) return { error: "invalid_input" };
   const markdownContent = input.markdownContent ?? "";
@@ -140,35 +134,21 @@ export async function createIVDocument(
 
   const slug = await allocateUniqueDocumentSlug(viewer.programId, title);
 
-  const [created] = await db
-    .insert(ivDocuments)
-    .values({
-      programId: viewer.programId,
-      slug,
-      title,
-      docType,
-      markdownContent,
-      externalUrl: input.externalUrl ?? null,
-      visibleTo,
-      taggedEntityIds,
-      eventId,
-      uploadedBy: viewer.userId,
-    })
-    .returning();
-
-  const [uploader] = await db
-    .select({ displayName: profiles.displayName, slug: profiles.slug })
-    .from(profiles)
-    .where(eq(profiles.id, viewer.userId));
-
-  return {
-    document: {
-      ...toDocumentSummary(viewer, created, uploader?.displayName ?? null, uploader?.slug ?? null),
-      downloadUrl: null,
-      fileName: null,
-      canEdit: true,
-    },
-  };
+  await db.insert(ivDocuments).values({
+    programId: viewer.programId,
+    slug,
+    title,
+    docType: input.docType ?? "note",
+    markdownContent,
+    externalUrl: input.externalUrl ?? null,
+    visibleTo,
+    taggedEntityIds,
+    eventId,
+    uploadedBy: viewer.userId,
+  });
+  const result = await getIVDocumentBySlug(viewer, slug);
+  if ("error" in result) throw new Error(`createIVDocument: ${slug} is missing after its insert`);
+  return result;
 }
 
 export async function getIVDocumentBySlug(
@@ -177,15 +157,9 @@ export async function getIVDocumentBySlug(
 ): Promise<{ document: IVDocumentDetail } | { error: "not_found" }> {
   if (!viewer.programId) return { error: "not_found" };
 
-  const [row] = await db
-    .select({
-      doc: ivDocuments,
-      uploaderDisplayName: profiles.displayName,
-      uploaderSlug: profiles.slug,
-    })
-    .from(ivDocuments)
-    .leftJoin(profiles, eq(profiles.id, ivDocuments.uploadedBy))
-    .where(and(eq(ivDocuments.programId, viewer.programId), eq(ivDocuments.slug, slug)));
+  const [row] = await selectDocuments().where(
+    and(eq(ivDocuments.programId, viewer.programId), eq(ivDocuments.slug, slug)),
+  );
 
   if (!row || !canSeeIV(viewer, { visibleTo: row.doc.visibleTo, createdBy: row.doc.uploadedBy })) {
     return { error: "not_found" };
@@ -195,7 +169,7 @@ export async function getIVDocumentBySlug(
 
   return {
     document: {
-      ...toDocumentSummary(viewer, row.doc, row.uploaderDisplayName, row.uploaderSlug),
+      ...toDocumentSummary(viewer, row),
       downloadUrl,
       fileName: extractCommonsFileName(row.doc.storagePath),
       canEdit: canEditDocument(row.doc.uploadedBy, viewer),
@@ -239,10 +213,7 @@ export async function updateIVDocumentBySlug(
     if (!title || title.length > 200) return { error: "invalid_input" };
     updates.title = title;
   }
-  if (input.docType !== undefined) {
-    if (!isOneOf(IV_DOCUMENT_TYPES, input.docType)) return { error: "invalid_input" };
-    updates.docType = input.docType;
-  }
+  if (input.docType !== undefined) updates.docType = input.docType;
   if (input.markdownContent !== undefined) {
     updates.markdownContent = input.markdownContent;
   }
@@ -323,4 +294,69 @@ export async function exportIVDocumentMarkdown(
     filename: `${document.slug}.md`,
     markdown: `${lines.join("\n").trimEnd()}\n`,
   };
+}
+
+export type PublishEventToCommonsInput = {
+  title?: string;
+  docType?: "meeting_summary" | "meeting_transcript";
+  markdownContent?: string;
+};
+
+// Puts a meeting's minutes in Learning Commons, for the meeting's own audience.
+// Publishing again updates the same document, which its host, its uploader and
+// IV admins may do.
+export async function publishEventToCommons(
+  viewer: ResolvedIVViewer,
+  eventId: string,
+  input: PublishEventToCommonsInput,
+): Promise<{ document: IVDocumentSummary } | { error: "forbidden" | "not_found" }> {
+  if (!viewer.programId) return { error: "not_found" };
+  if ((!viewer.isParticipant && !viewer.isIVAdmin) || !viewer.userId) return { error: "forbidden" };
+
+  const eventRow = await loadIVEvent(viewer.programId, eventId);
+  if (!eventRow || !canSeeIV(viewer, eventRow.event)) return { error: "not_found" };
+  const event = mapIVEvent(eventRow);
+
+  const docType = input.docType ?? "meeting_summary";
+  const suffix = docType === "meeting_transcript" ? "Transcript" : "Minutes";
+  const content = {
+    title: input.title?.trim() || `${event.title} — ${suffix}`,
+    markdownContent: input.markdownContent ?? (event.minutesMarkdown || event.description || ""),
+    visibleTo: eventRow.event.visibleTo,
+    taggedEntityIds: event.taggedEntityIds,
+  };
+
+  const [published] = await db
+    .select({ id: ivDocuments.id, uploadedBy: ivDocuments.uploadedBy })
+    .from(ivDocuments)
+    .where(
+      and(
+        eq(ivDocuments.programId, viewer.programId),
+        eq(ivDocuments.eventId, event.id),
+        eq(ivDocuments.docType, docType),
+      ),
+    );
+  if (published && !canEditDocument(published.uploadedBy, viewer) && event.createdBy?.id !== viewer.userId) {
+    return { error: "forbidden" };
+  }
+
+  const [{ id }] = published
+    ? await db
+        .update(ivDocuments)
+        .set(content)
+        .where(eq(ivDocuments.id, published.id))
+        .returning({ id: ivDocuments.id })
+    : await db
+        .insert(ivDocuments)
+        .values({
+          ...content,
+          programId: viewer.programId,
+          slug: await allocateUniqueDocumentSlug(viewer.programId, content.title),
+          docType,
+          eventId: event.id,
+          uploadedBy: viewer.userId,
+        })
+        .returning({ id: ivDocuments.id });
+  const [row] = await selectDocuments().where(eq(ivDocuments.id, id));
+  return { document: toDocumentSummary(viewer, row) };
 }

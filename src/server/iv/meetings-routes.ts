@@ -6,14 +6,13 @@ import { isOneOf, isUuid } from "@/lib/guards";
 
 import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
+import { type PublishEventToCommonsInput, publishEventToCommons } from "./commons";
 import {
   type CreateIVDecisionInput,
   type CreateIVEventInput,
   createIVDecision,
   createIVEvent,
   listIVEventsAndDecisions,
-  type PublishEventToCommonsInput,
-  publishEventToCommons,
   type UpdateIVEventInput,
   updateIVEvent,
 } from "./meetings";
