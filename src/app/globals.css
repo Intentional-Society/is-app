@@ -410,58 +410,6 @@
   }
 }
 
-@keyframes wish-hang-in {
-  0% {
-    opacity: 0;
-    transform: rotate(-40deg);
-  }
-  55% {
-    opacity: 1;
-    transform: rotate(10deg);
-  }
-  75% {
-    transform: rotate(-5deg);
-  }
-  90% {
-    transform: rotate(3deg);
-  }
-  100% {
-    opacity: 1;
-    transform: rotate(0deg);
-  }
-}
-
-@keyframes wish-hang-off {
-  0% {
-    opacity: 1;
-    transform: rotate(0deg);
-  }
-  30% {
-    transform: rotate(25deg);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(85deg) translateY(50%);
-  }
-}
-
-@keyframes wish-hang-off-fulfill {
-  0% {
-    opacity: 1;
-    transform: rotate(0deg) scale(1);
-  }
-  20% {
-    transform: rotate(-8deg) scale(1.03);
-  }
-  70% {
-    transform: rotate(30deg) scale(0.9);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(20deg) scale(0.7) translateY(40%);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   @keyframes wish-emerge {
     from,
@@ -501,30 +449,6 @@
     to {
       opacity: 1;
       transform: none;
-    }
-  }
-  @keyframes wish-hang-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-  @keyframes wish-hang-off {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
-  @keyframes wish-hang-off-fulfill {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
     }
   }
 }
