@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { ivEntityHref } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVEntityStage, IVEntitySummary } from "@/lib/iv/types";
 import { plural } from "@/lib/plural";
@@ -202,10 +203,6 @@ function stageDashArray(stage: IVEntityStage): string | undefined {
   }
 }
 
-function entityHref(entity: IVEntitySummary): `/iv/funds/${string}` | `/iv/ventures/${string}` {
-  return entity.entityType === "fund" ? `/iv/funds/${entity.slug}` : `/iv/ventures/${entity.slug}`;
-}
-
 export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) {
   const [stageFilter, setStageFilter] = useState<"all" | IVEntityStage>("all");
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -292,7 +289,7 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
             return (
               <Link
                 key={node.entity.id}
-                href={entityHref(node.entity)}
+                href={ivEntityHref(node.entity)}
                 onMouseEnter={() => setHoveredId(node.entity.id)}
                 onMouseLeave={() => setHoveredId((cur) => (cur === node.entity.id ? null : cur))}
                 onFocus={() => setHoveredId(node.entity.id)}

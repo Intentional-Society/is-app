@@ -22,18 +22,12 @@ import { Label } from "@/components/ui/label";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
+import { VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
 import { IV_AFFILIATIONS, IV_ENTITY_STAGES, type IVAffiliation, type IVEntityStage } from "@/lib/iv/types";
 import { createWidget, DEFAULT_WIDGET_TYPES, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
 
 const VENTURE_WIDGET_OPTIONS = widgetsFor("venture");
-
-const STAGE_LABELS: Record<IVEntityStage, string> = {
-  idea: "Idea",
-  proposal: "Proposal (Seeking Funding)",
-  active: "Active",
-  closed: "Closed",
-};
 
 const AFFILIATION_LABELS: Record<IVAffiliation, string> = {
   internal_iv: "Internal IV Venture",
@@ -238,7 +232,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                 >
                   {IV_ENTITY_STAGES.map((st) => (
                     <option key={st} value={st}>
-                      {STAGE_LABELS[st]}
+                      {VENTURE_STAGE_LABELS[st]}
                     </option>
                   ))}
                 </select>

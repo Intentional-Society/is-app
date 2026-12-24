@@ -59,21 +59,3 @@ export const ORANGE_FEATURE_DEPENDENCIES: readonly ISWebFeatureDependency[] = [
       "Direct and group messaging are shared IS Web capabilities; IV uses profile links and entity comments in Phase 1.",
   },
 ];
-
-export type WishesAdapter = {
-  listForProgram: (programId: string) => Promise<{
-    status: "stub";
-    specPath: string;
-    items: Array<{ id: string; title: string; authorName: string | null }>;
-  }>;
-};
-
-export const wishesAdapter: WishesAdapter = {
-  async listForProgram() {
-    return {
-      status: "stub",
-      specPath: "docs/spec-wishes.md",
-      items: [],
-    };
-  },
-};

@@ -5,6 +5,7 @@ import { CirclePackingMap } from "@/components/iv/circle-packing-map";
 import { DashboardCustomizer } from "@/components/iv/dashboard-customizer";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
 import { requireUser, serverApiClient } from "@/lib/api-server";
+import { ivEntityHref } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVEntitySummary } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
@@ -94,7 +95,7 @@ export default async function IVHomePage() {
             {portal.myEntities.map((entity) => (
               <Link
                 key={entity.id}
-                href={entity.entityType === "fund" ? `/iv/funds/${entity.slug}` : `/iv/ventures/${entity.slug}`}
+                href={ivEntityHref(entity)}
                 className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-accent"
               >
                 <div className="flex items-center justify-between gap-2">

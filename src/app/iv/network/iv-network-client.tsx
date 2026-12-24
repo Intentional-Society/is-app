@@ -20,6 +20,7 @@ import {
   type WebGraphSubgraph,
 } from "@/components/web-graph/web-graph-canvas";
 import { apiClient } from "@/lib/api";
+import { ivEntityHref } from "@/lib/iv/entities";
 import type { IVNetworkGraph } from "@/lib/iv/types";
 import { memberHref } from "@/lib/member-href";
 import { plural } from "@/lib/plural";
@@ -30,10 +31,6 @@ const FRAMING = exploreFraming();
 
 // Past this many members, only the focused ones keep their names.
 const MAX_NODES_ALL_LABELED = 30;
-
-function entityHref(entityType: string, slug: string): `/iv/funds/${string}` | `/iv/ventures/${string}` {
-  return entityType === "fund" ? `/iv/funds/${slug}` : `/iv/ventures/${slug}`;
-}
 
 export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }) {
   const router = useRouter();
@@ -203,7 +200,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
             {selectedEntity ? (
               <div className="mt-3 flex items-center gap-2">
                 <Link
-                  href={entityHref(selectedEntity.entityType, selectedEntity.slug)}
+                  href={ivEntityHref(selectedEntity)}
                   className="text-xs font-medium text-primary underline underline-offset-4 hover:opacity-80"
                 >
                   Open {selectedEntity.entityType} workspace →
@@ -242,7 +239,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                     {memberSpaces.map((space) => (
                       <li key={space.id}>
                         <Link
-                          href={entityHref(space.entityType, space.slug)}
+                          href={ivEntityHref(space)}
                           className="inline-block rounded-full border border-border bg-background px-2.5 py-0.5 text-xs hover:bg-accent"
                         >
                           {space.title}

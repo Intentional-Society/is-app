@@ -1,17 +1,8 @@
 import Link from "next/link";
 
 import { LocalTime } from "@/components/local-time";
+import { isHttpUrl } from "@/lib/guards";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
-
-function isSafeHttpUrl(raw: string | null | undefined): raw is string {
-  if (!raw) return false;
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
 
 export function MeetingsListWidget({ widget, context }: IVWidgetProps<"meetings_list">) {
   const all = context.entity?.events ?? context.events ?? [];
@@ -44,7 +35,7 @@ export function MeetingsListWidget({ widget, context }: IVWidgetProps<"meetings_
             {s.createdBy?.displayName || s.miroBoardUrl || s.sharedNotesUrl || s.location ? (
               <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
                 {s.createdBy?.displayName ? <span>Host: {s.createdBy.displayName}</span> : null}
-                {isSafeHttpUrl(s.location) ? (
+                {isHttpUrl(s.location) ? (
                   <a
                     href={s.location}
                     target="_blank"
@@ -54,7 +45,7 @@ export function MeetingsListWidget({ widget, context }: IVWidgetProps<"meetings_
                     Meeting link ↗
                   </a>
                 ) : null}
-                {isSafeHttpUrl(s.miroBoardUrl) ? (
+                {isHttpUrl(s.miroBoardUrl) ? (
                   <a
                     href={s.miroBoardUrl}
                     target="_blank"
@@ -64,7 +55,7 @@ export function MeetingsListWidget({ widget, context }: IVWidgetProps<"meetings_
                     Miro ↗
                   </a>
                 ) : null}
-                {isSafeHttpUrl(s.sharedNotesUrl) ? (
+                {isHttpUrl(s.sharedNotesUrl) ? (
                   <a
                     href={s.sharedNotesUrl}
                     target="_blank"

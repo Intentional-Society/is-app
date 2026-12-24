@@ -16,35 +16,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
 import { EVENT_VISIBILITY_LABELS } from "@/lib/events";
+import { isHttpUrl } from "@/lib/guards";
 import { ORANGE_FEATURE_DEPENDENCIES } from "@/lib/iv/adapters";
+import { ivEntityHref } from "@/lib/iv/entities";
 import type { IVDecisionSummary, IVEntitySummary, IVEventSummary, IVViewerTier } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 
-function isSafeHttpUrl(raw: string | null | undefined): raw is string {
-  if (!raw) return false;
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 function EntityTagBadge({ entity }: { entity: IVEntitySummary }) {
-  if (entity.entityType === "fund") {
+  if (entity.entityType !== "org") {
     return (
       <Link
-        href={`/iv/funds/${entity.slug}`}
-        className="rounded-full border border-border bg-background px-2 py-0.5 text-xs hover:border-primary/40 hover:bg-accent"
-      >
-        {entity.title}
-      </Link>
-    );
-  }
-  if (entity.entityType === "venture") {
-    return (
-      <Link
-        href={`/iv/ventures/${entity.slug}`}
+        href={ivEntityHref(entity)}
         className="rounded-full border border-border bg-background px-2 py-0.5 text-xs hover:border-primary/40 hover:bg-accent"
       >
         {entity.title}
@@ -181,7 +163,7 @@ function EventCard({
         <div className="flex flex-col gap-4 border-t border-border pt-4">
           <div className="flex flex-wrap gap-3 text-xs">
             {event.location ? (
-              isSafeHttpUrl(event.location) ? (
+              isHttpUrl(event.location) ? (
                 <a
                   href={event.location}
                   target="_blank"
@@ -198,7 +180,7 @@ function EventCard({
             ) : null}
 
             {event.miroBoardUrl ? (
-              isSafeHttpUrl(event.miroBoardUrl) ? (
+              isHttpUrl(event.miroBoardUrl) ? (
                 <a
                   href={event.miroBoardUrl}
                   target="_blank"
@@ -215,7 +197,7 @@ function EventCard({
             ) : null}
 
             {event.sharedNotesUrl ? (
-              isSafeHttpUrl(event.sharedNotesUrl) ? (
+              isHttpUrl(event.sharedNotesUrl) ? (
                 <a
                   href={event.sharedNotesUrl}
                   target="_blank"
@@ -232,7 +214,7 @@ function EventCard({
             ) : null}
 
             {event.recordingUrl ? (
-              isSafeHttpUrl(event.recordingUrl) ? (
+              isHttpUrl(event.recordingUrl) ? (
                 <a
                   href={event.recordingUrl}
                   target="_blank"

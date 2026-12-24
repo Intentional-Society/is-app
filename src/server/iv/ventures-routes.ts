@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
 import { type AccessInput, parseAccessInput } from "@/lib/access";
-import { isOneOf, isUuid } from "@/lib/guards";
+import { isHttpUrl, isOneOf, isUuid } from "@/lib/guards";
 import {
   IV_AFFILIATIONS,
   IV_ENTITY_STAGES,
@@ -15,8 +15,6 @@ import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { createIVEntity, sanitizeWidgets } from "./entities";
 import { type IVVariables, ivError } from "./route-helpers";
-
-const isHttpUrl = (value: string): boolean => /^https?:\/\/\S+$/i.test(value.trim());
 
 type CreateVentureBody = {
   title: string;

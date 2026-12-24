@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
+import { ivEntityHref } from "@/lib/iv/entities";
 import { IV_DOCUMENT_TYPES, type IVDocumentDetail, type IVDocumentType, type IVEntitySummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
@@ -369,18 +370,10 @@ export function DocumentDetailClient({
           <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-xs">
             <span className="text-muted-foreground">Tagged spaces:</span>
             {taggedEntities.map((entity) =>
-              entity.entityType === "fund" ? (
+              entity.entityType !== "org" ? (
                 <Link
                   key={entity.id}
-                  href={`/iv/funds/${entity.slug}`}
-                  className="rounded-md border border-border bg-background px-2 py-0.5 hover:border-primary/40 hover:underline"
-                >
-                  {entity.title}
-                </Link>
-              ) : entity.entityType === "venture" ? (
-                <Link
-                  key={entity.id}
-                  href={`/iv/ventures/${entity.slug}`}
+                  href={ivEntityHref(entity)}
                   className="rounded-md border border-border bg-background px-2 py-0.5 hover:border-primary/40 hover:underline"
                 >
                   {entity.title}

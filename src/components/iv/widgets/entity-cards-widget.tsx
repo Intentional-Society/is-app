@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import type { IVEntityType, IVRelationType } from "@/lib/iv/types";
+import { ivEntityHref } from "@/lib/iv/entities";
+import type { IVRelationType } from "@/lib/iv/types";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 import { cn } from "@/lib/utils";
 
@@ -20,31 +21,6 @@ const CONFIG_FILTER_OPTIONS: Array<{ value: "all" | "funded_by" | "proposed_to";
   { value: "funded_by", label: "Funded only" },
   { value: "proposed_to", label: "Proposals only" },
 ];
-
-function EntityLink({
-  entityType,
-  slug,
-  className,
-  children,
-}: {
-  entityType: IVEntityType;
-  slug: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  if (entityType === "fund") {
-    return (
-      <Link href={`/iv/funds/${slug}`} className={className}>
-        {children}
-      </Link>
-    );
-  }
-  return (
-    <Link href={`/iv/ventures/${slug}`} className={className}>
-      {children}
-    </Link>
-  );
-}
 
 export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }: IVWidgetProps<"linked_projects">) {
   const configuredFilter = widget.config.filterRelation ?? "all";
@@ -126,9 +102,8 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
           <ul className="grid gap-3 sm:grid-cols-2">
             {filteredRelations.map((rel) => (
               <li key={rel.id}>
-                <EntityLink
-                  entityType={rel.otherEntity.entityType}
-                  slug={rel.otherEntity.slug}
+                <Link
+                  href={ivEntityHref(rel.otherEntity)}
                   className="flex flex-col gap-1 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-accent"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -141,7 +116,7 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
                     Stage: {rel.otherEntity.stage} · Status: {rel.status}
                     {rel.amount ? ` · ${currency} ${Number(rel.amount).toLocaleString()}` : ""}
                   </p>
-                </EntityLink>
+                </Link>
               </li>
             ))}
           </ul>
@@ -159,9 +134,8 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
     <ul className="grid gap-3 sm:grid-cols-2">
       {entities.map((e) => (
         <li key={e.id}>
-          <EntityLink
-            entityType={e.entityType}
-            slug={e.slug}
+          <Link
+            href={ivEntityHref(e)}
             className="flex flex-col gap-1 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-accent"
           >
             <div className="flex items-center justify-between gap-2">
@@ -173,7 +147,7 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
             {e.subtitleOrThesis ? (
               <p className="line-clamp-2 text-xs text-muted-foreground">{e.subtitleOrThesis}</p>
             ) : null}
-          </EntityLink>
+          </Link>
         </li>
       ))}
     </ul>

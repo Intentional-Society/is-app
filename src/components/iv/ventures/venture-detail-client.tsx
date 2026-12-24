@@ -28,6 +28,8 @@ import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
+import { isHttpUrl } from "@/lib/guards";
+import { IV_ROLE_LABELS, VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
 import {
   IV_AFFILIATIONS,
@@ -51,26 +53,10 @@ export type AvailableFundOption = {
 
 const VENTURE_WIDGET_OPTIONS = widgetsFor("venture");
 
-const STAGE_LABELS: Record<IVEntityStage, string> = {
-  idea: "Idea",
-  proposal: "Proposal (Seeking Funding)",
-  active: "Active",
-  closed: "Closed",
-};
-
 const AFFILIATION_LABELS: Record<IVAffiliation, string> = {
   internal_iv: "Internal IV",
   external_peripheral: "External / Peripheral",
 };
-
-const ROLE_LABELS: Record<IVMemberRole, string> = {
-  owner: "Owner",
-  co_host: "Co-Host",
-  member: "Member",
-  contributor: "Contributor",
-};
-
-const isHttpUrl = (value: string): boolean => /^https?:\/\/\S+$/i.test(value.trim());
 
 const LAST_OWNER = { last_owner: "A venture must keep at least one owner." };
 
@@ -428,7 +414,7 @@ export function VentureDetailClient({
                       >
                         {IV_ENTITY_STAGES.map((st) => (
                           <option key={st} value={st}>
-                            {STAGE_LABELS[st]}
+                            {VENTURE_STAGE_LABELS[st]}
                           </option>
                         ))}
                       </select>
@@ -712,7 +698,7 @@ export function VentureDetailClient({
                       >
                         {IV_MEMBER_ROLES.map((r) => (
                           <option key={r} value={r}>
-                            {ROLE_LABELS[r]}
+                            {IV_ROLE_LABELS[r]}
                           </option>
                         ))}
                       </select>
@@ -747,7 +733,7 @@ export function VentureDetailClient({
                           >
                             {IV_MEMBER_ROLES.map((r) => (
                               <option key={r} value={r}>
-                                {ROLE_LABELS[r]}
+                                {IV_ROLE_LABELS[r]}
                               </option>
                             ))}
                           </select>

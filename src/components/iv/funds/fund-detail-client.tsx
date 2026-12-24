@@ -7,7 +7,6 @@ import { useState } from "react";
 
 import { AccessSelect, accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
-import { STAGE_LABELS } from "@/components/iv/funds/create-fund-wizard";
 import { FundProposalsPanel } from "@/components/iv/funds/fund-proposals-panel";
 import { FundVersionsDialog } from "@/components/iv/funds/fund-versions-dialog";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
@@ -20,6 +19,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
+import { isHttpUrl } from "@/lib/guards";
+import { IV_STAGE_LABELS } from "@/lib/iv/entities";
 import {
   IV_ENTITY_STAGES,
   IV_MEMBER_ROLES,
@@ -37,16 +38,6 @@ import { readJson } from "@/lib/read-json";
 const FUND_CATALOG = widgetsFor("fund");
 const SELECT_CLASS =
   "h-8 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
-
-function isSafeHttpUrl(url: string | null | undefined): url is string {
-  if (!url) return false;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
 
 export function FundDetailClient({
   initialEntity,
@@ -237,7 +228,7 @@ export function FundDetailClient({
   };
 
   const ownerCount = entity.members.filter((m) => m.role === "owner").length;
-  const safeAppLink = isSafeHttpUrl(entity.metadata.applicationLink) ? entity.metadata.applicationLink : null;
+  const safeAppLink = isHttpUrl(entity.metadata.applicationLink) ? entity.metadata.applicationLink : null;
 
   return (
     <main className="flex flex-col gap-6">
@@ -248,7 +239,7 @@ export function FundDetailClient({
               ← All Funds
             </Link>
             <span>·</span>
-            <span className="capitalize">Stage: {STAGE_LABELS[entity.stage] ?? entity.stage}</span>
+            <span className="capitalize">Stage: {IV_STAGE_LABELS[entity.stage] ?? entity.stage}</span>
             <span>·</span>
             <span>{accessLabel(entity.access, "This fund's members")}</span>
           </div>
@@ -358,7 +349,7 @@ export function FundDetailClient({
               >
                 {IV_ENTITY_STAGES.map((s) => (
                   <option key={s} value={s}>
-                    {STAGE_LABELS[s]}
+                    {IV_STAGE_LABELS[s]}
                   </option>
                 ))}
               </select>

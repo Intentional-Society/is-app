@@ -1,16 +1,10 @@
 import Link from "next/link";
 
+import { IV_ROLE_LABELS } from "@/lib/iv/entities";
 import type { IVMemberRole } from "@/lib/iv/types";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 import { memberHref } from "@/lib/member-href";
 import { cn } from "@/lib/utils";
-
-const ROLE_LABELS: Record<IVMemberRole, string> = {
-  owner: "Owner",
-  co_host: "Co-Host",
-  member: "Member",
-  contributor: "Contributor",
-};
 
 const ROLE_BADGE_CLASS: Record<IVMemberRole, string> = {
   owner: "border-primary/40 bg-primary/10 text-primary",
@@ -43,7 +37,7 @@ export function MembersRosterWidget({ widget, context }: IVWidgetProps<"members_
                   ROLE_BADGE_CLASS[m.role],
                 )}
               >
-                {ROLE_LABELS[m.role]}
+                {IV_ROLE_LABELS[m.role]}
               </span>
             ) : null}
           </Link>

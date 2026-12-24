@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CreateVentureWizard } from "@/components/iv/ventures/create-venture-wizard";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { isOneOf } from "@/lib/guards";
+import { VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
 import {
   IV_AFFILIATIONS,
@@ -16,13 +17,6 @@ import { titleFor } from "@/lib/page-titles";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: titleFor("/iv/ventures") };
-
-const STAGE_LABELS: Record<IVEntityStage, string> = {
-  idea: "Idea",
-  proposal: "Proposal (Seeking Funding)",
-  active: "Active",
-  closed: "Closed",
-};
 
 function VentureCard({ venture }: { venture: IVEntitySummary }) {
   const approved = venture.approvedFunding ?? 0;
@@ -159,7 +153,7 @@ export default async function IVVenturesPage({
             <option value="">All stages</option>
             {IV_ENTITY_STAGES.map((st) => (
               <option key={st} value={st}>
-                {STAGE_LABELS[st]}
+                {VENTURE_STAGE_LABELS[st]}
               </option>
             ))}
           </select>

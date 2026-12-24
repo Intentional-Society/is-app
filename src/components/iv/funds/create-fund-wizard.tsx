@@ -22,17 +22,11 @@ import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
+import { IV_STAGE_LABELS } from "@/lib/iv/entities";
 import { IV_ENTITY_STAGES, type IVEntityStage, type IVFundMetadata } from "@/lib/iv/types";
 import { createWidget, DEFAULT_WIDGET_TYPES, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
-
-export const STAGE_LABELS: Record<IVEntityStage, string> = {
-  idea: "Idea",
-  proposal: "Proposal",
-  active: "Active",
-  closed: "Closed",
-};
 
 const FUND_CATALOG = widgetsFor("fund");
 
@@ -201,7 +195,7 @@ export function CreateFundWizard() {
                 >
                   {IV_ENTITY_STAGES.map((s) => (
                     <option key={s} value={s}>
-                      {STAGE_LABELS[s]}
+                      {IV_STAGE_LABELS[s]}
                     </option>
                   ))}
                 </select>
