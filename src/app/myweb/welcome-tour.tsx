@@ -1,13 +1,11 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
-import type { Controls, EventData, Step } from "react-joyride";
+import type { Controls } from "react-joyride";
 
-// react-joyride reads `window` at module load, which would crash SSR.
-const Joyride = dynamic(() => import("react-joyride").then((m) => ({ default: m.Joyride })), { ssr: false });
+import { Tour, type TourStep } from "@/components/tour";
 
-const STEPS: Step[] = [
+const STEPS: TourStep[] = [
   {
     target: "body",
     placement: "center",
@@ -40,9 +38,6 @@ const STEPS: Step[] = [
   },
 ];
 
-// Only a user's ending sets the dismissed flag. Keyed on data.action, since
-// status="skipped" also fires on passive teardowns (HMR, re-render, navigating
-// away), which would hide the tour from that tab for good.
 export function WelcomeTour({
   run,
   advanceToken,
@@ -63,35 +58,18 @@ export function WelcomeTour({
     controlsRef.current?.next();
   }, [advanceToken]);
 
-  const handleEvent = (data: EventData, controls: Controls) => {
-    controlsRef.current = controls;
-    if (data.type === "tour:end" && (data.action === "skip" || data.action === "close" || data.action === "next")) {
-      onClose();
-    }
-  };
-
   return (
-    <Joyride
+    <Tour
       steps={STEPS}
       run={run}
-      onEvent={handleEvent}
-      // continuous=true makes the primary button advance through steps
-      continuous
-      locale={{ skip: "Dismiss tour" }}
-      options={{
-        // skipBeacon means the tooltip appears immediately instead of
-        // showing the pulse beacon first — better for a guided welcome.
-        skipBeacon: true,
-        showProgress: true,
-        // Default buttons drop 'skip'; we want a one-click out for users
-        // who'd rather poke around themselves.
-        buttons: ["back", "skip", "primary"],
-        // The default, "close", lost tours to stray background clicks.
-        overlayClickAction: false,
-        // Project teal, matches the rest of the palette closely enough.
-        primaryColor: "#4a7c7a",
-        zIndex: 10000,
+      onEvent={(_data, controls) => {
+        controlsRef.current = controls;
       }}
+      onEnd={onClose}
+      locale={{ skip: "Dismiss tour" }}
+      // "skip" is a one-click way out for members who'd rather poke around.
+      buttons={["back", "skip", "primary"]}
+      showProgress
     />
   );
 }
