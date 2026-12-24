@@ -1,53 +1,9 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// ReactFlow measures its container via ResizeObserver, which jsdom lacks; the
-// component also instantiates one directly. A no-op stub lets the graph mount so
-// we can reach the in-canvas controls.
-class ResizeObserverStub {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-
-// jsdom never runs layout, so clientWidth is always 0 — useCanvasBox reads that
-// as "nothing measured yet" and keeps dims null, which (see #479) now gates
-// WebGraphCanvas out of the tree entirely. Stub a plausible measured width so
-// the canvas (and the controls inside it this suite drives) mounts as it would
-// in a real browser.
-Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 1000 });
-
-// The d3-force simulation runs a timer and mutates positions — none of which
-// this component-level suite asserts on (the layout math is unit-tested
-// separately). Stub the module to an inert chainable so building the sim is a
-// no-op: no ticks, no leaked timers.
-vi.mock("d3-force", () => {
-  const chain: Record<string, unknown> = new Proxy({}, { get: () => () => chain });
-  return {
-    forceSimulation: () => chain,
-    forceManyBody: () => chain,
-    forceLink: () => chain,
-    forceCollide: () => chain,
-  };
-});
-
-// Stand in for the canvas renderer: render the children (Controls, Panels, the
-// hops checkbox) so we can drive the surrounding wiring without ReactFlow's DOM
-// measurement. Node/edge rendering is out of scope here — that's the unit suites
-// (selection/layout) plus e2e.
-vi.mock("@xyflow/react", () => ({
-  ReactFlow: ({ children }: { children?: ReactNode }) => <div data-testid="reactflow">{children}</div>,
-  Panel: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  Controls: () => null,
-  Handle: () => null,
-  BaseEdge: () => null,
-  EdgeLabelRenderer: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  getStraightPath: () => ["", 0, 0],
-  applyNodeChanges: (_changes: unknown, nodes: unknown) => nodes,
-  Position: { Top: "top", Bottom: "bottom", Left: "left", Right: "right" },
-}));
+vi.mock("d3-force", () => import("./fakes/d3-force"));
+vi.mock("@xyflow/react", () => import("./fakes/xyflow"));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 

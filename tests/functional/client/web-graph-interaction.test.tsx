@@ -1,6 +1,4 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import type { Edge, Node } from "@xyflow/react";
-import type { ComponentType, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -9,95 +7,8 @@ vi.mock("@/lib/api", () => ({
   apiClient: { api: { relations: { subgraph: { $get: vi.fn() } } } },
 }));
 
-vi.stubGlobal(
-  "ResizeObserver",
-  class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  },
-);
-// useCanvasBox mounts the canvas only once it has measured a width.
-Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 1000 });
-
-// Inert: the seeded positions are enough, and no ticks run.
-vi.mock("d3-force", () => {
-  const chain: Record<string, unknown> = new Proxy({}, { get: () => () => chain });
-  return {
-    forceSimulation: () => chain,
-    forceManyBody: () => chain,
-    forceLink: () => chain,
-    forceCollide: () => chain,
-  };
-});
-
-// A stand-in for xyflow that draws our real node and edge components and passes
-// pointer events to the handlers the way xyflow does, without its measuring.
-type Fake = {
-  nodes: Node[];
-  edges: Edge[];
-  nodeTypes: Record<string, ComponentType<Record<string, unknown>>>;
-  edgeTypes: Record<string, ComponentType<Record<string, unknown>>>;
-  children?: ReactNode;
-  onPaneClick?: (e: unknown) => void;
-} & Record<
-  `on${"Node" | "Edge"}${"Click" | "MouseEnter" | "MouseLeave" | "DoubleClick"}`,
-  (e: unknown, x: unknown) => void
->;
-
-vi.mock("@xyflow/react", () => ({
-  ReactFlow: (p: Fake) => (
-    <div>
-      <button type="button" onClick={p.onPaneClick}>
-        pane
-      </button>
-      {p.nodes.map((n) => {
-        const NodeView = p.nodeTypes[n.type as string];
-        return (
-          // biome-ignore lint/a11y/noStaticElementInteractions: xyflow's own wrapper is a div too
-          // biome-ignore lint/a11y/useKeyWithClickEvents: see above
-          <div
-            key={n.id}
-            data-testid={`node-${n.id}`}
-            data-z={n.zIndex ?? 0}
-            onClick={(e) => p.onNodeClick(e, n)}
-            onDoubleClick={(e) => p.onNodeDoubleClick(e, n)}
-            onMouseEnter={(e) => p.onNodeMouseEnter(e, n)}
-            onMouseLeave={(e) => p.onNodeMouseLeave(e, n)}
-          >
-            <NodeView id={n.id} data={n.data} />
-          </div>
-        );
-      })}
-      {p.edges.map((e) => {
-        const EdgeView = p.edgeTypes[e.type as string];
-        return (
-          <div key={e.id}>
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: xyflow's edge is an SVG group */}
-            {/* biome-ignore lint/a11y/useKeyWithClickEvents: see above */}
-            <div
-              data-testid={`edge-${e.id}`}
-              data-z={e.zIndex ?? 0}
-              data-stroke={String(e.style?.stroke)}
-              onClick={(ev) => p.onEdgeClick(ev, e)}
-              onMouseEnter={(ev) => p.onEdgeMouseEnter(ev, e)}
-              onMouseLeave={(ev) => p.onEdgeMouseLeave(ev, e)}
-            />
-            <EdgeView {...e} />
-          </div>
-        );
-      })}
-      {p.children}
-    </div>
-  ),
-  Panel: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  Controls: () => null,
-  Handle: () => null,
-  BaseEdge: () => null,
-  EdgeLabelRenderer: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  getStraightPath: () => ["", 0, 0],
-  Position: { Top: "top" },
-}));
+vi.mock("d3-force", () => import("./fakes/d3-force"));
+vi.mock("@xyflow/react", () => import("./fakes/xyflow"));
 
 import { WebGraph } from "@/app/myweb/web-graph";
 import { apiClient } from "@/lib/api";

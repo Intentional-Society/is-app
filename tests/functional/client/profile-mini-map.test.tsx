@@ -1,40 +1,11 @@
-import { screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Same shims as web-graph.test.tsx: jsdom lacks ResizeObserver, and the d3-force
-// sim + ReactFlow DOM measurement aren't what this suite asserts — it covers the
-// mini-map's own loading/error/render states. The real canvas render is e2e.
-class ResizeObserverStub {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+vi.mock("d3-force", () => import("./fakes/d3-force"));
+vi.mock("@xyflow/react", () => import("./fakes/xyflow"));
 
-vi.mock("d3-force", () => {
-  const chain: Record<string, unknown> = new Proxy({}, { get: () => () => chain });
-  return {
-    forceSimulation: () => chain,
-    forceManyBody: () => chain,
-    forceLink: () => chain,
-    forceCollide: () => chain,
-  };
-});
-
-vi.mock("@xyflow/react", () => ({
-  ReactFlow: ({ children }: { children?: ReactNode }) => <div data-testid="reactflow">{children}</div>,
-  Panel: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  Controls: () => null,
-  Handle: () => null,
-  BaseEdge: () => null,
-  EdgeLabelRenderer: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  getStraightPath: () => ["", 0, 0],
-  applyNodeChanges: (_changes: unknown, nodes: unknown) => nodes,
-  Position: { Top: "top", Bottom: "bottom", Left: "left", Right: "right" },
-}));
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const router = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 vi.mock("@/lib/api", () => ({
   apiClient: { api: { relations: { "mini-map": { ":profileId": { $get: vi.fn() } } } } },
@@ -52,10 +23,11 @@ const node = (id: string, displayName: string) => ({ id, slug: id, displayName, 
 const withPath = {
   emphasizedId: "them",
   viewerId: "me",
-  nodes: [node("them", "Them"), node("x", "X"), node("me", "Me")],
+  nodes: [node("them", "Them"), node("x", "X"), node("y", "Y"), node("me", "Me")],
   edges: [
     { relatorId: "them", relateeId: "x", value: 4 },
     { relatorId: "x", relateeId: "me", value: 3 },
+    { relatorId: "them", relateeId: "y", value: 2 },
   ],
   pathToViewer: ["them", "x", "me"],
 };
@@ -87,17 +59,27 @@ describe("ProfileMiniMap", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the map.");
   });
 
-  it("mounts the canvas once the map loads", async () => {
+  it("lights your path to them, and nothing else", async () => {
     $get.mockResolvedValue(reply(withPath));
     renderMiniMap();
-    expect(await screen.findByTestId("reactflow")).toBeInTheDocument();
-    expect(screen.queryByText("Loading map…")).not.toBeInTheDocument();
+    await screen.findByTestId("node-them");
+    const lit = [...document.querySelectorAll<HTMLElement>('[data-testid^="edge-"]')]
+      .filter((edge) => edge.dataset.stroke === "var(--color-success)")
+      .map((edge) => edge.dataset.testid);
+    expect(lit).toEqual(["edge-them->x", "edge-x->me"]);
   });
 
-  it("renders the canvas for a member with no path to the viewer", async () => {
+  it("opens a member's profile when they are clicked", async () => {
+    $get.mockResolvedValue(reply(withPath));
+    renderMiniMap();
+    fireEvent.click(await screen.findByTestId("node-x"));
+    expect(router.push).toHaveBeenCalledWith("/members/x");
+  });
+
+  it("draws just the member when no path leads to you", async () => {
     $get.mockResolvedValue(reply(justThem));
     renderMiniMap();
-    expect(await screen.findByTestId("reactflow")).toBeInTheDocument();
+    expect(await screen.findByTestId("node-them")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

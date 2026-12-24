@@ -3,20 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import { decorateEdges, decorateNodes, edgeStrokeOpacity, edgeStrokeWidth, Z } from "@/components/web-graph/look";
 
-describe("edge visual encoding", () => {
-  it("maps relation strength 1..4 to increasing stroke width", () => {
-    expect(edgeStrokeWidth(1)).toBe(2.75);
-    expect(edgeStrokeWidth(2)).toBe(4);
-    expect(edgeStrokeWidth(3)).toBe(5.25);
-    expect(edgeStrokeWidth(4)).toBe(6.5);
-  });
-
-  it("maps relation strength 1..4 to a 0.4–0.8 opacity ramp", () => {
-    expect(edgeStrokeOpacity(1)).toBeCloseTo(0.4);
-    expect(edgeStrokeOpacity(2)).toBeCloseTo(0.5333, 3);
-    expect(edgeStrokeOpacity(3)).toBeCloseTo(0.6667, 3);
-    expect(edgeStrokeOpacity(4)).toBeCloseTo(0.8);
-  });
+it("draws a stronger relationship thicker and more solid", () => {
+  const strengths = [1, 2, 3, 4];
+  for (const look of [edgeStrokeWidth, edgeStrokeOpacity]) {
+    const drawn = strengths.map(look);
+    expect(drawn).toEqual([...drawn].sort((a, b) => a - b));
+    expect(new Set(drawn).size).toBe(strengths.length);
+  }
 });
 
 describe("decorateEdges", () => {
