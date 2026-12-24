@@ -24,11 +24,13 @@ import type { IVEntityStage } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 import { useFormStatus } from "@/lib/use-form-status";
 
-export type FundOption = { id: string; slug: string; title: string; stage: IVEntityStage };
+export type FundOption = { id: string; title: string; stage: IVEntityStage; currency: string };
 
 export function ProposeToFundDialog({ space: { entity, refresh }, funds }: { space: Space; funds: FundOption[] }) {
   const [open, setOpen] = useState(false);
   const [fundId, setFundId] = useState(funds[0]?.id ?? "");
+  // The fund's page reads the amount in its own currency.
+  const currency = funds.find((fund) => fund.id === fundId)?.currency ?? "USD";
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
   const { status, submitting, run } = useFormStatus();
@@ -78,7 +80,7 @@ export function ProposeToFundDialog({ space: { entity, refresh }, funds }: { spa
               ))}
             </Select>
           </Field>
-          <Field label="Requested Amount (USD, optional)" htmlFor="propose-amount">
+          <Field label={`Requested Amount (${currency}, optional)`} htmlFor="propose-amount">
             <Input
               id="propose-amount"
               value={amount}

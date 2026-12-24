@@ -72,7 +72,7 @@ const venture = (over: Partial<IVEntityDetail> = {}): IVEntityDetail => ({
   updatedAt: "2026-01-01T00:00:00Z",
   ...over,
 });
-const FUND = { id: "f1", slug: "seed", title: "Seed", stage: "active" as const };
+const FUND = { id: "f1", title: "Seed", stage: "active" as const, currency: "USD" };
 const show = (over?: Partial<IVEntityDetail>) =>
   render(<VentureDetailClient initialEntity={venture(over)} availableFunds={[FUND]} />);
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -169,4 +169,13 @@ it("proposes the venture to a fund", async () => {
       json: { targetEntityId: "f1", relationType: "proposed_to", amount: "1500", notes: null },
     }),
   );
+});
+
+it("asks for the amount in the chosen fund's currency", () => {
+  const euro = { ...FUND, id: "f2", title: "Euro", currency: "EUR" };
+  render(<VentureDetailClient initialEntity={venture()} availableFunds={[FUND, euro]} />);
+  click(/Propose to Fund/);
+  expect(screen.getByLabelText("Requested Amount (USD, optional)")).toBeInTheDocument();
+  type("Target Fund", "f2");
+  expect(screen.getByLabelText("Requested Amount (EUR, optional)")).toBeInTheDocument();
 });

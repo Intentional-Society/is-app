@@ -41,9 +41,9 @@ export default async function IVVentureDetailPage({ params }: { params: Promise<
       const { entities } = await fundsRes.json();
       availableFunds = entities.map((f) => ({
         id: f.id,
-        slug: f.slug,
         title: f.title,
         stage: f.stage,
+        currency: f.metadata.currency ?? "USD",
       }));
     }
   }
