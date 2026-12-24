@@ -52,10 +52,13 @@ export function CommentsThread({
         }),
         "iv/comments",
       ),
-    onSuccess: () => {
-      setBody("");
-      setReplyBody("");
-      setReplyTo(null);
+    onSuccess: (_data, { parentCommentId }) => {
+      if (parentCommentId) {
+        setReplyBody("");
+        setReplyTo(null);
+      } else {
+        setBody("");
+      }
       void queryClient.invalidateQueries({ queryKey });
     },
   });
