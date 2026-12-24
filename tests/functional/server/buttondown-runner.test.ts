@@ -1,11 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-
-vi.mock("@sentry/nextjs", () => ({
-  captureException: vi.fn(),
-  captureMessage: vi.fn(),
-}));
-
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
+import { describe, expect, it, vi } from "vitest";
 
 import { captureUnsubscribeAlert } from "@/server/buttondown-runner";
 

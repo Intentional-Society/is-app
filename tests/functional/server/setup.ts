@@ -1,6 +1,16 @@
 import { config } from "dotenv";
+import { vi } from "vitest";
 
 config({ path: ".env.local" });
+
+// Mocked for every file: loading the real SDK takes about a second, longer than
+// most files' tests, and nothing here should report. A test that asserts on a
+// capture imports it from "@sentry/nextjs" as usual.
+vi.mock("@sentry/nextjs", () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  flush: vi.fn(async () => true),
+}));
 
 // Functional tests insert and delete rows directly, so they run only
 // against a local Supabase: CI's in-runner stack, a dev stack, or a

@@ -13,14 +13,6 @@ vi.mock("@/lib/supabase/admin", () => ({
   },
 }));
 
-// The metadata sync swallows GoTrue failures to Sentry; mock it so the
-// best-effort path is observable and silent.
-vi.mock("@sentry/nextjs", () => ({
-  captureException: vi.fn(),
-  captureMessage: vi.fn(),
-  flush: vi.fn().mockResolvedValue(true),
-}));
-
 // Observes PUT /me's Buttondown hooks. Without a key the real ones no-op too.
 vi.mock("@/server/buttondown-runner", () => ({
   runButtondownSyncForServer: vi.fn().mockResolvedValue({ status: "skipped", reason: "api_key_missing" }),

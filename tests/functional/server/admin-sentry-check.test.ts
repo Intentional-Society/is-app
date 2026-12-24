@@ -4,13 +4,16 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
+// Undoes the suite-wide mock in setup.ts.
+vi.unmock("@sentry/nextjs");
+
 import app from "@/server/api";
 
 import { authAs, cleanup, createUser } from "./helpers";
 
-// Runs against the real, unmocked Sentry SDK. Tests never load
-// src/instrumentation.ts, so no client exists: the same state the probe is
-// built to detect in production.
+// Runs against the real Sentry SDK. Tests never load src/instrumentation.ts,
+// so no client exists: the same state the probe is built to detect in
+// production.
 describe("GET /api/admin/sentry-check", () => {
   let adminId: string;
   let memberId: string;
