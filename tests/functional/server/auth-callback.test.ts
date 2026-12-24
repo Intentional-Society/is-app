@@ -13,7 +13,7 @@ import { db } from "@/server/db";
 import { createInvite, createMultiUseInvite } from "@/server/invites";
 import { invites, profilePrograms, profiles } from "@/server/schema";
 
-import { deleteUserAndProfile, ensureWeeklyProgram, insertAuthUser } from "./helpers";
+import { deleteUsersAndProfiles, ensureWeeklyProgram, insertAuthUser } from "./helpers";
 
 const mockCreateClient = vi.mocked(createClient);
 
@@ -140,7 +140,7 @@ describe("POST /auth/callback (verifies the token)", () => {
       // No profile row created — recovery branch skips that step.
       expect(await profileRows(userId)).toHaveLength(0);
     } finally {
-      await deleteUserAndProfile(userId);
+      await deleteUsersAndProfiles(userId);
     }
   });
 });
@@ -155,7 +155,7 @@ describe("POST /auth/callback (ordinary sign-in, auto-subscribe to weekly-web-up
     weeklyProgramId = await ensureWeeklyProgram();
   });
 
-  afterEach(() => deleteUserAndProfile(userId));
+  afterEach(() => deleteUsersAndProfiles(userId));
 
   it("auto-subscribes the new member to weekly-web-updates", async () => {
     mockSupabase(userId);
@@ -189,8 +189,7 @@ describe("POST /auth/callback (invited sign-in, invite field)", () => {
   });
 
   afterEach(async () => {
-    await deleteUserAndProfile(newUserId);
-    await deleteUserAndProfile(inviterId);
+    await deleteUsersAndProfiles(newUserId, inviterId);
   });
 
   const invitePost = (inviteCode: string) => makePost({ token_hash: "hash", type: "email", invite: inviteCode });
@@ -258,9 +257,7 @@ describe("POST /auth/callback (multi-use invite)", () => {
   });
 
   afterEach(async () => {
-    await deleteUserAndProfile(userA);
-    await deleteUserAndProfile(userB);
-    await deleteUserAndProfile(adminId);
+    await deleteUsersAndProfiles(userA, userB, adminId);
   });
 
   const invitePost = (inviteCode: string) => makePost({ token_hash: "hash", type: "email", invite: inviteCode });

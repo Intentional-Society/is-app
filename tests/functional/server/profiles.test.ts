@@ -15,7 +15,7 @@ import {
 } from "@/server/profiles";
 import { profiles } from "@/server/schema";
 
-import { cleanup, createUser, deleteUserAndProfile, fakeUser, insertAuthUser } from "./helpers";
+import { cleanup, createUser, deleteUsersAndProfiles, fakeUser, insertAuthUser } from "./helpers";
 
 // Unique per run, as in api-me.test.ts.
 const TEST_DISPLAY_NAME = `Test User ${randomUUID().slice(0, 8)}z`;
@@ -35,7 +35,7 @@ describe("upsertProfile", () => {
     await insertAuthUser(testUserId);
   });
 
-  afterEach(() => deleteUserAndProfile(testUserId));
+  afterEach(() => deleteUsersAndProfiles(testUserId));
 
   it("is idempotent, reporting created=true on the first call only", async () => {
     expect(await upsertProfile(signingIn())).toEqual({ created: true });

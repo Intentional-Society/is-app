@@ -32,7 +32,7 @@ import { db } from "@/server/db";
 import { resolveIVProgram } from "@/server/iv/access";
 import { profilePrograms, profiles } from "@/server/schema";
 
-import { authAs, cleanup, createUser, deleteUserAndProfile, fakeUser, insertAuthUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, deleteUsersAndProfiles, fakeUser, insertAuthUser, jsonInit } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 const mockUpdateUserById = vi.mocked(supabaseAdmin.auth.admin.updateUserById);
@@ -66,7 +66,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await cleanup();
-  await deleteUserAndProfile(testUserId);
+  await deleteUsersAndProfiles(testUserId);
 });
 
 describe("GET /api/me", () => {

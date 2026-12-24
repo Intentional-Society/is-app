@@ -55,19 +55,18 @@ export const insertUserAndProfile = async (id: string, opts: UserOptions = {}) =
   await db.insert(profiles).values({ id, ...profile });
 };
 
-// Removes a user and everything of theirs that would outlive the profile:
+// Removes users and everything of theirs that would outlive the profile:
 // invites they created or redeemed (the FKs set null, leaving orphans), after
 // clearing the referral links that would RESTRICT those deletes; then the
-// profile (which cascades relations, memberships and messages), then the auth row.
-export const deleteUserAndProfile = async (id: string) => {
-  const theirInvites = db
-    .select({ id: invites.id })
-    .from(invites)
-    .where(or(eq(invites.createdBy, id), eq(invites.redeemedBy, id)));
+// profiles (which cascades relations, memberships and messages), then the auth rows.
+export const deleteUsersAndProfiles = async (...ids: string[]) => {
+  if (ids.length === 0) return;
+  const isTheirs = or(inArray(invites.createdBy, ids), inArray(invites.redeemedBy, ids));
+  const theirInvites = db.select({ id: invites.id }).from(invites).where(isTheirs);
   await db.update(profiles).set({ referredByInvite: null }).where(inArray(profiles.referredByInvite, theirInvites));
-  await db.delete(invites).where(or(eq(invites.createdBy, id), eq(invites.redeemedBy, id)));
-  await db.delete(profiles).where(eq(profiles.id, id));
-  await db.execute(sql`DELETE FROM auth.users WHERE id = ${id}::uuid`);
+  await db.delete(invites).where(isTheirs);
+  await db.delete(profiles).where(inArray(profiles.id, ids));
+  await db.execute(sql`DELETE FROM auth.users WHERE ${inArray(sql`id`, ids)}`);
 };
 
 const createdUsers: string[] = [];
@@ -137,7 +136,7 @@ export const cleanup = async () => {
     await db.delete(events).where(inArray(events.programId, programIds));
     await db.delete(programs).where(inArray(programs.id, programIds));
   }
-  for (const id of createdUsers.splice(0)) await deleteUserAndProfile(id);
+  await deleteUsersAndProfiles(...createdUsers.splice(0));
 };
 
 // A JSON request init for app.request().
