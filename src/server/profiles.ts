@@ -10,6 +10,7 @@ import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
 import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
+import { pgError } from "./pg-error";
 import { authUsers, profiles } from "./schema";
 
 // No avatar field: avatars go through POST /api/me/avatar.
@@ -79,10 +80,8 @@ export const parseEditableProfile = (body: unknown): Parsed<EditableProfileInput
   return out;
 };
 
-export const isSlugUniqueViolation = (err: unknown): boolean => {
-  const cause = (err as { cause?: { code?: string; constraint_name?: string } }).cause;
-  return cause?.code === "23505" && cause.constraint_name === "profiles_slug_unique";
-};
+export const isSlugUniqueViolation = (err: unknown): boolean =>
+  pgError(err)?.constraint_name === "profiles_slug_unique";
 
 // Matters only under a pile-up of same-name members.
 const MAX_SLUG_ATTEMPTS = 9;
@@ -239,12 +238,12 @@ export type ProfileForMember = {
   createdAt: Date;
 };
 
-// By UUID or slug, so /members/aria-chen and /members/<uuid> both work. Never
-// returns hidden or deactivated profiles, even to admins.
+// By UUID or slug, so /members/aria-chen and /members/<uuid> both work. A UUID
+// is only ever an id: a slug may take any member's UUID, and links use it for a
+// member without a slug. Never returns hidden or deactivated profiles, even to
+// admins.
 export const getProfileForMember = async (idOrSlug: string): Promise<ProfileForMember | null> => {
-  const match = isUuid(idOrSlug)
-    ? or(eq(profiles.id, idOrSlug), eq(profiles.slug, idOrSlug))
-    : eq(profiles.slug, idOrSlug);
+  const match = eq(isUuid(idOrSlug) ? profiles.id : profiles.slug, idOrSlug);
   const where = and(match, eq(profiles.hidden, false), isNull(profiles.deactivatedAt));
 
   const [row] = await db

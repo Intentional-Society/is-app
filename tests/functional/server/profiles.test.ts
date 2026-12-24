@@ -15,7 +15,15 @@ import {
 } from "@/server/profiles";
 import { profiles } from "@/server/schema";
 
-import { cleanup, createUser, deleteUsersAndProfiles, fakeUser, insertAuthUser } from "./helpers";
+import {
+  cleanup,
+  createUser,
+  deleteUsersAndProfiles,
+  failedQuery,
+  fakeUser,
+  insertAuthUser,
+  insertUserAndProfile,
+} from "./helpers";
 
 // Unique per run, as in api-me.test.ts.
 const TEST_DISPLAY_NAME = `Test User ${randomUUID().slice(0, 8)}z`;
@@ -69,9 +77,7 @@ describe("withSlugPermutation", () => {
   const fakeWrite = (taken: string[], calls: (string | null)[]) => async (slug: string | null) => {
     calls.push(slug);
     if (slug !== null && taken.includes(slug)) {
-      throw Object.assign(new Error("duplicate key"), {
-        cause: { code: "23505", constraint_name: "profiles_slug_unique" },
-      });
+      throw failedQuery({ code: "23505", constraint_name: "profiles_slug_unique" });
     }
     return slug;
   };
@@ -163,6 +169,16 @@ describe("profile views", () => {
       ].sort(),
     );
     expect(await getProfileForMember(randomUUID())).toBeNull();
+  });
+
+  it("getProfileForMember reads a UUID as an id, never as another member's slug", async () => {
+    const id = randomUUID();
+    // First, so an unordered query that matched both would find it.
+    await createUser({ displayName: "Squatter", slug: id });
+    await insertUserAndProfile(id, { displayName: "Real Owner" });
+    const found = await getProfileForMember(id);
+    await deleteUsersAndProfiles(id);
+    expect(found?.displayName).toBe("Real Owner");
   });
 });
 
