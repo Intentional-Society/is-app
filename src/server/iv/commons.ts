@@ -1,6 +1,7 @@
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 
 import { ACCESS_AUDIENCE_LABELS } from "@/lib/access";
+import { isOneOf } from "@/lib/guards";
 import { IV_DOCUMENT_TYPES, type IVDocumentDetail, type IVDocumentSummary, type IVDocumentType } from "@/lib/iv/types";
 import { toSlug } from "@/lib/slug";
 
@@ -43,9 +44,6 @@ export type UpdateIVDocumentInput = {
   taggedEntityIds?: string[];
   eventId?: string | null;
 };
-
-const isOneOf = <T extends string>(allowed: readonly T[], value: unknown): value is T =>
-  typeof value === "string" && (allowed as readonly string[]).includes(value);
 
 function canEditDocument(uploadedBy: string | null, viewer: ResolvedIVViewer): boolean {
   return viewer.isIVAdmin || (viewer.userId !== null && uploadedBy === viewer.userId);

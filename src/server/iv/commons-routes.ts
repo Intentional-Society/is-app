@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import { validator } from "hono/validator";
 
 import { parseAccessInput } from "@/lib/access";
+import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_DOCUMENT_TYPES, type IVDocumentType } from "@/lib/iv/types";
 
-import { type ApiVariables, isUuid } from "../auth-middleware";
+import type { ApiVariables } from "../auth-middleware";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { resolveIVProgram, resolveIVViewer } from "./access";
 import {
@@ -29,9 +30,6 @@ const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
     if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
     return parsed;
   });
-
-const isOneOf = <T extends string>(allowed: readonly T[], value: unknown): value is T =>
-  typeof value === "string" && (allowed as readonly string[]).includes(value);
 
 function parseUuidArray(value: unknown, field: string): Parsed<string[]> {
   if (!Array.isArray(value)) return { error: `${field} must be an array of UUIDs` };

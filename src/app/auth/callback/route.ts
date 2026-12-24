@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { log } from "next-axiom";
 
+import { isOneOf } from "@/lib/guards";
 import { flushSentry } from "@/lib/sentry-flush";
 import { createClient } from "@/lib/supabase/server";
 import { db } from "@/server/db";
@@ -27,9 +28,6 @@ const tryAutoSubscribe = async (userId: string): Promise<void> => {
 // query string with an `as EmailOtpType` cast.
 const ALLOWED_TYPES = ["email", "recovery"] as const;
 type AllowedType = (typeof ALLOWED_TYPES)[number];
-
-const isAllowedType = (v: string | null): v is AllowedType =>
-  v !== null && (ALLOWED_TYPES as readonly string[]).includes(v);
 
 // `token_hash` and `invite` are reflected from the query string into the form.
 const escapeHtml = (s: string): string =>
@@ -85,7 +83,7 @@ export function GET(request: NextRequest): NextResponse {
   const type = request.nextUrl.searchParams.get("type");
   const invite = request.nextUrl.searchParams.get("invite");
 
-  if (!tokenHash || !isAllowedType(type)) {
+  if (!tokenHash || !isOneOf(ALLOWED_TYPES, type)) {
     return NextResponse.redirect(new URL("/signin?error=missing_token", request.url));
   }
 
@@ -113,7 +111,7 @@ async function verifyAndRedirect(request: NextRequest): Promise<NextResponse> {
 
   const tokenHash = field("token_hash");
   const type = field("type");
-  if (!tokenHash || !isAllowedType(type)) return redirect("/signin?error=missing_token");
+  if (!tokenHash || !isOneOf(ALLOWED_TYPES, type)) return redirect("/signin?error=missing_token");
   const invite = field("invite");
 
   const supabase = await createClient();

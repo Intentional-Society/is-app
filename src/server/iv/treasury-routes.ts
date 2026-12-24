@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
+import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_ROLES, IV_TRANSACTION_TYPES, type IVRole, type IVTransactionType } from "@/lib/iv/types";
 import { IV_WIDGET_TYPES, type IVWidgetType } from "@/lib/iv/widgets";
 
-import { type ApiVariables, isUuid } from "../auth-middleware";
+import type { ApiVariables } from "../auth-middleware";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { resolveIVProgram, resolveIVViewer } from "./access";
 import { enrollIVMember, injectWidgetGlobally, listIVAdminMembers, updateIVMemberRole } from "./admin";
@@ -27,9 +28,6 @@ const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
     if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
     return parsed;
   });
-
-const isOneOf = <T extends string>(allowed: readonly T[], value: unknown): value is T =>
-  typeof value === "string" && (allowed as readonly string[]).includes(value);
 
 function parseOptionalUuid(value: unknown, field: string): Parsed<{ value: string | null | undefined }> {
   if (value === undefined) return { value: undefined };

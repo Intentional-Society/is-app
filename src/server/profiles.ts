@@ -3,10 +3,10 @@ import type { User } from "@supabase/supabase-js";
 import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
+import { isUuid } from "@/lib/guards";
 import { nextSlug, toSlug } from "@/lib/slug";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
-import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
 import { isListed } from "./conditions";
 import { db } from "./db";

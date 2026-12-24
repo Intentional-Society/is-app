@@ -1,8 +1,8 @@
 import { asc, count, eq, sql } from "drizzle-orm";
 
+import { isUuid } from "@/lib/guards";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
-import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls, clearAvatar } from "./avatars";
 import { db } from "./db";
 import { profiles } from "./schema";

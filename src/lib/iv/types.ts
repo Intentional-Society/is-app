@@ -4,6 +4,7 @@
 
 import type { Access } from "@/lib/access";
 import type { EventVisibility } from "@/lib/events";
+import { isOneOf } from "@/lib/guards";
 
 import type { IVWidgetInstance } from "./widgets";
 
@@ -317,8 +318,7 @@ export const IV_ACTIVITY_SOURCE_LABELS: Record<IVActivitySource, string> = {
   money_moved: "Money movements",
 };
 
-export const isIVActivitySource = (value: unknown): value is IVActivitySource =>
-  typeof value === "string" && (IV_ACTIVITY_SOURCES as readonly string[]).includes(value);
+export const isIVActivitySource = (value: unknown): value is IVActivitySource => isOneOf(IV_ACTIVITY_SOURCES, value);
 
 // Rendered as: <actor> <verb> <target> <detail>, then the date.
 export type IVActivityItem = {

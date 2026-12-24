@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
+import { isUuid } from "@/lib/guards";
 import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
-import { type ApiVariables, isUuid } from "../auth-middleware";
+import type { ApiVariables } from "../auth-middleware";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { resolveIVProgram, resolveIVViewer } from "./access";
 import { sanitizeWidgets } from "./entities";

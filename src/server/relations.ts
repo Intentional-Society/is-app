@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, type InferSelectModel, inArray, isNotNull, ne, type SQLWrapper, sql } from "drizzle-orm";
 import type { PgTransaction } from "drizzle-orm/pg-core";
 
+import { isUuid } from "@/lib/guards";
 import { HINTS_PER_INVITE_LIMIT } from "@/lib/invite-limits";
 import { isRelationValue, type RelationValue } from "@/lib/relation-value";
 
-import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
 import { isListed } from "./conditions";
 import { db } from "./db";

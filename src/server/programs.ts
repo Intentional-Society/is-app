@@ -1,7 +1,8 @@
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
 import { and, asc, desc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 
-import { isUuid } from "./auth-middleware";
+import { isUuid } from "@/lib/guards";
+
 import { attachAvatarUrls } from "./avatars";
 import { isCurrentMembership, isParticipantOf } from "./conditions";
 import { db } from "./db";

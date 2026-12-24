@@ -2,9 +2,10 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
+import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_COMMENT_TARGETS, type IVCommentItem, type IVCommentTargetType } from "@/lib/iv/types";
 
-import { type ApiVariables, isUuid } from "../auth-middleware";
+import type { ApiVariables } from "../auth-middleware";
 import { attachAvatarUrls } from "../avatars";
 import { db } from "../db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
@@ -37,8 +38,7 @@ const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
     return parsed;
   });
 
-const isTargetType = (v: unknown): v is IVCommentTargetType =>
-  typeof v === "string" && (IV_COMMENT_TARGETS as readonly string[]).includes(v);
+const isTargetType = (v: unknown): v is IVCommentTargetType => isOneOf(IV_COMMENT_TARGETS, v);
 
 async function canAccessCommentTarget(
   viewer: ResolvedIVViewer,

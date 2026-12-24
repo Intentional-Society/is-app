@@ -14,13 +14,14 @@ import { validator } from "hono/validator";
 import { log } from "next-axiom";
 
 import { appVersion, urgentReleasedAt } from "@/lib/changelog";
+import { isUuid } from "@/lib/guards";
 import { MESSAGE_BOX_FEATURE } from "@/lib/program-features";
 import { isRelationValue } from "@/lib/relation-value";
 import { flushSentry } from "@/lib/sentry-flush";
 import { toSlug } from "@/lib/slug";
 
 import { getAppSettings } from "./app-settings";
-import { type ApiVariables, isAdmin, isE2EAccount, isUuid, requireAdmin, requireAuth } from "./auth-middleware";
+import { type ApiVariables, isAdmin, isE2EAccount, requireAdmin, requireAuth } from "./auth-middleware";
 import { clearAvatar, encodeAvatar, MAX_AVATAR_UPLOAD_BYTES, replaceAvatar } from "./avatars";
 import {
   type ProfileResyncReason,

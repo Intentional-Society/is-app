@@ -1,9 +1,10 @@
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 
+import { isUuid } from "@/lib/guards";
 import { isProgramFeatureKey, PROGRAM_FEATURES, type ProgramFeatureDefinition } from "@/lib/program-features";
 
-import { type ApiVariables, isUuid } from "./auth-middleware";
+import type { ApiVariables } from "./auth-middleware";
 import { db } from "./db";
 import { profilePrograms, programFeatures, programs } from "./schema";
 

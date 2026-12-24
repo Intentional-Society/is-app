@@ -2,15 +2,11 @@ import type { Metadata } from "next";
 
 import { CommonsClient } from "@/components/iv/commons/commons-client";
 import { requireUser, serverApiClient } from "@/lib/api-server";
-import { IV_DOCUMENT_TYPES, type IVDocumentType } from "@/lib/iv/types";
+import { isOneOf, isUuid } from "@/lib/guards";
+import { IV_DOCUMENT_TYPES } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
 
 export const metadata: Metadata = { title: titleFor("/iv/commons") };
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const isDocumentType = (value: string | undefined): value is IVDocumentType =>
-  value !== undefined && (IV_DOCUMENT_TYPES as readonly string[]).includes(value);
 
 export default async function IVCommonsPage({
   searchParams,
@@ -20,8 +16,8 @@ export default async function IVCommonsPage({
   await requireUser();
   const { q, docType: docTypeParam, entityId: entityIdParam } = await searchParams;
   const queryText = q?.trim() ?? "";
-  const initialDocType = isDocumentType(docTypeParam) ? docTypeParam : "";
-  const initialEntityId = entityIdParam && UUID_RE.test(entityIdParam) ? entityIdParam : "";
+  const initialDocType = isOneOf(IV_DOCUMENT_TYPES, docTypeParam) ? docTypeParam : "";
+  const initialEntityId = isUuid(entityIdParam) ? entityIdParam : "";
 
   const [commonsRes, entitiesRes] = await Promise.all([
     serverApiClient.api.iv.commons.$get({

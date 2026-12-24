@@ -1,6 +1,8 @@
 // Event enums shared by client and server (docs/design-events.md). The
 // `events` table's CHECK constraints in src/server/schema.ts list the same values.
 
+import { isOneOf } from "@/lib/guards";
+
 export const EVENT_VISIBILITIES = ["invitees", "program", "web", "public"] as const;
 export type EventVisibility = (typeof EVENT_VISIBILITIES)[number];
 
@@ -11,8 +13,7 @@ export const EVENT_VISIBILITY_LABELS: Record<EventVisibility, string> = {
   public: "Public",
 };
 
-export const isEventVisibility = (value: unknown): value is EventVisibility =>
-  typeof value === "string" && (EVENT_VISIBILITIES as readonly string[]).includes(value);
+export const isEventVisibility = (value: unknown): value is EventVisibility => isOneOf(EVENT_VISIBILITIES, value);
 
 // An IANA zone name the runtime knows, e.g. 'America/Los_Angeles'.
 export const isValidTimeZone = (value: unknown): value is string => {

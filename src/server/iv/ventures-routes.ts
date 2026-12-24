@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { validator } from "hono/validator";
 
 import { type AccessInput, parseAccessInput } from "@/lib/access";
+import { isOneOf, isUuid } from "@/lib/guards";
 import {
   IV_AFFILIATIONS,
   IV_ENTITY_STAGES,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/iv/types";
 import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
-import { type ApiVariables, isUuid } from "../auth-middleware";
+import type { ApiVariables } from "../auth-middleware";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { resolveIVProgram, resolveIVViewer } from "./access";
 import { createIVEntity, sanitizeWidgets } from "./entities";
@@ -26,9 +27,6 @@ const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
     if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
     return parsed;
   });
-
-const isOneOf = <T extends string>(allowed: readonly T[], value: unknown): value is T =>
-  typeof value === "string" && (allowed as readonly string[]).includes(value);
 
 const isHttpUrl = (value: string): boolean => /^https?:\/\/\S+$/i.test(value.trim());
 

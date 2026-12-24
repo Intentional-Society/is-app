@@ -1,5 +1,6 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
+import { isOneOf } from "@/lib/guards";
 import {
   IV_AFFILIATIONS,
   IV_ENTITY_STAGES,
@@ -62,9 +63,6 @@ export type CreateIVEntityInput = {
   metadata?: IVEntityMetadata;
   coHostIds?: string[];
 };
-
-const isOneOf = <T extends string>(allowed: readonly T[], value: unknown): value is T =>
-  typeof value === "string" && (allowed as readonly string[]).includes(value);
 
 export function sanitizeWidgets(raw: unknown): IVWidgetInstance[] | null {
   if (!Array.isArray(raw)) return null;

@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { CreateVentureWizard } from "@/components/iv/ventures/create-venture-wizard";
 import { requireUser, serverApiClient } from "@/lib/api-server";
+import { isOneOf } from "@/lib/guards";
 import {
   IV_AFFILIATIONS,
   IV_ENTITY_STAGES,
@@ -17,9 +18,6 @@ export const metadata: Metadata = { title: titleFor("/iv/ventures") };
 
 const formatUsd = (value: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
-
-const isOneOf = <T extends string>(allowed: readonly T[], value: string | undefined): value is T =>
-  value !== undefined && (allowed as readonly string[]).includes(value);
 
 const STAGE_LABELS: Record<IVEntityStage, string> = {
   idea: "Idea",
