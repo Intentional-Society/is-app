@@ -17,7 +17,9 @@ import { Markdown } from "@/components/markdown";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -234,7 +236,7 @@ export function FundDetailClient({
 
   return (
     <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border bg-card p-6">
+      <Card className="flex flex-wrap items-start justify-between gap-4 p-6">
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Link href="/iv/funds" className="underline hover:text-foreground">
@@ -280,10 +282,10 @@ export function FundDetailClient({
             </Button>
           ) : null}
         </div>
-      </div>
+      </Card>
 
       {entity.metadata.applicationInstructions || safeAppLink ? (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-5">
+        <Card as="section" className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-1">
             <h2 className="text-sm font-semibold text-card-foreground">How to Apply</h2>
             {entity.metadata.applicationInstructions ? (
@@ -302,7 +304,7 @@ export function FundDetailClient({
               External Application →
             </a>
           ) : null}
-        </section>
+        </Card>
       ) : null}
 
       {entity.canEdit && isEditing ? (
@@ -414,7 +416,7 @@ export function FundDetailClient({
             <MarkdownEditor value={draftBody} onChange={setDraftBody} ariaLabel="Fund Charter" variant="full" />
           </Field>
 
-          <div className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4">
+          <Card tone="inset" className="flex flex-col gap-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold">Widget Manager</h3>
@@ -462,9 +464,9 @@ export function FundDetailClient({
                         placeholder={w.type}
                         className="h-7 max-w-xs text-sm"
                       />
-                      <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                      <Badge variant="pill" className="text-[11px] text-muted-foreground">
                         {w.type}
-                      </span>
+                      </Badge>
                     </div>
                     <div className="flex items-center gap-1">
                       <Button
@@ -501,7 +503,7 @@ export function FundDetailClient({
                 ))}
               </ul>
             )}
-          </div>
+          </Card>
 
           <div className="flex justify-end gap-2">
             <Button type="submit" variant="secondary" disabled={saving}>
@@ -512,9 +514,9 @@ export function FundDetailClient({
       ) : null}
 
       {entity.bodyMarkdown ? (
-        <section className="rounded-xl border border-border bg-card p-6">
+        <Card as="section" className="p-6">
           <Markdown>{entity.bodyMarkdown}</Markdown>
-        </section>
+        </Card>
       ) : null}
 
       <WidgetRenderer
@@ -527,7 +529,7 @@ export function FundDetailClient({
       <FundProposalsPanel fund={entity} ventures={ventures} viewer={viewer} onRefresh={refreshEntity} />
 
       {entity.canEdit ? (
-        <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
+        <Card as="section" className="flex flex-col gap-4">
           <div>
             <h3 className="text-base font-semibold text-card-foreground">Manage Fund Stewards & Members</h3>
             <HelperText size="xs">
@@ -604,7 +606,7 @@ export function FundDetailClient({
               );
             })}
           </ul>
-        </section>
+        </Card>
       ) : null}
 
       <CommentsThread targetType="entity" targetId={entity.id} />

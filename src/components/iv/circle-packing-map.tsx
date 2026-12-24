@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
+import { Card } from "@/components/ui/card";
 import { ivEntityHref } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVEntityStage, IVEntitySummary } from "@/lib/iv/types";
@@ -221,7 +222,7 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
   );
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+    <Card as="section" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <SectionHeading>IV Ecosystem Map</SectionHeading>
@@ -369,6 +370,6 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
           )}
         </div>
       </div>
-    </section>
+    </Card>
   );
 }

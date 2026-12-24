@@ -1,4 +1,5 @@
 import { HelperText } from "@/components/helper-text";
+import { Card } from "@/components/ui/card";
 import type { IVWidgetInstance, IVWidgetRuntimeContext } from "@/lib/iv/widgets";
 
 import { ActivityFeedWidget } from "./widgets/activity-feed-widget";
@@ -150,10 +151,10 @@ export function WidgetRenderer({
   return (
     <div className="flex flex-col gap-4">
       {widgets.map((widget) => (
-        <section key={widget.id} className="rounded-xl border border-border bg-card p-5">
+        <Card as="section" key={widget.id}>
           {widget.title ? <h3 className="mb-3 text-base font-semibold text-card-foreground">{widget.title}</h3> : null}
           {renderWidgetBody(widget, context, isEditing, onUpdateWidgetConfig)}
-        </section>
+        </Card>
       ))}
     </div>
   );

@@ -5,7 +5,9 @@ import { useState } from "react";
 
 import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { IVKanbanColumn, IVWidgetProps } from "@/lib/iv/widgets";
 
@@ -70,7 +72,7 @@ export function KanbanWidget({ widget, onUpdateConfig }: IVWidgetProps<"kanban_b
         const draftValue = draftTitles[col.id] ?? "";
 
         return (
-          <div key={col.id} className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
+          <Card tone="inset" key={col.id} className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <SectionHeading as="h4" variant="label" className="text-xs">
                 {col.title}
@@ -92,9 +94,9 @@ export function KanbanWidget({ widget, onUpdateConfig }: IVWidgetProps<"kanban_b
                     <div className="flex items-start justify-between gap-2">
                       <span className="leading-snug">{item.title}</span>
                       {item.tag ? (
-                        <span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        <Badge variant="pill" className="shrink-0 bg-muted px-1.5 text-[10px] text-muted-foreground">
                           {item.tag}
-                        </span>
+                        </Badge>
                       ) : null}
                     </div>
                     {canEdit ? (
@@ -168,7 +170,7 @@ export function KanbanWidget({ widget, onUpdateConfig }: IVWidgetProps<"kanban_b
                 </Button>
               </form>
             ) : null}
-          </div>
+          </Card>
         );
       })}
     </div>

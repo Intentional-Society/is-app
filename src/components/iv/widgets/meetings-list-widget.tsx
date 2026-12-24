@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
+import { Card } from "@/components/ui/card";
 import { isHttpUrl } from "@/lib/guards";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 
@@ -25,7 +26,7 @@ export function MeetingsListWidget({ widget, context }: IVWidgetProps<"meetings_
     <div className="flex flex-col gap-3">
       <ul className="flex flex-col gap-2.5">
         {items.map((s) => (
-          <li key={s.id} className="flex flex-col gap-1 rounded-lg border border-border bg-background p-3">
+          <Card as="li" tone="inset" key={s.id} className="flex flex-col gap-1">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-sm font-medium text-foreground">{s.title}</span>
               <HelperText as="span" size="xs">
@@ -68,7 +69,7 @@ export function MeetingsListWidget({ widget, context }: IVWidgetProps<"meetings_
                 ) : null}
               </div>
             ) : null}
-          </li>
+          </Card>
         ))}
       </ul>
       <Link href="/iv/meetings" className="text-xs text-muted-foreground underline hover:text-foreground">

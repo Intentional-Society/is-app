@@ -11,6 +11,7 @@ import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { exploreFraming } from "@/components/web-graph/framing";
 import { CANVAS_SURFACE } from "@/components/web-graph/look";
@@ -191,7 +192,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
         </section>
 
         <aside className="flex flex-col gap-4">
-          <div className="rounded-xl border border-border bg-card p-4">
+          <Card className="p-4">
             <h2 className="text-sm font-semibold">
               {selectedEntity ? selectedEntity.title : "All IV Participants & Spaces"}
             </h2>
@@ -211,7 +212,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 </Button>
               </div>
             ) : null}
-          </div>
+          </Card>
 
           {selectedMember ? (
             <div className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-card p-4">
@@ -253,7 +254,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
+          <Card className="flex flex-col gap-2 p-4">
             <h2 className="text-sm font-semibold">Funds &amp; Ventures ({graph.entities.length})</h2>
             {graph.entities.length === 0 ? (
               <HelperText size="xs">No visible Funds or Ventures yet.</HelperText>
@@ -279,9 +280,9 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 })}
               </ul>
             )}
-          </div>
+          </Card>
 
-          <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
+          <Card className="flex flex-col gap-2 p-4">
             <h2 className="text-sm font-semibold">Members in View ({graph.nodes.length})</h2>
             {graph.nodes.length === 0 ? (
               <HelperText size="xs">No members in current filter.</HelperText>
@@ -314,7 +315,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 })}
               </ul>
             )}
-          </div>
+          </Card>
         </aside>
       </div>
     </main>

@@ -7,6 +7,7 @@ import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -147,7 +148,7 @@ export function DecisionLogWidget({ widget, context }: IVWidgetProps<"decision_l
       ) : (
         <ul className="flex flex-col gap-3">
           {items.map((d) => (
-            <li key={d.id} className="rounded-lg border border-border bg-background p-3">
+            <Card as="li" tone="inset" key={d.id}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-sm font-medium text-foreground">{d.summary}</p>
                 <HelperText as="span" size="xs">
@@ -159,7 +160,7 @@ export function DecisionLogWidget({ widget, context }: IVWidgetProps<"decision_l
                   {d.rationale}
                 </HelperText>
               ) : null}
-            </li>
+            </Card>
           ))}
         </ul>
       )}

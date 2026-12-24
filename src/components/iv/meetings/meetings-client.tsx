@@ -14,7 +14,9 @@ import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -38,9 +40,9 @@ function EntityTagBadge({ entity }: { entity: IVEntitySummary }) {
     );
   }
   return (
-    <span className="rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
+    <Badge variant="pill" className="bg-background text-muted-foreground">
       {entity.title}
-    </span>
+    </Badge>
   );
 }
 
@@ -124,14 +126,14 @@ function EventCard({
   }
 
   return (
-    <article className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+    <Card as="article" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold">{event.title}</h3>
-            <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+            <Badge variant="pill" className="text-muted-foreground">
               {EVENT_VISIBILITY_LABELS[event.visibility]}
-            </span>
+            </Badge>
           </div>
           <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
             <span>
@@ -160,9 +162,9 @@ function EventCard({
       ) : null}
 
       {!expanded && event.minutesMarkdown ? (
-        <div className="rounded-lg border border-border bg-background p-3 text-sm">
+        <Card tone="inset" className="text-sm">
           <Markdown>{event.minutesMarkdown}</Markdown>
-        </div>
+        </Card>
       ) : null}
 
       {expanded ? (
@@ -276,7 +278,7 @@ function EventCard({
               </div>
             </form>
           ) : (
-            <div className="rounded-lg border border-border bg-background p-4">
+            <Card tone="inset" className="p-4">
               <h4 className="mb-2 text-sm font-semibold">Meeting Minutes</h4>
               {event.minutesMarkdown ? (
                 <div className="text-sm">
@@ -285,7 +287,7 @@ function EventCard({
               ) : (
                 <HelperText>No minutes recorded yet.</HelperText>
               )}
-            </div>
+            </Card>
           )}
 
           {canPublish ? (
@@ -323,7 +325,7 @@ function EventCard({
           <CommentsThread targetType="event" targetId={event.id} heading="Meeting Discussion" />
         </div>
       ) : null}
-    </article>
+    </Card>
   );
 }
 
@@ -408,9 +410,9 @@ export function MeetingsClient({
       <section className="flex flex-col gap-3">
         <SectionHeading>Upcoming Meetings ({upcomingEvents.length})</SectionHeading>
         {upcomingEvents.length === 0 ? (
-          <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
+          <Card as="p" className="text-sm text-muted-foreground">
             No upcoming meetings scheduled yet.
-          </p>
+          </Card>
         ) : (
           <div className="flex flex-col gap-3">
             {upcomingEvents.map((s) => (
@@ -430,9 +432,9 @@ export function MeetingsClient({
       <section className="flex flex-col gap-3">
         <SectionHeading>Past Meetings ({pastEvents.length})</SectionHeading>
         {pastEvents.length === 0 ? (
-          <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
+          <Card as="p" className="text-sm text-muted-foreground">
             No past meetings recorded yet.
-          </p>
+          </Card>
         ) : (
           <div className="flex flex-col gap-3">
             {pastEvents.map((s) => (
@@ -452,9 +454,9 @@ export function MeetingsClient({
       <section className="flex flex-col gap-3">
         <SectionHeading>Decision Log ({decisions.length})</SectionHeading>
         {decisions.length === 0 ? (
-          <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
+          <Card as="p" className="text-sm text-muted-foreground">
             No decisions logged yet.
-          </p>
+          </Card>
         ) : (
           <ul className="flex flex-col gap-3">
             {decisions.map((d) => {
@@ -464,7 +466,7 @@ export function MeetingsClient({
                 .filter((entity): entity is IVEntitySummary => Boolean(entity));
 
               return (
-                <li key={d.id} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5">
+                <Card as="li" key={d.id} className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <p className="font-medium">{d.summary}</p>
                     <HelperText as="span" size="xs">
@@ -484,7 +486,7 @@ export function MeetingsClient({
                       ))}
                     </div>
                   ) : null}
-                </li>
+                </Card>
               );
             })}
           </ul>

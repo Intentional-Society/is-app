@@ -9,6 +9,7 @@ import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -96,7 +97,7 @@ export function FundVersionsDialog({
         ) : (
           <ul className="flex flex-col gap-3">
             {versions.map((v, idx) => (
-              <li key={v.id} className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
+              <Card as="li" tone="inset" key={v.id} className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">
@@ -125,7 +126,7 @@ export function FundVersionsDialog({
                   {plural(v.widgets.length, "widget")}
                   {v.bodyMarkdown ? ` · ${v.bodyMarkdown.slice(0, 140)}${v.bodyMarkdown.length > 140 ? "…" : ""}` : ""}
                 </HelperText>
-              </li>
+              </Card>
             ))}
           </ul>
         )}

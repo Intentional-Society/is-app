@@ -6,7 +6,9 @@ import { useState } from "react";
 import { ErrorText } from "@/components/error-text";
 import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -143,7 +145,7 @@ export function FundProposalsPanel({
   };
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
+    <Card as="section" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-base font-semibold text-card-foreground">Venture Proposals & Allocations</h3>
@@ -165,9 +167,10 @@ export function FundProposalsPanel({
             const draftAmount = draftAmounts[rel.id] ?? rel.amount ?? "";
             const busy = actionBusyId === rel.id;
             return (
-              <div
+              <Card
+                tone="inset"
                 key={rel.id}
-                className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -177,9 +180,9 @@ export function FundProposalsPanel({
                     >
                       {rel.otherEntity.title}
                     </Link>
-                    <span className="rounded-full border border-border px-2 py-0.5 text-xs capitalize text-muted-foreground">
+                    <Badge variant="pill" className="capitalize text-muted-foreground">
                       Pending proposal
-                    </span>
+                    </Badge>
                     {rel.amount ? (
                       <span className="text-xs font-medium text-foreground">
                         Requested: {currency} {Number(rel.amount).toLocaleString()}
@@ -220,15 +223,12 @@ export function FundProposalsPanel({
                     </Button>
                   </div>
                 ) : null}
-              </div>
+              </Card>
             );
           })}
 
           {decidedRelations.map((rel) => (
-            <div
-              key={rel.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3"
-            >
+            <Card tone="inset" key={rel.id} className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-col gap-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
@@ -237,9 +237,9 @@ export function FundProposalsPanel({
                   >
                     {rel.otherEntity.title}
                   </Link>
-                  <span className="rounded-full border border-border px-2 py-0.5 text-xs capitalize text-muted-foreground">
+                  <Badge variant="pill" className="capitalize text-muted-foreground">
                     {rel.relationType === "funded_by" ? `Funded · ${rel.status}` : `Proposal · ${rel.status}`}
-                  </span>
+                  </Badge>
                 </div>
                 {rel.notes ? <HelperText size="xs">{rel.notes}</HelperText> : null}
               </div>
@@ -249,7 +249,7 @@ export function FundProposalsPanel({
                   {currency} {Number(rel.amount).toLocaleString()}
                 </span>
               ) : null}
-            </div>
+            </Card>
           ))}
         </div>
       )}
@@ -317,6 +317,6 @@ export function FundProposalsPanel({
           )}
         </div>
       ) : null}
-    </section>
+    </Card>
   );
 }

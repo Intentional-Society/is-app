@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { HelperText } from "@/components/helper-text";
+import { Badge } from "@/components/ui/badge";
+import { cardVariants } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { ivEntityHref } from "@/lib/iv/entities";
 import type { IVRelationType } from "@/lib/iv/types";
@@ -106,13 +108,13 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
               <li key={rel.id}>
                 <Link
                   href={ivEntityHref(rel.otherEntity)}
-                  className="flex flex-col gap-1 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-accent"
+                  className={cn(cardVariants({ tone: "inset", link: true }), "flex flex-col gap-1")}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-foreground">{rel.otherEntity.title}</span>
-                    <span className="rounded-full border border-border px-2 py-0.5 text-xs capitalize text-muted-foreground">
+                    <Badge variant="pill" className="capitalize text-muted-foreground">
                       {rel.relationType.replaceAll("_", " ")}
-                    </span>
+                    </Badge>
                   </div>
                   <HelperText size="xs">
                     Stage: {rel.otherEntity.stage} · Status: {rel.status}
@@ -138,13 +140,13 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
         <li key={e.id}>
           <Link
             href={ivEntityHref(e)}
-            className="flex flex-col gap-1 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-accent"
+            className={cn(cardVariants({ tone: "inset", link: true }), "flex flex-col gap-1")}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-foreground">{e.title}</span>
-              <span className="rounded-full border border-border px-2 py-0.5 text-xs uppercase text-muted-foreground">
+              <Badge variant="pill" className="uppercase text-muted-foreground">
                 {e.entityType}
-              </span>
+              </Badge>
             </div>
             {e.subtitleOrThesis ? (
               <HelperText size="xs" className="line-clamp-2">

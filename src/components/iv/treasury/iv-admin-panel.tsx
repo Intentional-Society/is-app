@@ -10,7 +10,9 @@ import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -120,7 +122,7 @@ export function IVAdminPanel({
   };
 
   return (
-    <section className="flex flex-col gap-6 rounded-xl border border-border bg-card p-5">
+    <Card as="section" className="flex flex-col gap-6">
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">IV Admin Console</p>
         <SectionHeading>Membership & Global Widget Governance</SectionHeading>
@@ -132,7 +134,7 @@ export function IVAdminPanel({
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Enroll & Roster */}
-        <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4">
+        <Card tone="inset" className="flex flex-col gap-4 p-4">
           <h3 className="text-sm font-semibold">Enroll IS Web Member</h3>
           <div className="flex flex-col gap-3">
             <MemberTypeahead
@@ -202,9 +204,9 @@ export function IVAdminPanel({
                             <Link href={memberHref(member)} className="truncate text-sm font-medium hover:underline">
                               {member.displayName ?? "IS Member"}
                             </Link>
-                            <span className="rounded-full border border-border px-2 py-0.5 text-[11px] uppercase text-muted-foreground">
+                            <Badge variant="pill" className="text-[11px] uppercase text-muted-foreground">
                               {member.ivRole === "admin" ? "Admin" : "Member"}
-                            </span>
+                            </Badge>
                           </div>
                           <HelperText size="xs" className="truncate">
                             {member.headline ? `${member.headline} · ` : ""}
@@ -227,10 +229,10 @@ export function IVAdminPanel({
               </ul>
             )}
           </div>
-        </div>
+        </Card>
 
         {/* Global Widget Injection */}
-        <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4">
+        <Card tone="inset" className="flex flex-col gap-4 p-4">
           <div>
             <h3 className="text-sm font-semibold">Global Widget Injection</h3>
             <HelperText size="xs" className="mt-1">
@@ -287,8 +289,8 @@ export function IVAdminPanel({
             </div>
             <ErrorText>{injectMutation.error?.message}</ErrorText>
           </div>
-        </div>
+        </Card>
       </div>
-    </section>
+    </Card>
   );
 }

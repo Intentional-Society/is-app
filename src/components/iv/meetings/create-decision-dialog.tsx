@@ -7,6 +7,7 @@ import { ErrorText } from "@/components/error-text";
 import { AccessSelect } from "@/components/iv/access-select";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -216,7 +217,7 @@ export function CreateDecisionDialog({
           {taggableEntities.length > 0 ? (
             <fieldset className="flex flex-col gap-1.5">
               <legend className="text-sm font-medium">Tag Funds &amp; Ventures</legend>
-              <div className="grid max-h-36 gap-1.5 overflow-y-auto rounded-lg border border-border bg-background p-2.5 sm:grid-cols-2">
+              <Card tone="inset" className="grid max-h-36 gap-1.5 overflow-y-auto p-2.5 sm:grid-cols-2">
                 {taggableEntities.map((entity) => {
                   const checked = taggedEntityIds.includes(entity.id);
                   return (
@@ -233,7 +234,7 @@ export function CreateDecisionDialog({
                     </label>
                   );
                 })}
-              </div>
+              </Card>
             </fieldset>
           ) : null}
 

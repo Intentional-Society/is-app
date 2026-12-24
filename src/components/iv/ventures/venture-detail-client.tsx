@@ -15,7 +15,9 @@ import { WidgetRenderer } from "@/components/iv/widget-renderer";
 import { Markdown } from "@/components/markdown";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -340,22 +342,18 @@ export function VentureDetailClient({
 
   return (
     <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border bg-card p-6">
+      <Card className="flex flex-wrap items-start justify-between gap-4 p-6">
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Link href="/iv/ventures" className="underline hover:text-foreground">
               ← All Ventures
             </Link>
             <span>·</span>
-            <span className="rounded-full border border-border px-2 py-0.5 capitalize">
+            <Badge variant="pill" className="capitalize">
               {entity.stage === "proposal" ? "Seeking Funding" : entity.stage}
-            </span>
-            <span className="rounded-full border border-border px-2 py-0.5">
-              {AFFILIATION_LABELS[entity.affiliation]}
-            </span>
-            <span className="rounded-full border border-border px-2 py-0.5">
-              Visibility: {accessLabel(entity.access, "This venture's members")}
-            </span>
+            </Badge>
+            <Badge variant="pill">{AFFILIATION_LABELS[entity.affiliation]}</Badge>
+            <Badge variant="pill">Visibility: {accessLabel(entity.access, "This venture's members")}</Badge>
             {entity.metadata.revenueGenerating ? (
               <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-medium text-primary">
                 Revenue-generating
@@ -526,7 +524,7 @@ export function VentureDetailClient({
                     />
                   </Field>
 
-                  <div className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
+                  <Card tone="inset" className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Label>Workspace Widgets ({editWidgets.length})</Label>
                       <div className="flex items-center gap-2">
@@ -640,7 +638,7 @@ export function VentureDetailClient({
                         ))}
                       </ul>
                     )}
-                  </div>
+                  </Card>
                 </div>
 
                 <ErrorText>{editError}</ErrorText>
@@ -674,7 +672,7 @@ export function VentureDetailClient({
                 </DialogHeader>
 
                 <div className="flex flex-col gap-4 py-1">
-                  <div className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
+                  <Card tone="inset" className="flex flex-col gap-2">
                     <MemberTypeahead
                       label="Add Team Member"
                       triggerLabel={selectedNewMember ? undefined : "Select an IS Web member…"}
@@ -708,13 +706,15 @@ export function VentureDetailClient({
                         Add Member
                       </Button>
                     </div>
-                  </div>
+                  </Card>
 
                   <ul className="flex flex-col gap-2">
                     {entity.members.map((m) => (
-                      <li
+                      <Card
+                        as="li"
+                        tone="inset"
                         key={m.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-2.5 text-sm"
+                        className="flex flex-wrap items-center justify-between gap-2 p-2.5 text-sm"
                       >
                         <Link href={memberHref(m)} className="font-medium hover:underline">
                           {m.displayName ?? "IS Member"}
@@ -743,7 +743,7 @@ export function VentureDetailClient({
                             Remove
                           </Button>
                         </div>
-                      </li>
+                      </Card>
                     ))}
                   </ul>
                 </div>
@@ -839,12 +839,12 @@ export function VentureDetailClient({
             />
           </div>
         ) : null}
-      </div>
+      </Card>
 
       <ErrorText boxed>{inlineError}</ErrorText>
 
       <section aria-label="Funding and External Links" className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card p-4">
+        <Card className="p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Approved Funding</p>
           <p className="mt-1 text-2xl font-semibold">{formatMoney(approvedFunding)}</p>
           {fundingGoal !== null ? (
@@ -857,17 +857,17 @@ export function VentureDetailClient({
               <div className="h-full bg-primary" style={{ width: `${goalPct}%` }} />
             </div>
           ) : null}
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-border bg-card p-4">
+        <Card className="p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Disbursed Funding</p>
           <p className="mt-1 text-2xl font-semibold">{formatMoney(disbursedFunding)}</p>
           <HelperText size="xs" className="mt-0.5">
             Derived from IV treasury ledger
           </HelperText>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-border bg-card p-4">
+        <Card className="p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">External Links</p>
           {externalLinks.length === 0 ? (
             <HelperText className="mt-1">No external links added yet.</HelperText>
@@ -888,13 +888,13 @@ export function VentureDetailClient({
               ))}
             </ul>
           )}
-        </div>
+        </Card>
       </section>
 
       {entity.bodyMarkdown ? (
-        <section className="rounded-xl border border-border bg-card p-6">
+        <Card as="section" className="p-6">
           <Markdown>{entity.bodyMarkdown}</Markdown>
-        </section>
+        </Card>
       ) : null}
 
       <WidgetRenderer

@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { HelperText } from "@/components/helper-text";
 import { SystemClient } from "@/components/iv/treasury/system-client";
+import { Card } from "@/components/ui/card";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import type { IVAdminMemberRow } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
@@ -19,7 +20,7 @@ export default async function IVSystemPage() {
 
   if (treasuryRes.status === 403) {
     return (
-      <main className="rounded-xl border border-border bg-card p-6">
+      <Card as="main" className="p-6">
         <h1 className="text-xl font-bold">IV System & Treasury</h1>
         <HelperText className="mt-2">
           This view is restricted to active Intentional Ventures participants and admins.
@@ -27,7 +28,7 @@ export default async function IVSystemPage() {
         <Link href="/programs" className="mt-4 inline-block text-sm underline">
           View IS Web Programs →
         </Link>
-      </main>
+      </Card>
     );
   }
 

@@ -8,6 +8,7 @@ import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -215,10 +216,7 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
                 {draft.map((widget, index) => {
                   const catalog = CATALOG_BY_TYPE.get(widget.type);
                   return (
-                    <li
-                      key={widget.id}
-                      className="flex flex-col gap-2 rounded-lg border border-border bg-background p-2.5"
-                    >
+                    <Card as="li" tone="inset" key={widget.id} className="flex flex-col gap-2 p-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium">
@@ -318,7 +316,7 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
                           className="w-full rounded-md border border-input bg-card px-2 py-1.5 text-xs outline-none focus:border-ring"
                         />
                       ) : null}
-                    </li>
+                    </Card>
                   );
                 })}
               </ul>

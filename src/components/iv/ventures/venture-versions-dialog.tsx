@@ -8,6 +8,7 @@ import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -83,7 +84,7 @@ export function VentureVersionsDialog({
         ) : (
           <ul className="flex flex-col gap-3 py-1">
             {versions.map((version, index) => (
-              <li key={version.id} className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
+              <Card as="li" tone="inset" key={version.id} className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-col gap-0.5">
                     <span className="text-xs font-semibold">
@@ -111,7 +112,7 @@ export function VentureVersionsDialog({
                 ) : (
                   <p className="text-xs italic text-muted-foreground">Empty narrative body</p>
                 )}
-              </li>
+              </Card>
             ))}
           </ul>
         )}

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import type { IVViewerTier } from "@/lib/iv/types";
 import { cn } from "@/lib/utils";
 
@@ -54,15 +56,15 @@ export function IVShell({
   return (
     <div className="min-h-screen w-full pt-12">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-12 sm:px-8">
-        <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+        <Card className="flex flex-col gap-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <Link href="/iv" className="text-lg font-bold tracking-tight hover:underline">
                 Intentional Ventures
               </Link>
-              <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs text-muted-foreground">
+              <Badge variant="pill" className="bg-background px-2.5 text-muted-foreground">
                 {tierBadge(tier)}
-              </span>
+              </Badge>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -111,7 +113,7 @@ export function IVShell({
               );
             })}
           </nav>
-        </div>
+        </Card>
 
         {children}
       </div>

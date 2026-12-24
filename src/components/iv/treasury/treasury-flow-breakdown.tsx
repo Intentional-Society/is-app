@@ -4,6 +4,8 @@ import Link from "next/link";
 
 import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVCustodialAccountSummary, IVFundFlowSummary } from "@/lib/iv/types";
 import { plural } from "@/lib/plural";
@@ -32,7 +34,7 @@ export function TreasuryFlowBreakdown({
   return (
     <section className="grid gap-4 lg:grid-cols-2">
       {/* Layer 1: Physical Custody */}
-      <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
+      <Card className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Layer 1</p>
@@ -41,9 +43,9 @@ export function TreasuryFlowBreakdown({
               Actual cash held in banks and fiscal sponsors across physical ledger movements.
             </HelperText>
           </div>
-          <span className="rounded-full border border-border bg-background px-2.5 py-1 font-mono text-xs font-semibold">
+          <Badge variant="pill" className="bg-background px-2.5 py-1 font-mono font-semibold">
             {formatCurrency(physicalBalance)}
-          </span>
+          </Badge>
         </div>
 
         {custodialAccounts.length === 0 ? (
@@ -59,7 +61,7 @@ export function TreasuryFlowBreakdown({
               const disbursementWidth = Math.round((acc.disbursements / scaleMax) * 100);
 
               return (
-                <li key={acc.label} className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3.5">
+                <Card as="li" tone="inset" key={acc.label} className="flex flex-col gap-2 p-3.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <div>
                       <span className="font-medium text-foreground">{acc.label}</span>
@@ -89,27 +91,27 @@ export function TreasuryFlowBreakdown({
                       <div className="h-full rounded-full bg-amber-500/80" style={{ width: `${disbursementWidth}%` }} />
                     </div>
                   </div>
-                </li>
+                </Card>
               );
             })}
           </ul>
         )}
-      </div>
+      </Card>
 
       {/* Layer 2: Conceptual Allocations */}
-      <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
+      <Card className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Layer 2</p>
             <SectionHeading>Conceptual Allocations</SectionHeading>
             <HelperText size="xs">Treasury → Funds → Ventures earmarks and disbursements.</HelperText>
           </div>
-          <span className="rounded-full border border-border bg-background px-2.5 py-1 font-mono text-xs font-semibold">
+          <Badge variant="pill" className="bg-background px-2.5 py-1 font-mono font-semibold">
             {poolAllocatedPct}% earmarked
-          </span>
+          </Badge>
         </div>
 
-        <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-background p-3.5 text-xs">
+        <Card tone="inset" className="flex flex-col gap-1.5 p-3.5 text-xs">
           <div className="flex items-center justify-between">
             <span className="font-medium text-foreground">Treasury Pool → Funds</span>
             <span className="font-mono text-muted-foreground">
@@ -119,7 +121,7 @@ export function TreasuryFlowBreakdown({
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-primary" style={{ width: `${poolAllocatedPct}%` }} />
           </div>
-        </div>
+        </Card>
 
         {fundFlows.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
@@ -134,10 +136,7 @@ export function TreasuryFlowBreakdown({
                 fund.totalPool > 0 ? Math.min(100, Math.round((fund.disbursed / fund.totalPool) * 100)) : 0;
 
               return (
-                <li
-                  key={fund.fundId}
-                  className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3.5"
-                >
+                <Card as="li" tone="inset" key={fund.fundId} className="flex flex-col gap-2 p-3.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <Link href={fundHref(fund.slug)} className="font-medium text-foreground hover:underline">
                       {fund.title}
@@ -195,12 +194,12 @@ export function TreasuryFlowBreakdown({
                       })}
                     </ul>
                   ) : null}
-                </li>
+                </Card>
               );
             })}
           </ul>
         )}
-      </div>
+      </Card>
     </section>
   );
 }

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { HelperText } from "@/components/helper-text";
 import { CreateFundWizard } from "@/components/iv/funds/create-fund-wizard";
 import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
+import { Card, cardVariants } from "@/components/ui/card";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { formatMoney } from "@/lib/iv/money";
 import { IV_ENTITY_STAGES, type IVEntityStage } from "@/lib/iv/types";
@@ -66,11 +68,11 @@ export default async function IVFundsPage({ searchParams }: { searchParams: Prom
       </nav>
 
       {entities.length === 0 ? (
-        <p className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+        <Card as="p" className="p-6 text-sm text-muted-foreground">
           {activeStage
             ? `No Funds in the "${activeStage}" stage visible for your current access level.`
             : "No Funds visible for your current access level yet."}
-        </p>
+        </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {entities.map((fund) => {
@@ -85,13 +87,13 @@ export default async function IVFundsPage({ searchParams }: { searchParams: Prom
               <Link
                 key={fund.id}
                 href={`/iv/funds/${fund.slug}`}
-                className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-accent"
+                className={cn(cardVariants({ link: true }), "flex flex-col gap-3")}
               >
                 <div className="flex items-start justify-between gap-2">
                   <SectionHeading>{fund.title}</SectionHeading>
-                  <span className="rounded-full border border-border px-2 py-0.5 text-xs capitalize text-muted-foreground">
+                  <Badge variant="pill" className="capitalize text-muted-foreground">
                     {fund.stage}
-                  </span>
+                  </Badge>
                 </div>
                 {fund.subtitleOrThesis ? (
                   <HelperText className="line-clamp-2">{fund.subtitleOrThesis}</HelperText>

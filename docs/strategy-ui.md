@@ -52,24 +52,25 @@ Button size variants align with the same names: `size="xs"` → `text-xs`, `size
 
 These components carry the app's recurring looks, so a restyle is one edit. Reach for them before writing the classes by hand.
 
-| Component        | Use it for                                                                 |
-| ---------------- | -------------------------------------------------------------------------- |
-| `Page`           | A signed-in page: the title band, breadcrumb and centred column            |
-| `CenteredPage`   | A page without the site header: signing in, the 404                        |
-| `SectionHeading` | A section's heading: `variant="title"`, or the quieter uppercase `"label"` |
-| `Panel`          | A bordered box of controls, with an optional title                         |
-| `Field`          | One form control with its label and hint                                   |
-| `FormStatusLine` | What a form's save came to, with `useFormStatus`                           |
-| `QueryView`      | A query's loading, error, empty and loaded states                          |
-| `HelperText`     | Secondary text: hints, notes, "Nothing here yet.", timestamps              |
-| `ErrorText`      | An error, announced to screen readers; renders nothing without a message   |
-| `TextLink`       | A link in running text, internal or external                               |
-| `Avatar`         | A member's photo or initials, by `size`; link it with `memberHref`         |
-| `Badge`          | A short tag beside a name                                                  |
-| `Select`         | A choice from a list: the browser's own select, styled as our inputs       |
-| `Tour`           | A guided tour                                                              |
+| Component        | Use it for                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| `Page`           | A signed-in page: the title band, breadcrumb and centred column                        |
+| `CenteredPage`   | A page without the site header: signing in, the 404                                    |
+| `SectionHeading` | A section's heading: `variant="title"`, or the quieter uppercase `"label"`             |
+| `Panel`          | A bordered box of controls, with an optional title                                     |
+| `Field`          | One form control with its label and hint                                               |
+| `FormStatusLine` | What a form's save came to, with `useFormStatus`                                       |
+| `QueryView`      | A query's loading, error, empty and loaded states                                      |
+| `HelperText`     | Secondary text: hints, notes, "Nothing here yet.", timestamps                          |
+| `ErrorText`      | An error, announced to screen readers; renders nothing without a message               |
+| `TextLink`       | A link in running text, internal or external                                           |
+| `Avatar`         | A member's photo or initials, by `size`; link it with `memberHref`                     |
+| `Card`           | A bordered surface, or an `inset` one within it; `cardVariants` for a link that is one |
+| `Badge`          | A short tag beside a name, or a `pill` for a stage or a role                           |
+| `Select`         | A choice from a list: the browser's own select, styled as our inputs                   |
+| `Tour`           | A guided tour                                                                          |
 
-All live in `src/components` (`Badge` and `Select` in `src/components/ui`, with the shadcn primitives). An admin page starts with `await requireAdminUser()`, any other members-only page with `await requireUser()`.
+All live in `src/components` (`Badge`, `Card` and `Select` in `src/components/ui`, with the shadcn primitives). An admin page starts with `await requireAdminUser()`, any other members-only page with `await requireUser()`.
 
 `globals.css` sets `<p>` in the serif face, so swapping a `<p>` for a `<div>` or `<span>` changes the typeface.
 

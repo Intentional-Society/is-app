@@ -8,7 +8,9 @@ import { ivTreasuryKey } from "@/app/iv/query-keys";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
 import { formatMoney } from "@/lib/iv/money";
 import type {
@@ -79,19 +81,19 @@ export function SystemClient({
       </div>
 
       <section className="grid gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-border bg-card p-4">
+        <Card className="p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Physical Cash Balance</p>
           <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.physicalBalance)}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
+        </Card>
+        <Card className="p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Donor Inflows</p>
           <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.totalInflows)}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
+        </Card>
+        <Card className="p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Conceptual Allocations</p>
           <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.totalConceptualAllocated)}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
+        </Card>
+        <Card className="p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Disbursed</p>
           <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.totalDisbursed)}</p>
           {treasury.totalReturned > 0 ? (
@@ -99,7 +101,7 @@ export function SystemClient({
               Returned unspent: {formatCurrency(treasury.totalReturned)}
             </HelperText>
           ) : null}
-        </div>
+        </Card>
       </section>
 
       <TreasuryFlowBreakdown
@@ -110,7 +112,7 @@ export function SystemClient({
         fundFlows={fundFlows}
       />
 
-      <section className="rounded-xl border border-border bg-card p-5">
+      <Card as="section">
         <SectionHeading className="mb-3">Ledger Entries ({treasury.transactions.length})</SectionHeading>
         {treasury.transactions.length === 0 ? (
           <HelperText>No treasury entries recorded yet.</HelperText>
@@ -136,9 +138,7 @@ export function SystemClient({
                     </td>
                     <td className="py-2.5 pr-3 capitalize">{tx.transactionType.replaceAll("_", " ")}</td>
                     <td className="py-2.5 pr-3">
-                      <span className="rounded-full border border-border px-2 py-0.5 text-xs">
-                        {tx.isPhysicalMovement ? "Physical" : "Conceptual"}
-                      </span>
+                      <Badge variant="pill">{tx.isPhysicalMovement ? "Physical" : "Conceptual"}</Badge>
                     </td>
                     <td className="py-2.5 pr-3 font-mono">{formatCurrency(tx.amount, tx.currency)}</td>
                     <td className="py-2.5 pr-3 text-xs text-muted-foreground">
@@ -161,7 +161,7 @@ export function SystemClient({
             </table>
           </div>
         )}
-      </section>
+      </Card>
 
       {viewer.isIVAdmin ? (
         <IVAdminPanel initialMembers={initialAdminMembers ?? []} onAfterWidgetInjection={() => router.refresh()} />

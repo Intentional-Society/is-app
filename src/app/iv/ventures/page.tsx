@@ -4,6 +4,8 @@ import Link from "next/link";
 import { HelperText } from "@/components/helper-text";
 import { CreateVentureWizard } from "@/components/iv/ventures/create-venture-wizard";
 import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
+import { Card, cardVariants } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { isOneOf } from "@/lib/guards";
@@ -27,17 +29,14 @@ function VentureCard({ venture }: { venture: IVEntitySummary }) {
   const fundingGoal = venture.metadata.fundingGoal;
 
   return (
-    <Link
-      href={`/iv/ventures/${venture.slug}`}
-      className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-accent"
-    >
+    <Link href={`/iv/ventures/${venture.slug}`} className={cn(cardVariants({ link: true }), "flex flex-col gap-2.5")}>
       <div className="flex items-start justify-between gap-2">
         <SectionHeading as="h3" className="leading-snug">
           {venture.title}
         </SectionHeading>
-        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs capitalize text-muted-foreground">
+        <Badge variant="pill" className="shrink-0 capitalize text-muted-foreground">
           {venture.stage === "proposal" ? "Seeking Funding" : venture.stage}
-        </span>
+        </Badge>
       </div>
 
       {venture.subtitleOrThesis ? <HelperText className="line-clamp-2">{venture.subtitleOrThesis}</HelperText> : null}
@@ -50,19 +49,19 @@ function VentureCard({ venture }: { venture: IVEntitySummary }) {
             </span>
           ) : null}
           {disbursed > 0 ? (
-            <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-medium text-foreground">
+            <Badge variant="pill" className="bg-muted font-medium text-foreground">
               Disbursed: {formatMoney(disbursed)}
-            </span>
+            </Badge>
           ) : null}
           {typeof fundingGoal === "number" && fundingGoal > 0 ? (
-            <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
+            <Badge variant="pill" className="text-muted-foreground">
               Goal: {formatMoney(fundingGoal)}
-            </span>
+            </Badge>
           ) : null}
           {venture.metadata.revenueGenerating ? (
-            <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
+            <Badge variant="pill" className="text-muted-foreground">
               Revenue-generating
-            </span>
+            </Badge>
           ) : null}
         </div>
       ) : null}
@@ -118,7 +117,7 @@ export default async function IVVenturesPage({
         {viewer.isParticipant || viewer.isIVAdmin ? <CreateVentureWizard currentUserId={me.id} /> : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/iv/ventures"
@@ -178,16 +177,16 @@ export default async function IVVenturesPage({
             </Link>
           ) : null}
         </form>
-      </div>
+      </Card>
 
       <section className="flex flex-col gap-3">
         <SectionHeading>Internal IV Ventures ({internal.length})</SectionHeading>
         {internal.length === 0 ? (
-          <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
+          <Card as="p" className="text-sm text-muted-foreground">
             {affiliationFilter === "external_peripheral"
               ? "Hidden by the External / Peripheral affiliation filter."
               : "No internal IV ventures match the current filters."}
-          </p>
+          </Card>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             {internal.map((v) => (

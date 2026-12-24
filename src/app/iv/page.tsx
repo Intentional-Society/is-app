@@ -6,11 +6,14 @@ import { CirclePackingMap } from "@/components/iv/circle-packing-map";
 import { DashboardCustomizer } from "@/components/iv/dashboard-customizer";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
 import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
+import { Card, cardVariants } from "@/components/ui/card";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { ivEntityHref } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVEntitySummary } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: titleFor("/iv") };
 
@@ -24,7 +27,7 @@ export default async function IVHomePage() {
 
   if (!portal.viewer.isParticipant && !portal.viewer.isIVAdmin) {
     return (
-      <main className="rounded-xl border border-border bg-card p-6">
+      <Card as="main" className="p-6">
         <h1 className="text-xl font-bold">Intentional Ventures</h1>
         <HelperText className="mt-2">
           This dashboard is for participants in the Intentional Ventures program.
@@ -35,7 +38,7 @@ export default async function IVHomePage() {
         >
           {portal.viewer.programSlug ? "View the program →" : "View IS Web Programs →"}
         </Link>
-      </main>
+      </Card>
     );
   }
 
@@ -91,22 +94,22 @@ export default async function IVHomePage() {
           </HelperText>
         </div>
         {portal.myEntities.length === 0 ? (
-          <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
+          <Card as="p" className="p-4 text-sm text-muted-foreground">
             You are not a member of any Funds or Ventures yet.
-          </p>
+          </Card>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             {portal.myEntities.map((entity) => (
               <Link
                 key={entity.id}
                 href={ivEntityHref(entity)}
-                className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-accent"
+                className={cn(cardVariants({ link: true }), "flex flex-col gap-1.5")}
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-semibold text-card-foreground">{entity.title}</h3>
-                  <span className="rounded-full border border-border px-2 py-0.5 text-xs uppercase text-muted-foreground">
+                  <Badge variant="pill" className="uppercase text-muted-foreground">
                     {entity.entityType} · {entity.stage}
-                  </span>
+                  </Badge>
                 </div>
                 {entity.subtitleOrThesis ? (
                   <HelperText className="line-clamp-2">{entity.subtitleOrThesis}</HelperText>

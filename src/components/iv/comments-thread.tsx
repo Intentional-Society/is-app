@@ -9,6 +9,7 @@ import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import type { IVCommentItem, IVCommentTargetType } from "@/lib/iv/types";
@@ -86,7 +87,7 @@ export function CommentsThread({
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
+    <Card as="section" className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold text-card-foreground">{heading}</h3>
         <HelperText as="span" size="xs">
@@ -105,7 +106,7 @@ export function CommentsThread({
           {topLevel.map((comment) => {
             const replies = repliesByParent.get(comment.id) ?? [];
             return (
-              <li key={comment.id} className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
+              <Card as="li" tone="inset" key={comment.id} className="flex flex-col gap-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Avatar name={comment.author.displayName} url={comment.author.avatarUrl} size="6" />
@@ -200,7 +201,7 @@ export function CommentsThread({
                     </div>
                   </form>
                 ) : null}
-              </li>
+              </Card>
             );
           })}
         </ul>
@@ -231,6 +232,6 @@ export function CommentsThread({
           </div>
         </form>
       ) : null}
-    </section>
+    </Card>
   );
 }

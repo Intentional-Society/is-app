@@ -9,7 +9,9 @@ import { HelperText } from "@/components/helper-text";
 import { accessLabel } from "@/components/iv/access-select";
 import { LocalTime } from "@/components/local-time";
 import { MarkdownInline } from "@/components/markdown";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
@@ -87,7 +89,7 @@ export function CommonsClient({
         {canCreate ? <UploadArtifactDialog entities={entities} /> : null}
       </div>
 
-      <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+      <Card as="section" className="flex flex-col gap-3 p-4">
         <form
           className="flex flex-wrap gap-2"
           onSubmit={(e) => {
@@ -152,16 +154,16 @@ export function CommonsClient({
             </Button>
           ))}
         </fieldset>
-      </section>
+      </Card>
 
       {isError ? (
         <ErrorText className="rounded-xl border border-destructive/40 bg-card p-6">
           Failed to load Learning Commons artifacts.
         </ErrorText>
       ) : documents.length === 0 ? (
-        <p className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+        <Card as="p" className="p-6 text-sm text-muted-foreground">
           {isFetching ? "Searching Learning Commons…" : "No matching Learning Commons artifacts found."}
-        </p>
+        </Card>
       ) : (
         <div className="flex flex-col gap-4">
           {documents.map((doc) => {
@@ -170,10 +172,7 @@ export function CommonsClient({
               .filter((e): e is IVEntitySummary => Boolean(e));
 
             return (
-              <article
-                key={doc.id}
-                className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40"
-              >
+              <Card as="article" key={doc.id} className="flex flex-col gap-3 transition-colors hover:border-primary/40">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-col gap-1">
                     <Link href={`/iv/commons/${doc.slug}`} className="text-lg font-semibold hover:underline">
@@ -186,21 +185,21 @@ export function CommonsClient({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
+                    <Badge variant="pill" className="text-muted-foreground">
                       {DOCUMENT_TYPE_LABELS[doc.docType]}
-                    </span>
-                    <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
+                    </Badge>
+                    <Badge variant="pill" className="text-muted-foreground">
                       {accessLabel(doc.access, "Members of chosen spaces")}
-                    </span>
+                    </Badge>
                     {doc.storagePath ? (
-                      <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-foreground">
+                      <Badge variant="pill" className="bg-muted/50 text-foreground">
                         Attachment
-                      </span>
+                      </Badge>
                     ) : null}
                     {doc.externalUrl ? (
-                      <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-foreground">
+                      <Badge variant="pill" className="bg-muted/50 text-foreground">
                         Link
-                      </span>
+                      </Badge>
                     ) : null}
                   </div>
                 </div>
@@ -219,9 +218,9 @@ export function CommonsClient({
                 ) : null}
 
                 {doc.markdownContent.trim() ? (
-                  <div className="line-clamp-3 rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">
+                  <Card tone="inset" className="line-clamp-3 text-sm text-muted-foreground">
                     <MarkdownInline>{doc.markdownContent}</MarkdownInline>
-                  </div>
+                  </Card>
                 ) : null}
 
                 <div className="flex flex-wrap items-center justify-end gap-2">
@@ -239,7 +238,7 @@ export function CommonsClient({
                     Export .md
                   </a>
                 </div>
-              </article>
+              </Card>
             );
           })}
         </div>

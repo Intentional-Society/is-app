@@ -14,6 +14,7 @@ import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -298,7 +299,7 @@ export function DocumentDetailClient({
 
   return (
     <main className="flex flex-col gap-6">
-      <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6">
+      <Card as="section" className="flex flex-col gap-4 p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -379,15 +380,15 @@ export function DocumentDetailClient({
             )}
           </div>
         ) : null}
-      </section>
+      </Card>
 
-      <section className="rounded-xl border border-border bg-card p-6">
+      <Card as="section" className="p-6">
         {doc.markdownContent.trim() ? (
           <Markdown>{doc.markdownContent}</Markdown>
         ) : (
           <HelperText>No Markdown notes attached to this artifact yet.</HelperText>
         )}
-      </section>
+      </Card>
 
       <CommentsThread targetType="document" targetId={doc.id} />
     </main>

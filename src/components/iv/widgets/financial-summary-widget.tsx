@@ -1,4 +1,6 @@
 import { HelperText } from "@/components/helper-text";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 
@@ -25,9 +27,12 @@ export function FinancialSummaryWidget({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 font-medium text-foreground">
+        <Badge
+          variant="pill"
+          className="inline-flex items-center gap-1.5 bg-background px-2.5 font-medium text-foreground"
+        >
           Currency: {currency}
-        </span>
+        </Badge>
         <div className="flex flex-wrap items-center gap-3">
           {targetAmount !== null && targetAmount !== committed ? (
             <span>Target: {formatMoney(targetAmount, currency)}</span>
@@ -46,26 +51,26 @@ export function FinancialSummaryWidget({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-4">
-        <div className="rounded-lg border border-border bg-background p-3">
+        <Card tone="inset">
           <HelperText size="xs">Committed</HelperText>
           <p className="text-lg font-semibold">{formatMoney(committed, currency)}</p>
-        </div>
-        <div className="rounded-lg border border-border bg-background p-3">
+        </Card>
+        <Card tone="inset">
           <HelperText size="xs">Allocated</HelperText>
           <p className="text-lg font-semibold">{formatMoney(allocated, currency)}</p>
-        </div>
-        <div className="rounded-lg border border-border bg-background p-3">
+        </Card>
+        <Card tone="inset">
           <HelperText size="xs">Disbursed</HelperText>
           <p className="text-lg font-semibold">{formatMoney(disbursed, currency)}</p>
-        </div>
-        <div className="rounded-lg border border-border bg-background p-3">
+        </Card>
+        <Card tone="inset">
           <HelperText size="xs">Remaining</HelperText>
           <p className="text-lg font-semibold">{formatMoney(remaining, currency)}</p>
-        </div>
+        </Card>
       </div>
 
       {showBreakdownBars ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3 text-xs">
+        <Card tone="inset" className="flex flex-col gap-2 text-xs">
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between text-muted-foreground">
               <span>Allocated of committed</span>
@@ -97,7 +102,7 @@ export function FinancialSummaryWidget({
               <div className="h-full bg-primary transition-all" style={{ width: `${disbursedPct}%` }} />
             </div>
           </div>
-        </div>
+        </Card>
       ) : null}
     </div>
   );
