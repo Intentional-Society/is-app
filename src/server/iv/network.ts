@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
-import type { IVEntityStage, IVEntityType, IVNetworkGraph } from "@/lib/iv/types";
+import type { IVNetworkGraph } from "@/lib/iv/types";
 
 import { isParticipantOf } from "../conditions";
 import { db } from "../db";
@@ -79,10 +79,10 @@ export async function getIVNetworkGraph(viewer: ResolvedIVViewer, entityId?: str
     const memberIds = (entityMemberMap.get(e.id) ?? []).filter((id) => !hidden.has(id));
     return {
       id: e.id,
-      entityType: e.entityType as IVEntityType,
+      entityType: e.entityType,
       slug: e.slug,
       title: e.title,
-      stage: e.stage as IVEntityStage,
+      stage: e.stage,
       memberCount: memberIds.length,
       memberIds,
     };

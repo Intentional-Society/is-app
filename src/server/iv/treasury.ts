@@ -113,13 +113,13 @@ export async function getIVTreasurySummary(
   };
   const entries = rows.map(({ tx }) => ({
     ...tx,
-    transactionType: tx.transactionType as IVTransactionType,
+    transactionType: tx.transactionType,
     amount: Number(tx.amount),
   }));
   const transactions = rows.slice(0, MAX_LISTED).map(
     ({ tx, stewardDisplayName, stewardSlug }): IVTransactionSummary => ({
       id: tx.id,
-      transactionType: tx.transactionType as IVTransactionType,
+      transactionType: tx.transactionType,
       isPhysicalMovement: tx.isPhysicalMovement,
       amount: tx.amount,
       currency: tx.currency,
@@ -229,7 +229,7 @@ export async function recordIVTransaction(
   return {
     transaction: {
       id: created.id,
-      transactionType: created.transactionType as IVTransactionType,
+      transactionType: created.transactionType,
       isPhysicalMovement: created.isPhysicalMovement,
       amount: created.amount,
       currency: created.currency,

@@ -269,7 +269,7 @@ describe("IV system, dual-layer treasury & admin API", () => {
     };
 
     it("counts only money that moved in the cash balance", async () => {
-      const inflow = { transactionType: "inflow_donation", custodialAccountLabel: "Bank" };
+      const inflow = { transactionType: "inflow_donation" as const, custodialAccountLabel: "Bank" };
       await record({ ...inflow, isPhysicalMovement: true, amount: "500.00" });
       await record({ ...inflow, isPhysicalMovement: false, amount: "900.00" });
       const { treasury, custodialAccounts } = await overview();

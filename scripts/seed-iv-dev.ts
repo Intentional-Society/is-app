@@ -59,7 +59,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
   let inserted = 0;
   let total = 0;
 
-  const profileRows = [
+  const profileRows: (typeof ivProfileExtensions.$inferInsert)[] = [
     {
       profileId: ARIA_ID,
       programId: IV_PROGRAM_ID,
@@ -91,7 +91,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       .returning({ id: ivProfileExtensions.profileId })
   ).length;
 
-  const entityRows = [
+  const entityRows: (typeof ivEntities.$inferInsert)[] = [
     {
       id: FUND_STORY_ID,
       programId: IV_PROGRAM_ID,
@@ -196,7 +196,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
   inserted += (await db.insert(ivEntities).values(entityRows).onConflictDoNothing().returning({ id: ivEntities.id }))
     .length;
 
-  const memberRows = [
+  const memberRows: (typeof ivEntityMembers.$inferInsert)[] = [
     { entityId: FUND_STORY_ID, profileId: ARIA_ID, role: "owner", joinedAt: daysAgo(40) },
     // A group member: the fund's stewards share the venture's member access.
     { entityId: VENTURE_ATLAS_ID, memberEntityId: FUND_STORY_ID, role: "member", joinedAt: daysAgo(29) },
@@ -212,7 +212,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
     await db.insert(ivEntityMembers).values(memberRows).onConflictDoNothing().returning({ id: ivEntityMembers.id })
   ).length;
 
-  const relationRows = [
+  const relationRows: (typeof ivEntityRelations.$inferInsert)[] = [
     {
       id: REL_1_ID,
       sourceEntityId: VENTURE_ATLAS_ID,
@@ -341,7 +341,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
     await db.insert(ivDecisions).values(decisionRows).onConflictDoNothing().returning({ id: ivDecisions.id })
   ).length;
 
-  const docRows = [
+  const docRows: (typeof ivDocuments.$inferInsert)[] = [
     {
       id: DOC_STORY_ID,
       programId: IV_PROGRAM_ID,
@@ -387,7 +387,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
   inserted += (await db.insert(ivDocuments).values(docRows).onConflictDoNothing().returning({ id: ivDocuments.id }))
     .length;
 
-  const txRows = [
+  const txRows: (typeof ivTransactions.$inferInsert)[] = [
     {
       id: TX_1_ID,
       programId: IV_PROGRAM_ID,

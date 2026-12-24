@@ -1,6 +1,8 @@
 import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
+import { ivEntityHref } from "@/lib/iv/entities";
+import { formatMoney } from "@/lib/iv/money";
 import type { IVActivityItem, IVActivityPage, IVActivitySource, IVPersonRef } from "@/lib/iv/types";
 
 import { isParticipantOf } from "../conditions";
@@ -103,7 +105,6 @@ type SourceDef = (ctx: Ctx, bound: Bound, limit: number) => Promise<Scanned[]>;
 
 const ENTITY_NOUNS: Record<string, string> = { fund: "fund", venture: "venture", org: "organization" };
 const entityNoun = (type: string) => ENTITY_NOUNS[type] ?? "space";
-const entityHref = (type: string, slug: string) => (type === "fund" ? `/iv/funds/${slug}` : `/iv/ventures/${slug}`);
 
 const ROLE_DETAILS: Record<string, string> = {
   owner: "as owner",
@@ -118,15 +119,6 @@ const TRANSACTION_LABELS: Record<string, string> = {
   return_unspent: "return of unspent funds",
   physical_transfer: "bank transfer",
 };
-
-function formatAmount(amount: string, currency: string): string {
-  const value = Number(amount);
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
-  } catch {
-    return `${value.toLocaleString("en-US")} ${currency}`;
-  }
-}
 
 function truncate(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
@@ -199,7 +191,7 @@ const entityCreated: SourceDef = async (ctx, bound, limit) => {
         ? item("entity_created", r.key, r.at, {
             actor: actor ?? null,
             verb: `created the ${entityNoun(r.entityType)}`,
-            target: { label: r.title, href: entityHref(r.entityType, r.slug) },
+            target: { label: r.title, href: ivEntityHref(r) },
           })
         : null,
     };
@@ -245,7 +237,7 @@ const entityJoined: SourceDef = async (ctx, bound, limit) => {
         ? item("entity_joined", r.key, r.at, {
             actor: actor ?? null,
             verb: `joined the ${entityNoun(r.entityType)}`,
-            target: { label: r.title, href: entityHref(r.entityType, r.slug) },
+            target: { label: r.title, href: ivEntityHref(r) },
             ...(ROLE_DETAILS[r.role] ? { detail: ROLE_DETAILS[r.role] } : {}),
           })
         : null,
@@ -291,7 +283,7 @@ const entityUpdated: SourceDef = async (ctx, bound, limit) => {
         ? item("entity_updated", r.key, r.at, {
             actor: actor ?? null,
             verb: `updated the ${entityNoun(r.entityType)} page`,
-            target: { label: r.title, href: entityHref(r.entityType, r.slug) },
+            target: { label: r.title, href: ivEntityHref(r) },
           })
         : null,
     };
@@ -320,7 +312,7 @@ async function loadCommentTargets(
       );
     for (const e of rows) {
       const ok = canSeeIV(viewer, e);
-      out.set(`entity:${e.id}`, ok ? { label: e.title, href: entityHref(e.entityType, e.slug) } : null);
+      out.set(`entity:${e.id}`, ok ? { label: e.title, href: ivEntityHref(e) } : null);
     }
   }
 
@@ -544,14 +536,14 @@ const moneyMoved: SourceDef = async (ctx, bound, limit) => {
       .where(and(inArray(ivEntities.id, targetIds), isNull(ivEntities.archivedAt)));
     for (const e of entities) {
       if (canSeeIV(ctx.viewer, e)) {
-        targets.set(e.id, { label: e.title, href: entityHref(e.entityType, e.slug) });
+        targets.set(e.id, { label: e.title, href: ivEntityHref(e) });
       }
     }
   }
 
   return rows.map((r) => {
     const actor = actorFor(r, ctx);
-    const what = `${formatAmount(r.amount, r.currency)} ${TRANSACTION_LABELS[r.transactionType] ?? "transaction"}`;
+    const what = `${formatMoney(Number(r.amount), r.currency)} ${TRANSACTION_LABELS[r.transactionType] ?? "transaction"}`;
     const entity = r.targetEntityId ? targets.get(r.targetEntityId) : undefined;
     return {
       at: r.at,

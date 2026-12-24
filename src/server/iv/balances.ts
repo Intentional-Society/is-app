@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 
-import type { IVComputedFundFinancials, IVEntityMetadata } from "@/lib/iv/types";
+import type { IVComputedFundFinancials } from "@/lib/iv/types";
 
 import { db } from "../db";
 import { ivEntities, ivEntityRelations, ivTransactions } from "./schema";
@@ -103,7 +103,7 @@ export async function computeEntityFinancials(programId: string): Promise<Comput
   const ventures = new Map<string, { approvedFunding: number; disbursedFunding: number }>();
 
   for (const row of entityRows) {
-    const meta = (row.metadata ?? {}) as IVEntityMetadata;
+    const meta = row.metadata;
     if (row.entityType === "fund") {
       const committed = fundHasTx.has(row.id) ? (fundInflows.get(row.id) ?? 0) : Number(meta.totalCommitted ?? 0);
       const disbursed = Math.max(0, fundDisbursed.get(row.id) ?? 0);

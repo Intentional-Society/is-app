@@ -64,7 +64,7 @@ function toDocumentSummary(
     id: doc.id,
     slug: doc.slug,
     title: doc.title,
-    docType: doc.docType as IVDocumentType,
+    docType: doc.docType,
     markdownContent: doc.markdownContent,
     externalUrl: doc.externalUrl,
     storagePath: doc.storagePath,

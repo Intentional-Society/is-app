@@ -256,7 +256,7 @@ describe("IV activity feed API", () => {
     await db.insert(ivEntities).values(
       Array.from({ length: 7 }, (_, n) => ({
         programId,
-        entityType: "fund",
+        entityType: "fund" as const,
         slug: uniqueSlug(`fund-${n}`),
         title: `Fund ${n}`,
         visibleTo: [`program:${programId}`],

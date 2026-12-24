@@ -91,14 +91,14 @@ export function toEntitySummary(
 ): IVEntitySummary {
   return {
     id: row.id,
-    entityType: row.entityType as IVEntityType,
+    entityType: row.entityType,
     slug: row.slug,
     title: row.title,
     subtitleOrThesis: row.subtitleOrThesis,
     coverImageUrl: row.coverImageUrl,
     themeColor: row.themeColor,
-    stage: row.stage as IVEntityStage,
-    affiliation: row.affiliation as IVAffiliation,
+    stage: row.stage,
+    affiliation: row.affiliation,
     access: ivAccessOf(viewer, row.visibleTo),
     metadata: row.metadata ?? {},
     ...(row.entityType === "fund"
@@ -293,17 +293,17 @@ export async function getIVEntityBySlug(
       {
         id: rel.id,
         direction: isOutgoing ? ("outgoing" as const) : ("incoming" as const),
-        relationType: rel.relationType as IVRelationType,
-        status: rel.status as IVRelationStatus,
+        relationType: rel.relationType,
+        status: rel.status,
         amount: rel.amount,
         currency: (isOutgoing ? other : row).metadata?.currency ?? "USD",
         notes: rel.notes,
         otherEntity: {
           id: other.id,
-          entityType: other.entityType as IVEntityType,
+          entityType: other.entityType,
           slug: other.slug,
           title: other.title,
-          stage: other.stage as IVEntityStage,
+          stage: other.stage,
         },
       },
     ];
@@ -318,7 +318,7 @@ export async function getIVEntityBySlug(
         id: m.id,
         displayName: m.displayName,
         slug: m.slug,
-        role: m.role as IVEntityDetail["members"][number]["role"],
+        role: m.role,
         joinedAt: m.joinedAt.toISOString(),
       })),
       relations,
