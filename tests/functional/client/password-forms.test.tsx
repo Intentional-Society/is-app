@@ -112,10 +112,12 @@ describe("RemovePasswordForm", () => {
     expect($remove).toHaveBeenCalledOnce();
   });
 
-  it("shows a failure", async () => {
+  it("shows a failure, and can be tried again", async () => {
     $remove.mockResolvedValue(reply("Internal Server Error", 500));
     click("Yes, remove password");
     expect(await screen.findByRole("alert")).toHaveTextContent("Failed to remove password.");
     expect(router.refresh).not.toHaveBeenCalled();
+    // Ready to try again.
+    expect(screen.getByRole("button", { name: "Remove password" })).toBeEnabled();
   });
 });
