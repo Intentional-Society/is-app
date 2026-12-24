@@ -102,6 +102,10 @@ export function DocumentForm({
     if (!draft.title.trim()) throw new Error("Please provide a title.");
     if (file && file.size > MAX_UPLOAD_BYTES) throw new Error("Selected file exceeds the 20 MB limit.");
 
+    if (audience === "entities" && allowedEntityIds.length === 0) {
+      throw new Error("Choose at least one space that can see this, or another visibility.");
+    }
+
     const json = {
       title: draft.title.trim(),
       docType: draft.docType,

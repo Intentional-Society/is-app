@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
-import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { FormStatusLine } from "@/components/form-status-line";
 import { AccessSelect } from "@/components/iv/access-select";
 import { SpacePicker } from "@/components/iv/space-picker";
 import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
@@ -18,7 +19,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
@@ -26,6 +26,18 @@ import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import type { IVDecisionSummary, IVEntitySummary, IVEventSummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
+import { useFormStatus } from "@/lib/use-form-status";
+
+const NEW_DECISION = {
+  summary: "",
+  rationale: "",
+  decidedAtLocal: "",
+  eventId: "",
+  visibility: "program" as AccessAudience,
+  taggedEntityIds: [] as string[],
+  participants: [] as MemberSummary[],
+};
+type Draft = typeof NEW_DECISION;
 
 export function CreateDecisionDialog({
   entities,
@@ -39,84 +51,46 @@ export function CreateDecisionDialog({
   const router = useRouter();
   const baseId = useId();
   const [open, setOpen] = useState(false);
-  const [summary, setSummary] = useState("");
-  const [rationale, setRationale] = useState("");
-  const [decidedAtLocal, setDecidedAtLocal] = useState("");
-  const [eventId, setEventId] = useState("");
-  const [visibility, setVisibility] = useState<AccessAudience>("program");
-  const [taggedEntityIds, setTaggedEntityIds] = useState<string[]>([]);
-  const [participants, setParticipants] = useState<MemberSummary[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Kept while the dialog is closed, so closing it by accident loses nothing.
+  const [draft, setDraft] = useState(NEW_DECISION);
+  const set = (change: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...change }));
+  const { summary, rationale, decidedAtLocal, eventId, visibility, taggedEntityIds, participants } = draft;
+  const { status, submitting, run } = useFormStatus();
 
   const taggableEntities = entities.filter((e) => e.entityType === "fund" || e.entityType === "venture");
 
-  function resetForm() {
-    setSummary("");
-    setRationale("");
-    setDecidedAtLocal("");
-    setEventId("");
-    setVisibility("program");
-    setTaggedEntityIds([]);
-    setParticipants([]);
-    setError(null);
-  }
+  const create = async () => {
+    const decidedAt = decidedAtLocal ? new Date(decidedAtLocal) : null;
+    if (!summary.trim()) throw new Error("Please enter a decision summary.");
+    if (decidedAt && Number.isNaN(decidedAt.getTime())) throw new Error("Decision date/time is invalid.");
+    if (visibility === "entities" && taggedEntityIds.length === 0) {
+      throw new Error("Tag at least one space, or choose who else can see this.");
+    }
+    const res = await apiClient.api.iv.meetings.decisions.$post({
+      json: {
+        summary: summary.trim(),
+        rationale: rationale.trim() || null,
+        decidedAt: decidedAt?.toISOString() ?? null,
+        eventId: eventId || null,
+        taggedEntityIds,
+        participantIds: participants.map((p) => p.id),
+        // "Members of" means the tagged spaces' members.
+        access: { audience: visibility },
+      },
+    });
+    onCreated((await readJson(res, "Could not log decision.")).decision);
+  };
 
-  async function handleSubmit(e: React.FormEvent) {
+  const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setError(null);
-
-    if (!summary.trim()) {
-      setError("Please enter a decision summary.");
-      return;
-    }
-
-    let decidedAtIso: string | null = null;
-    if (decidedAtLocal) {
-      const parsed = new Date(decidedAtLocal);
-      if (Number.isNaN(parsed.getTime())) {
-        setError("Decision date/time is invalid.");
-        return;
-      }
-      decidedAtIso = parsed.toISOString();
-    }
-
-    setSubmitting(true);
-    try {
-      const data = await readJson(
-        await apiClient.api.iv.meetings.decisions.$post({
-          json: {
-            summary: summary.trim(),
-            rationale: rationale.trim() || null,
-            decidedAt: decidedAtIso,
-            eventId: eventId || null,
-            taggedEntityIds,
-            participantIds: participants.map((p) => p.id),
-            // "Members of" means the tagged spaces' members.
-            access: { audience: visibility },
-          },
-        }),
-        "Could not log decision.",
-      );
-      onCreated(data.decision);
-      resetForm();
-      setOpen(false);
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not log decision.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
+    if (!(await run(create))) return;
+    setDraft(NEW_DECISION);
+    setOpen(false);
+    router.refresh();
+  };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (!nextOpen) setError(null);
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button type="button" variant="primary" size="sm" />}>Log Decision</DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
@@ -127,53 +101,49 @@ export function CreateDecisionDialog({
         </DialogHeader>
 
         <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${baseId}-summary`}>Decision Summary</Label>
+          <Field label="Decision Summary" htmlFor={`${baseId}-summary`}>
             <Input
               id={`${baseId}-summary`}
               value={summary}
-              onChange={(e) => setSummary(e.target.value)}
+              onChange={(e) => set({ summary: e.target.value })}
               placeholder="e.g. Approved Phase 1 allocation of $15,000 for Regenerative Seed Lab"
+              maxLength={500}
               required
             />
-          </div>
+          </Field>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${baseId}-rationale`}>Rationale &amp; Context</Label>
+          <Field label={<>Rationale &amp; Context</>} htmlFor={`${baseId}-rationale`}>
             <Textarea
               id={`${baseId}-rationale`}
               rows={3}
               value={rationale}
-              onChange={(e) => setRationale(e.target.value)}
+              onChange={(e) => set({ rationale: e.target.value })}
               placeholder="Why this decision was made, open conditions, or next steps…"
             />
-          </div>
+          </Field>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${baseId}-decided`}>Decided at (optional)</Label>
+            <Field label="Decided at (optional)" htmlFor={`${baseId}-decided`}>
               <Input
                 id={`${baseId}-decided`}
                 type="datetime-local"
                 value={decidedAtLocal}
-                onChange={(e) => setDecidedAtLocal(e.target.value)}
+                onChange={(e) => set({ decidedAtLocal: e.target.value })}
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${baseId}-visibility`}>Visibility</Label>
+            </Field>
+            <Field label="Visibility" htmlFor={`${baseId}-visibility`}>
               <AccessSelect
                 id={`${baseId}-visibility`}
                 value={visibility}
-                onChange={setVisibility}
+                onChange={(visibility) => set({ visibility })}
                 entitiesLabel="Members of the tagged spaces"
               />
-            </div>
+            </Field>
           </div>
 
           {events.length > 0 ? (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${baseId}-event`}>Linked Meeting (optional)</Label>
-              <Select id={`${baseId}-event`} value={eventId} onValueChange={setEventId}>
+            <Field label="Linked Meeting (optional)" htmlFor={`${baseId}-event`}>
+              <Select id={`${baseId}-event`} value={eventId} onValueChange={(eventId) => set({ eventId })}>
                 <option value="">No linked meeting</option>
                 {events.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -181,7 +151,7 @@ export function CreateDecisionDialog({
                   </option>
                 ))}
               </Select>
-            </div>
+            </Field>
           ) : null}
 
           <div className="flex flex-col gap-2">
@@ -190,7 +160,7 @@ export function CreateDecisionDialog({
               triggerLabel="Add decision participants…"
               selectedIds={participants.map((p) => p.id)}
               onSelect={(member) => {
-                setParticipants((prev) => (prev.some((p) => p.id === member.id) ? prev : [...prev, member]));
+                set({ participants: [...participants.filter((p) => p.id !== member.id), member] });
               }}
               disabled={submitting}
             />
@@ -201,7 +171,7 @@ export function CreateDecisionDialog({
                     key={p.id}
                     member={p}
                     disabled={submitting}
-                    onRemove={(id) => setParticipants((prev) => prev.filter((m) => m.id !== id))}
+                    onRemove={(id) => set({ participants: participants.filter((m) => m.id !== id) })}
                   />
                 ))}
               </div>
@@ -213,11 +183,11 @@ export function CreateDecisionDialog({
               legend="Tag Funds & Ventures"
               spaces={taggableEntities}
               selectedIds={taggedEntityIds}
-              onChange={setTaggedEntityIds}
+              onChange={(taggedEntityIds) => set({ taggedEntityIds })}
             />
           ) : null}
 
-          <ErrorText className="text-xs">{error}</ErrorText>
+          <FormStatusLine status={status} />
 
           <DialogFooter>
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)} disabled={submitting}>

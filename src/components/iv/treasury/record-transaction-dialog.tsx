@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 
 import { ivTreasuryKey } from "@/app/iv/query-keys";
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,7 +18,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
@@ -106,6 +106,7 @@ export function RecordTransactionDialog({
           },
         }),
         "Could not record transaction",
+        { forbidden: "You can only record entries for a fund you host. Choose it as the source or the target." },
       );
     },
     onSuccess: () => {
@@ -156,8 +157,7 @@ export function RecordTransactionDialog({
 
         <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-3.5">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-type`}>Transaction Type</Label>
+            <Field label="Transaction Type" htmlFor={`${formId}-type`}>
               <Select id={`${formId}-type`} value={transactionType} onValueChange={handleTypeChange}>
                 {IV_TRANSACTION_TYPES.map((t) => (
                   <option key={t} value={t}>
@@ -165,17 +165,16 @@ export function RecordTransactionDialog({
                   </option>
                 ))}
               </Select>
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-date`}>Date</Label>
+            <Field label="Date" htmlFor={`${formId}-date`}>
               <Input
                 id={`${formId}-date`}
                 type="date"
                 value={occurredAt}
                 onChange={(e) => setOccurredAt(e.target.value)}
               />
-            </div>
+            </Field>
           </div>
 
           <label className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">
@@ -189,8 +188,7 @@ export function RecordTransactionDialog({
           </label>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label htmlFor={`${formId}-amount`}>Amount</Label>
+            <Field label="Amount" htmlFor={`${formId}-amount`} className="sm:col-span-2">
               <Input
                 id={`${formId}-amount`}
                 inputMode="decimal"
@@ -199,9 +197,8 @@ export function RecordTransactionDialog({
                 onChange={(e) => setAmount(e.target.value)}
                 required
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-currency`}>Currency</Label>
+            </Field>
+            <Field label="Currency" htmlFor={`${formId}-currency`}>
               <Input
                 id={`${formId}-currency`}
                 placeholder="USD"
@@ -210,11 +207,10 @@ export function RecordTransactionDialog({
                 maxLength={10}
                 required
               />
-            </div>
+            </Field>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-custody`}>Custodial Account Label (optional)</Label>
+          <Field label="Custodial Account Label (optional)" htmlFor={`${formId}-custody`}>
             <Input
               id={`${formId}-custody`}
               placeholder="e.g. Fiscal Sponsor Pool, Mercury Checking"
@@ -222,11 +218,10 @@ export function RecordTransactionDialog({
               onChange={(e) => setCustodialAccountLabel(e.target.value)}
               maxLength={120}
             />
-          </div>
+          </Field>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-source`}>Source Space</Label>
+            <Field label="Source Space" htmlFor={`${formId}-source`}>
               <Select id={`${formId}-source`} value={sourceEntityId} onValueChange={setSourceEntityId}>
                 <option value="">Treasury / External</option>
                 {funds.length > 0 ? (
@@ -248,10 +243,9 @@ export function RecordTransactionDialog({
                   </optgroup>
                 ) : null}
               </Select>
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-target`}>Target Space</Label>
+            <Field label="Target Space" htmlFor={`${formId}-target`}>
               <Select id={`${formId}-target`} value={targetEntityId} onValueChange={setTargetEntityId}>
                 <option value="">General Treasury Pool</option>
                 {funds.length > 0 ? (
@@ -273,7 +267,7 @@ export function RecordTransactionDialog({
                   </optgroup>
                 ) : null}
               </Select>
-            </div>
+            </Field>
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -295,8 +289,7 @@ export function RecordTransactionDialog({
             ) : null}
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-notes`}>Notes (optional)</Label>
+          <Field label="Notes (optional)" htmlFor={`${formId}-notes`}>
             <Textarea
               id={`${formId}-notes`}
               placeholder="Context, grant memo, or invoice reference…"
@@ -304,7 +297,7 @@ export function RecordTransactionDialog({
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
             />
-          </div>
+          </Field>
 
           <ErrorText>{validationError ?? (mutation.error ? mutation.error.message : null)}</ErrorText>
         </form>

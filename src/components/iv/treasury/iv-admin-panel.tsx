@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { MemberTypeahead } from "@/components/member-typeahead";
@@ -14,7 +15,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
@@ -146,8 +146,7 @@ export function IVAdminPanel({
             />
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`${formId}-role`}>IV Role</Label>
+              <Field label="IV Role" htmlFor={`${formId}-role`}>
                 <Select id={`${formId}-role`} value={enrollRole} onValueChange={setEnrollRole}>
                   {IV_ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -155,9 +154,8 @@ export function IVAdminPanel({
                     </option>
                   ))}
                 </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`${formId}-headline`}>Headline (optional)</Label>
+              </Field>
+              <Field label="Headline (optional)" htmlFor={`${formId}-headline`}>
                 <Input
                   id={`${formId}-headline`}
                   placeholder="e.g. Fund Steward"
@@ -165,7 +163,7 @@ export function IVAdminPanel({
                   onChange={(e) => setEnrollHeadline(e.target.value)}
                   maxLength={200}
                 />
-              </div>
+              </Field>
             </div>
 
             <div className="flex items-center gap-3">
@@ -242,16 +240,18 @@ export function IVAdminPanel({
           </div>
 
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-entity-type`}>Target Space Type</Label>
+            <Field label="Target Space Type" htmlFor={`${formId}-entity-type`}>
               <Select id={`${formId}-entity-type`} value={entityType} onValueChange={handleEntityTypeChange}>
                 <option value="fund">All Active Funds</option>
                 <option value="venture">All Active Ventures</option>
               </Select>
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-widget-type`}>Widget Type</Label>
+            <Field
+              label="Widget Type"
+              htmlFor={`${formId}-widget-type`}
+              hint={IV_WIDGET_CATALOG.find((w) => w.type === widgetType)?.description}
+            >
               <Select id={`${formId}-widget-type`} value={widgetType} onValueChange={setWidgetType}>
                 {eligibleWidgets.map((w) => (
                   <option key={w.type} value={w.type}>
@@ -259,11 +259,9 @@ export function IVAdminPanel({
                   </option>
                 ))}
               </Select>
-              <HelperText size="xs">{IV_WIDGET_CATALOG.find((w) => w.type === widgetType)?.description}</HelperText>
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-widget-title`}>Custom Widget Title (optional)</Label>
+            <Field label="Custom Widget Title (optional)" htmlFor={`${formId}-widget-title`}>
               <Input
                 id={`${formId}-widget-title`}
                 placeholder={createWidget(widgetType, entityType).title}
@@ -271,7 +269,7 @@ export function IVAdminPanel({
                 onChange={(e) => setWidgetTitle(e.target.value)}
                 maxLength={120}
               />
-            </div>
+            </Field>
 
             <div className="flex flex-wrap items-center gap-3">
               <Button
