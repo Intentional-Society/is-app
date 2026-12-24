@@ -116,6 +116,8 @@ function buildDefaultWidgetInstance(type: IVWidgetType): IVWidgetInstance {
   }
 }
 
+const LAST_OWNER = { last_owner: "A venture must keep at least one owner." };
+
 type LinkDraft = { id: string; label: string; url: string };
 
 export function VentureDetailClient({
@@ -308,6 +310,7 @@ export function VentureDetailClient({
           json: { profileId, role },
         }),
         "iv/entities/members",
+        LAST_OWNER,
       );
       await refreshEntity();
     } catch (err) {
@@ -326,7 +329,7 @@ export function VentureDetailClient({
           param: { slug: entity.slug, profileId },
         }),
         "iv/entities/members",
-        { last_owner: "A venture must keep at least one owner." },
+        LAST_OWNER,
       );
       await refreshEntity();
     } catch (err) {

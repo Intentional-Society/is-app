@@ -285,6 +285,13 @@ describe("IV ventures & Kanban API", () => {
     expect(proposeRes.status).toBe(201);
 
     // Cannot remove the last owner.
+    const demoteLastOwnerRes = await app.request(
+      `/api/iv/entities/${venture.slug}/members`,
+      jsonInit("POST", { profileId: ivOwnerUser, role: "member" }),
+    );
+    expect(demoteLastOwnerRes.status).toBe(409);
+    expect(await demoteLastOwnerRes.json()).toEqual({ error: "last_owner" });
+
     const removeLastOwnerRes = await app.request(`/api/iv/entities/${venture.slug}/members/${ivOwnerUser}`, {
       method: "DELETE",
     });

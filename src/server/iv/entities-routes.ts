@@ -219,8 +219,10 @@ export const entitiesRoutes = new Hono<{ Variables: ApiVariables }>()
     const viewer = await resolveIVViewer(program, c.get("user"));
     const result = await upsertIVEntityMember(viewer, c.req.param("slug"), c.req.valid("json"));
     if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
+      return c.json(
+        { error: result.error },
+        ({ forbidden: 403, invalid_input: 400, not_found: 404, last_owner: 409 } as const)[result.error],
+      );
     }
     return c.json({ ok: true });
   })

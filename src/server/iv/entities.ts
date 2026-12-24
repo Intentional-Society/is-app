@@ -585,17 +585,27 @@ export async function restoreIVEntityVersion(
   return getIVEntityBySlug(viewer, slug);
 }
 
+// Whether the space would be left without an owner if this person stopped being one.
+async function isLastOwner(entityId: string, profileId: string): Promise<boolean> {
+  const owners = await db
+    .select({ profileId: ivEntityMembers.profileId })
+    .from(ivEntityMembers)
+    .where(and(eq(ivEntityMembers.entityId, entityId), eq(ivEntityMembers.role, "owner")));
+  return owners.length === 1 && owners[0].profileId === profileId;
+}
+
 export async function upsertIVEntityMember(
   viewer: ResolvedIVViewer,
   slug: string,
   input: { profileId: string; role: IVMemberRole },
-): Promise<{ ok: true } | { error: "not_found" | "forbidden" | "invalid_input" }> {
+): Promise<{ ok: true } | { error: "not_found" | "forbidden" | "invalid_input" | "last_owner" }> {
   if (!isOneOf(IV_MEMBER_ROLES, input.role)) return { error: "invalid_input" };
   const check = await loadEntityWithEditCheck(viewer, slug);
   if (!check.ok) return { error: check.error };
 
   const [targetProfile] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, input.profileId));
   if (!targetProfile) return { error: "not_found" };
+  if (input.role !== "owner" && (await isLastOwner(check.row.id, input.profileId))) return { error: "last_owner" };
 
   await db
     .insert(ivEntityMembers)
@@ -620,23 +630,13 @@ export async function removeIVEntityMember(
   const check = await loadEntityWithEditCheck(viewer, slug);
   if (!check.ok) return { error: check.error };
 
-  const currentMembers = await db
-    .select({ profileId: ivEntityMembers.profileId, role: ivEntityMembers.role })
-    .from(ivEntityMembers)
-    .where(eq(ivEntityMembers.entityId, check.row.id));
+  if (await isLastOwner(check.row.id, profileId)) return { error: "last_owner" };
 
-  const target = currentMembers.find((m) => m.profileId === profileId);
-  if (!target) return { error: "not_found" };
-
-  const owners = currentMembers.filter((m) => m.role === "owner");
-  if (target.role === "owner" && owners.length <= 1) {
-    return { error: "last_owner" };
-  }
-
-  await db
+  const removed = await db
     .delete(ivEntityMembers)
-    .where(and(eq(ivEntityMembers.entityId, check.row.id), eq(ivEntityMembers.profileId, profileId)));
-  return { ok: true };
+    .where(and(eq(ivEntityMembers.entityId, check.row.id), eq(ivEntityMembers.profileId, profileId)))
+    .returning({ id: ivEntityMembers.id });
+  return removed.length > 0 ? { ok: true } : { error: "not_found" };
 }
 
 export async function createIVEntityRelation(
