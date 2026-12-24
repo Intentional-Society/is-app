@@ -660,7 +660,7 @@ export async function updateIVEntityRelation(
   if (input.relationType !== undefined) updates.relationType = input.relationType;
   if (input.status !== undefined) updates.status = input.status;
   if (input.amount !== undefined) {
-    updates.amount = input.amount && /^\d+(\.\d{1,2})?$/.test(input.amount.trim()) ? input.amount.trim() : null;
+    updates.amount = input.amount && isAmount(input.amount) ? input.amount.trim() : null;
   }
   if (input.notes !== undefined) {
     updates.notes = input.notes ? input.notes.trim() : null;
