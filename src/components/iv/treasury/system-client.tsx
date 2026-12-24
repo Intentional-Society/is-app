@@ -9,19 +9,26 @@ import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import { formatMoney } from "@/lib/iv/money";
-import type { IVAdminMemberRow, IVEntitySummary, IVTreasurySummary, IVViewerTier } from "@/lib/iv/types";
+import type {
+  IVAdminMemberRow,
+  IVCustodialAccountSummary,
+  IVEntitySummary,
+  IVFundFlowSummary,
+  IVTreasurySummary,
+  IVViewerTier,
+} from "@/lib/iv/types";
 import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 import { IVAdminPanel } from "./iv-admin-panel";
 import { RecordTransactionDialog } from "./record-transaction-dialog";
-import { type CustodialAccountSummary, type FundFlowSummary, TreasuryFlowBreakdown } from "./treasury-flow-breakdown";
+import { TreasuryFlowBreakdown } from "./treasury-flow-breakdown";
 
 export type InitialTreasuryPayload = {
   viewer: { tier: IVViewerTier; isParticipant: boolean; isIVAdmin: boolean };
   treasury: IVTreasurySummary;
-  custodialAccounts: CustodialAccountSummary[];
-  fundFlows: FundFlowSummary[];
+  custodialAccounts: IVCustodialAccountSummary[];
+  fundFlows: IVFundFlowSummary[];
   canRecordTransactions: boolean;
 };
 

@@ -231,6 +231,40 @@ export type IVTreasurySummary = {
   transactions: IVTransactionSummary[];
 };
 
+export type IVCustodialAccountSummary = {
+  label: string;
+  inflows: number;
+  disbursements: number;
+  returned: number;
+  transfers: number;
+  netBalance: number;
+  currency: string;
+  transactionCount: number;
+};
+
+export type IVVentureFlowSummary = {
+  ventureId: string;
+  slug: string;
+  title: string;
+  allocated: number;
+  disbursed: number;
+};
+
+export type IVFundFlowSummary = {
+  fundId: string;
+  slug: string;
+  title: string;
+  currency: string;
+  inflows: number;
+  conceptualAllocated: number;
+  totalPool: number;
+  allocatedToVentures: number;
+  disbursed: number;
+  returned: number;
+  remaining: number;
+  ventureFlows: IVVentureFlowSummary[];
+};
+
 export type IVPortalOverview = {
   viewer: IVViewerContext;
   stats: IVAtAGlanceStats;

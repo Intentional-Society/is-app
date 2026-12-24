@@ -3,41 +3,8 @@
 import Link from "next/link";
 
 import { formatMoney } from "@/lib/iv/money";
+import type { IVCustodialAccountSummary, IVFundFlowSummary } from "@/lib/iv/types";
 import { plural } from "@/lib/plural";
-
-export type CustodialAccountSummary = {
-  label: string;
-  inflows: number;
-  disbursements: number;
-  returned: number;
-  transfers: number;
-  netBalance: number;
-  currency: string;
-  transactionCount: number;
-};
-
-export type VentureFlowSummary = {
-  ventureId: string;
-  slug: string;
-  title: string;
-  allocated: number;
-  disbursed: number;
-};
-
-export type FundFlowSummary = {
-  fundId: string;
-  slug: string;
-  title: string;
-  currency: string;
-  inflows: number;
-  conceptualAllocated: number;
-  totalPool: number;
-  allocatedToVentures: number;
-  disbursed: number;
-  returned: number;
-  remaining: number;
-  ventureFlows: VentureFlowSummary[];
-};
 
 const formatCurrency = (value: number, currency?: string) => formatMoney(value, currency, { cents: true });
 
@@ -54,8 +21,8 @@ export function TreasuryFlowBreakdown({
   totalInflows: number;
   totalConceptualAllocated: number;
   physicalBalance: number;
-  custodialAccounts: CustodialAccountSummary[];
-  fundFlows: FundFlowSummary[];
+  custodialAccounts: IVCustodialAccountSummary[];
+  fundFlows: IVFundFlowSummary[];
 }) {
   const poolAllocatedPct =
     totalInflows > 0 ? Math.min(100, Math.round((totalConceptualAllocated / totalInflows) * 100)) : 0;
