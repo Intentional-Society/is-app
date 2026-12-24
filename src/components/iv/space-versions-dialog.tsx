@@ -1,10 +1,9 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { useState } from "react";
 
-import { ivEntityDetailKey } from "@/app/iv/query-keys";
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
@@ -33,7 +32,6 @@ export function SpaceVersionsDialog({
   canEdit: boolean;
   onRestored: (entity: IVEntityDetail) => void;
 }) {
-  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
 
   const { data, isPending, isError } = useQuery({
@@ -53,8 +51,6 @@ export function SpaceVersionsDialog({
       ),
     onSuccess: (res) => {
       setOpen(false);
-      void queryClient.invalidateQueries({ queryKey: ivEntityDetailKey(slug) });
-      void queryClient.invalidateQueries({ queryKey: ["iv", "entity", slug, "versions"] });
       onRestored(res.entity);
     },
   });
