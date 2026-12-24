@@ -61,9 +61,6 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
   const [blurb, setBlurb] = useState(program.blurb ?? "");
   const [description, setDescription] = useState(program.description ?? "");
   const [buttondownTag, setButtondownTag] = useState(program.buttondownTag ?? "");
-  const [editError, setEditError] = useState<string | null>(null);
-  const [participantError, setParticipantError] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: programQueryKey(program.id) });
   const param = { id: program.id };
@@ -73,11 +70,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
       readJson(await apiClient.api.admin.programs[":id"].$patch({ param, json }), "Failed to save program.", {
         slug_conflict: "A program with a similar name already exists.",
       }),
-    onSuccess: () => {
-      setEditError(null);
-      invalidate();
-    },
-    onError: (err) => setEditError(err.message),
+    onSuccess: () => void invalidate(),
   });
 
   const participantMutation = useMutation({
@@ -94,11 +87,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             "Failed to add participant.",
             { already_member: "That member is already a participant." },
           ),
-    onSuccess: () => {
-      setParticipantError(null);
-      invalidate();
-    },
-    onError: (err) => setParticipantError(err.message),
+    onSuccess: () => void invalidate(),
   });
 
   const deleteMutation = useMutation({
@@ -112,7 +101,6 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
       queryClient.invalidateQueries({ queryKey: ["admin", "programs"] });
       router.push("/admin/programs");
     },
-    onError: (err) => setDeleteError(err.message),
   });
 
   const trimmedName = name.trim();
@@ -125,15 +113,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
     description.trim() !== (program.description ?? "") ||
     trimmedButtondownTag !== (program.buttondownTag ?? "");
 
-  const save = () => {
-    if (!trimmedName) {
-      setEditError("Name is required.");
-      return;
-    }
-    if (!trimmedSlug) {
-      setEditError("Slug is required.");
-      return;
-    }
+  const save = () =>
     updateMutation.mutate({
       name: trimmedName,
       slug: trimmedSlug,
@@ -141,7 +121,6 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
       description: description.trim() || null,
       buttondownTag: trimmedButtondownTag || null,
     });
-  };
 
   const participantIds = program.participants.map((p) => p.id);
   const hasParticipants = program.participants.length > 0;
@@ -207,7 +186,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
         >
           {updateMutation.isPending ? "Saving…" : "Save changes"}
         </Button>
-        <ErrorText>{editError}</ErrorText>
+        <ErrorText>{updateMutation.error?.message}</ErrorText>
       </Panel>
 
       <Panel title="Visibility">
@@ -262,7 +241,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
           onSelect={(m) => participantMutation.mutate({ profileId: m.id })}
           disabled={participantMutation.isPending}
         />
-        <ErrorText>{participantError}</ErrorText>
+        <ErrorText>{participantMutation.error?.message}</ErrorText>
         {program.participants.length === 0 ? (
           <HelperText>No participants yet.</HelperText>
         ) : (
@@ -307,14 +286,11 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             // Locked after success too, through the navigation away.
             pending={deleteMutation.isSuccess}
             disabled={hasParticipants}
-            onConfirm={() => {
-              setDeleteError(null);
-              return deleteMutation.mutateAsync();
-            }}
+            onConfirm={() => deleteMutation.mutateAsync()}
             triggerVariant="destructive"
           />
         </div>
-        <ErrorText>{deleteError}</ErrorText>
+        <ErrorText>{deleteMutation.error?.message}</ErrorText>
       </Panel>
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { type UseMutationResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
@@ -17,96 +17,56 @@ import { readJson } from "@/lib/read-json";
 const QUERY_KEY = ["admin", "members"] as const;
 const STALE_TIME = 5 * 60 * 1000;
 
-type ToggleVars = { member: AdminMember; isAdmin: boolean };
-type ToggleError = Error & { memberId?: string };
-type ToggleMutation = UseMutationResult<ToggleVars, ToggleError, ToggleVars>;
-
-type DeleteVars = { id: string };
-type DeleteError = Error & { memberId?: string };
-type DeleteMutation = UseMutationResult<DeleteVars, DeleteError, DeleteVars>;
-
 const fetchMembers = async (): Promise<AdminMember[]> =>
   (await readJson(await apiClient.api.admin.members.$get(), "admin/members")).members;
 
-// Tags a failed row action with its member, so only that row shows the error.
-const forMember = (memberId: string) => (err: Error) => {
-  throw Object.assign(err, { memberId });
-};
-
 export function MembersAdminPanel({ currentUserId }: { currentUserId: string }) {
-  const queryClient = useQueryClient();
-  const onSuccess = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-
   const membersQuery = useQuery({ queryKey: QUERY_KEY, queryFn: fetchMembers, staleTime: STALE_TIME });
 
-  const toggleMutation = useMutation<ToggleVars, ToggleError, ToggleVars>({
-    mutationFn: async (vars) => {
-      const res = await apiClient.api.admin.members[":id"].admin.$patch({
-        param: { id: vars.member.id },
-        json: { isAdmin: vars.isAdmin },
-      });
-      await readJson(res, `Something went wrong (${res.status}).`, {
-        self_demotion: "You cannot remove your own admin status.",
-        last_admin: "Cannot remove the last admin.",
-      }).catch(forMember(vars.member.id));
-      return vars;
-    },
-    onSuccess,
-  });
-
-  const deleteMutation = useMutation<DeleteVars, DeleteError, DeleteVars>({
-    mutationFn: async (vars) => {
-      const res = await apiClient.api.admin.members[":id"].$delete({ param: { id: vars.id } });
-      await readJson(res, `Something went wrong (${res.status}).`, {
-        self_delete: "You can't delete your own account here — use deactivate.",
-        is_admin: "Remove this member's admin access before deleting.",
-      }).catch(forMember(vars.id));
-      return vars;
-    },
-    onSuccess,
-  });
-
   return (
-    <div className="flex flex-col gap-2">
-      <QueryView query={membersQuery} error="Couldn't load members.">
-        {(members) => (
-          <ul className="flex flex-col gap-2">
-            {members.map((member) => (
-              <MemberRow
-                key={member.id}
-                member={member}
-                isSelf={member.id === currentUserId}
-                toggleMutation={toggleMutation}
-                deleteMutation={deleteMutation}
-              />
-            ))}
-          </ul>
-        )}
-      </QueryView>
-    </div>
+    <QueryView query={membersQuery} error="Couldn't load members.">
+      {(members) => (
+        <ul className="flex flex-col gap-2">
+          {members.map((member) => (
+            <MemberRow key={member.id} member={member} isSelf={member.id === currentUserId} />
+          ))}
+        </ul>
+      )}
+    </QueryView>
   );
 }
 
-function MemberRow({
-  member,
-  isSelf,
-  toggleMutation,
-  deleteMutation,
-}: {
-  member: AdminMember;
-  isSelf: boolean;
-  toggleMutation: ToggleMutation;
-  deleteMutation: DeleteMutation;
-}) {
+function MemberRow({ member, isSelf }: { member: AdminMember; isSelf: boolean }) {
+  const queryClient = useQueryClient();
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
   const [confirming, setConfirming] = useState(false);
   const [confirmText, setConfirmText] = useState("");
 
-  const isSaving = toggleMutation.isPending && toggleMutation.variables?.member.id === member.id;
-  const isDeleting = deleteMutation.isPending && deleteMutation.variables?.id === member.id;
-  const toggleError =
-    toggleMutation.isError && toggleMutation.error.memberId === member.id ? toggleMutation.error.message : null;
-  const deleteError =
-    deleteMutation.isError && deleteMutation.error.memberId === member.id ? deleteMutation.error.message : null;
+  const adminMutation = useMutation({
+    mutationFn: async (isAdmin: boolean) => {
+      const res = await apiClient.api.admin.members[":id"].admin.$patch({
+        param: { id: member.id },
+        json: { isAdmin },
+      });
+      return readJson(res, `Something went wrong (${res.status}).`, {
+        self_demotion: "You cannot remove your own admin status.",
+        last_admin: "Cannot remove the last admin.",
+      });
+    },
+    onSuccess,
+  });
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiClient.api.admin.members[":id"].$delete({ param: { id: member.id } });
+      return readJson(res, `Something went wrong (${res.status}).`, {
+        self_delete: "You can't delete your own account here — use deactivate.",
+        is_admin: "Remove this member's admin access before deleting.",
+      });
+    },
+    onSuccess,
+  });
+  const isSaving = adminMutation.isPending;
+  const isDeleting = deleteMutation.isPending;
 
   // Type-to-confirm phrase: the display name, or "DELETE" for the rare
   // unnamed (mid-onboarding) member whose name can't be typed.
@@ -133,17 +93,12 @@ function MemberRow({
               Admin (you)
             </Button>
           ) : member.isAdmin ? (
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={isSaving}
-              onClick={() => toggleMutation.mutate({ member, isAdmin: false })}
-            >
+            <Button variant="destructive" size="sm" disabled={isSaving} onClick={() => adminMutation.mutate(false)}>
               {isSaving ? "Saving…" : "Remove admin"}
             </Button>
           ) : (
             <div className="flex gap-2">
-              <Button size="sm" disabled={isSaving} onClick={() => toggleMutation.mutate({ member, isAdmin: true })}>
+              <Button size="sm" disabled={isSaving} onClick={() => adminMutation.mutate(true)}>
                 {isSaving ? "Saving…" : "Make admin"}
               </Button>
               <Button
@@ -156,7 +111,7 @@ function MemberRow({
               </Button>
             </div>
           )}
-          <ErrorText>{toggleError}</ErrorText>
+          <ErrorText>{adminMutation.error?.message}</ErrorText>
         </div>
       </div>
 
@@ -185,12 +140,12 @@ function MemberRow({
               variant="destructive"
               size="sm"
               disabled={!confirmMatches || isDeleting}
-              onClick={() => deleteMutation.mutate({ id: member.id })}
+              onClick={() => deleteMutation.mutate()}
             >
               {isDeleting ? "Deleting…" : "Delete account"}
             </Button>
           </div>
-          <ErrorText>{deleteError}</ErrorText>
+          <ErrorText>{deleteMutation.error?.message}</ErrorText>
         </div>
       )}
     </li>
