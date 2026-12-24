@@ -111,7 +111,7 @@ export function SpaceVersionsDialog({
                       disabled={restoreMutation.isPending}
                       onClick={() => restoreMutation.mutate(v.id)}
                     >
-                      {restoreMutation.isPending ? "Restoring…" : "Restore"}
+                      {restoreMutation.isPending && restoreMutation.variables === v.id ? "Restoring…" : "Restore"}
                     </Button>
                   ) : null}
                 </div>
