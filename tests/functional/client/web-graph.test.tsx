@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,20 +15,19 @@ import { WebGraph } from "@/app/myweb/web-graph";
 import { SPACING_STORAGE_KEY, VIEW_STORAGE_KEY } from "@/app/myweb/web-graph-settings";
 import { apiClient } from "@/lib/api";
 
-import { renderWithQuery, reply } from "./helpers";
+import { renderWithQuery, reply, testQueryClient } from "./helpers";
 
 const $get = vi.mocked(apiClient.api.relations.subgraph.$get);
 
 const node = (id: string, displayName: string) => ({ id, slug: id, displayName, avatarUrl: null });
 
-const emptyWeb = { centerId: "c", nodes: [], edges: [] };
 const populatedWeb = {
   centerId: "c",
   nodes: [node("c", "Center"), node("a", "Ada")],
   edges: [{ relatorId: "c", relateeId: "a", value: 3 }],
 };
 
-const renderGraph = (props: Partial<ComponentProps<typeof WebGraph>> = {}) =>
+const renderGraph = (props: Partial<ComponentProps<typeof WebGraph>> = {}, client = testQueryClient()) =>
   renderWithQuery(
     <WebGraph
       expanded={false}
@@ -41,6 +40,7 @@ const renderGraph = (props: Partial<ComponentProps<typeof WebGraph>> = {}) =>
       doneError={false}
       {...props}
     />,
+    client,
   );
 
 beforeEach(() => {
@@ -61,10 +61,18 @@ describe("WebGraph — data states", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load your web.");
   });
 
-  it("shows an empty-state hint when there are no connections", async () => {
-    $get.mockResolvedValue(reply(emptyWeb));
-    renderGraph();
-    expect(await screen.findByText(/No connections yet/)).toBeVisible();
+  it("keeps the web on screen when refreshing it fails", async () => {
+    $get.mockResolvedValueOnce(reply(populatedWeb)).mockResolvedValue(reply({}, 500));
+    const client = testQueryClient();
+    renderGraph({}, client);
+    await screen.findByRole("button", { name: "Done" });
+    await act(async () => {
+      await client.invalidateQueries();
+      // The cache tells its components in a later task.
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect($get).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
   });
 });
 
@@ -78,7 +86,7 @@ describe("WebGraph — view persistence", () => {
 
   it("restores a stored non-default view and fetches with it", async () => {
     localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify({ hops: 1 }));
-    $get.mockResolvedValue(reply(emptyWeb));
+    $get.mockResolvedValue(reply(populatedWeb));
     renderGraph();
     await waitFor(() => expect($get).toHaveBeenCalledWith({ query: { hops: "1" } }));
   });

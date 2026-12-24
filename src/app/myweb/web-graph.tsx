@@ -70,16 +70,10 @@ export function WebGraph(props: WebGraphProps) {
     if (restored && !isPending && !isPlaceholderData) setInitialReady(true);
   }, [restored, isPending, isPlaceholderData]);
 
-  if (isError) return <ErrorText className="text-base">Couldn't load your web.</ErrorText>;
+  // A failed refetch keeps the web on screen.
+  if (isError && !data) return <ErrorText className="text-base">Couldn't load your web.</ErrorText>;
   // After the error check, so a failed load can't hold this forever.
   if (isPending || !initialReady) return <HelperText size="base">Loading your web…</HelperText>;
-  if (data.nodes.length === 0) {
-    return (
-      <HelperText size="base">
-        No connections yet — start relating to members in Edit mode and they&apos;ll appear here.
-      </HelperText>
-    );
-  }
   return <LoadedWebGraph {...props} web={data} settings={settings} />;
 }
 
