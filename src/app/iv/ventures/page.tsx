@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { HelperText } from "@/components/helper-text";
+import { FilterLink } from "@/components/iv/filter-pill";
 import { CreateVentureWizard } from "@/components/iv/ventures/create-venture-wizard";
 import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ import {
   type IVEntitySummary,
 } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
+import { plural } from "@/lib/plural";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: titleFor("/iv/ventures") };
@@ -68,7 +70,7 @@ function VentureCard({ venture }: { venture: IVEntitySummary }) {
 
       <div className="mt-auto flex flex-wrap gap-3 pt-2 text-xs text-muted-foreground">
         <span>{venture.affiliation === "internal_iv" ? "Internal IV" : "External / Peripheral"}</span>
-        <span>{venture.memberCount} members</span>
+        <span>{plural(venture.memberCount, "member")}</span>
       </div>
     </Link>
   );
@@ -119,28 +121,12 @@ export default async function IVVenturesPage({
 
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/iv/ventures"
-            className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              !hasFilters
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
+          <FilterLink href="/iv/ventures" active={!hasFilters}>
             All Ventures
-          </Link>
-          <Link
-            href={{ pathname: "/iv/ventures", query: { stage: "proposal" } }}
-            className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              isSeekingFundingActive
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
+          </FilterLink>
+          <FilterLink href={{ pathname: "/iv/ventures", query: { stage: "proposal" } }} active={isSeekingFundingActive}>
             Seeking Funding
-          </Link>
+          </FilterLink>
         </div>
 
         <form method="get" action="/iv/ventures" className="flex flex-wrap items-center gap-2">

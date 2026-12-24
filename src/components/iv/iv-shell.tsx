@@ -101,6 +101,7 @@ export function IVShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-md px-2.5 py-1 text-sm transition-colors",
                     active

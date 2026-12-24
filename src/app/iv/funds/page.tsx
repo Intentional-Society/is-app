@@ -2,14 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { HelperText } from "@/components/helper-text";
+import { FilterLink } from "@/components/iv/filter-pill";
 import { CreateFundWizard } from "@/components/iv/funds/create-fund-wizard";
 import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
 import { Card, cardVariants } from "@/components/ui/card";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { formatMoney } from "@/lib/iv/money";
-import { IV_ENTITY_STAGES, type IVEntityStage } from "@/lib/iv/types";
+import { IV_ENTITY_STAGES, type IVComputedFundFinancials, type IVEntityStage } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
+import { plural } from "@/lib/plural";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: titleFor("/iv/funds") };
@@ -51,18 +53,9 @@ export default async function IVFundsPage({ searchParams }: { searchParams: Prom
         {STAGE_FILTER_LINKS.map((tab) => {
           const isCurrent = tab.key === (activeStage ?? "all");
           return (
-            <Link
-              key={tab.key}
-              href={tab.href}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                isCurrent
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-            >
+            <FilterLink key={tab.key} href={tab.href} active={isCurrent}>
               {tab.label}
-            </Link>
+            </FilterLink>
           );
         })}
       </nav>
@@ -75,56 +68,44 @@ export default async function IVFundsPage({ searchParams }: { searchParams: Prom
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
-          {entities.map((fund) => {
-            const fin = fund.financials;
-            const currency = fin?.currency ?? fund.metadata.currency ?? "USD";
-            const committed = fin ? fin.committed : Number(fund.metadata.totalCommitted ?? 0);
-            const allocated = fin ? fin.allocated : Number(fund.metadata.totalAllocated ?? 0);
-            const disbursed = fin ? fin.disbursed : Number(fund.metadata.totalDisbursed ?? 0);
-            const remaining = fin ? fin.remaining : Math.max(0, committed - allocated);
-
-            return (
-              <Link
-                key={fund.id}
-                href={`/iv/funds/${fund.slug}`}
-                className={cn(cardVariants({ link: true }), "flex flex-col gap-3")}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <SectionHeading>{fund.title}</SectionHeading>
-                  <Badge variant="pill" className="capitalize text-muted-foreground">
-                    {fund.stage}
-                  </Badge>
-                </div>
-                {fund.subtitleOrThesis ? (
-                  <HelperText className="line-clamp-2">{fund.subtitleOrThesis}</HelperText>
-                ) : null}
-                <div className="mt-auto grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs sm:grid-cols-4">
-                  <div>
-                    <p className="text-muted-foreground">Committed</p>
-                    <p className="font-semibold text-foreground">{formatMoney(committed, currency)}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Allocated</p>
-                    <p className="font-semibold text-foreground">{formatMoney(allocated, currency)}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Disbursed</p>
-                    <p className="font-semibold text-foreground">{formatMoney(disbursed, currency)}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Remaining</p>
-                    <p className="font-semibold text-foreground">{formatMoney(remaining, currency)}</p>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{fund.memberCount} members</span>
-                  <span className="uppercase">{currency}</span>
-                </div>
-              </Link>
-            );
-          })}
+          {entities.map((fund) => (
+            <Link
+              key={fund.id}
+              href={`/iv/funds/${fund.slug}`}
+              className={cn(cardVariants({ link: true }), "flex flex-col gap-3")}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <SectionHeading>{fund.title}</SectionHeading>
+                <Badge variant="pill" className="capitalize text-muted-foreground">
+                  {fund.stage}
+                </Badge>
+              </div>
+              {fund.subtitleOrThesis ? <HelperText className="line-clamp-2">{fund.subtitleOrThesis}</HelperText> : null}
+              <FundFigures financials={fund.financials} />
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{plural(fund.memberCount, "member")}</span>
+                <span className="uppercase">{fund.financials?.currency}</span>
+              </div>
+            </Link>
+          ))}
         </div>
       )}
     </main>
+  );
+}
+
+function FundFigures({ financials }: { financials?: IVComputedFundFinancials }) {
+  if (!financials) return null;
+  const { currency, committed, allocated, disbursed, remaining } = financials;
+  const figures = { Committed: committed, Allocated: allocated, Disbursed: disbursed, Remaining: remaining };
+  return (
+    <dl className="mt-auto grid grid-cols-2 gap-2 border-t border-border pt-3 font-serif text-base sm:grid-cols-4">
+      {Object.entries(figures).map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="font-semibold text-foreground">{formatMoney(value, currency)}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

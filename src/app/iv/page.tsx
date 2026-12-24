@@ -13,6 +13,7 @@ import { ivEntityHref } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
 import type { IVEntitySummary } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
+import { plural } from "@/lib/plural";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: titleFor("/iv") };
@@ -115,7 +116,7 @@ export default async function IVHomePage() {
                   <HelperText className="line-clamp-2">{entity.subtitleOrThesis}</HelperText>
                 ) : null}
                 <div className="mt-auto flex flex-wrap gap-3 pt-1 text-xs text-muted-foreground">
-                  <span>{entity.memberCount} members</span>
+                  <span>{plural(entity.memberCount, "member")}</span>
                   {entity.entityType === "fund" && entity.financials ? (
                     <span>{formatMoney(entity.financials.committed, entity.financials.currency)} committed</span>
                   ) : entity.approvedFunding ? (

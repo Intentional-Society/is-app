@@ -7,6 +7,7 @@ import { useState } from "react";
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { accessLabel } from "@/components/iv/access-select";
+import { FilterPill } from "@/components/iv/filter-pill";
 import { LocalTime } from "@/components/local-time";
 import { MarkdownInline } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +16,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
+import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import {
   IV_DOCUMENT_TYPES,
   type IVDocumentSummary,
@@ -71,6 +73,7 @@ export function CommonsClient({
         "iv/commons",
       ),
     initialData: isInitialFilter ? { viewer, documents: initialDocuments } : undefined,
+    staleTime: HYDRATED_STALE_TIME,
   });
 
   const documents = data?.documents ?? [];
@@ -134,24 +137,17 @@ export function CommonsClient({
         </form>
 
         <fieldset className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0" aria-label="Filter by artifact type">
-          <Button
-            type="button"
-            variant={selectedDocType === "" ? "secondary" : "primary"}
-            size="xs"
-            onClick={() => setSelectedDocType("")}
-          >
+          <FilterPill active={selectedDocType === ""} onClick={() => setSelectedDocType("")}>
             All types
-          </Button>
+          </FilterPill>
           {IV_DOCUMENT_TYPES.map((t) => (
-            <Button
+            <FilterPill
               key={t}
-              type="button"
-              variant={selectedDocType === t ? "secondary" : "primary"}
-              size="xs"
+              active={selectedDocType === t}
               onClick={() => setSelectedDocType((prev) => (prev === t ? "" : t))}
             >
               {DOCUMENT_TYPE_LABELS[t]}
-            </Button>
+            </FilterPill>
           ))}
         </fieldset>
       </Card>

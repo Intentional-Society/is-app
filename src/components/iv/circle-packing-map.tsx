@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { HelperText } from "@/components/helper-text";
+import { FilterPill } from "@/components/iv/filter-pill";
 import { SectionHeading } from "@/components/section-heading";
 import { Card } from "@/components/ui/card";
 import { ivEntityHref } from "@/lib/iv/entities";
@@ -233,19 +234,14 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {(["all", "active", "proposal", "idea", "closed"] as const).map((stage) => (
-            <button
+            <FilterPill
               key={stage}
-              type="button"
+              active={stageFilter === stage}
               onClick={() => setStageFilter(stage)}
-              className={cn(
-                "rounded-full border px-2.5 py-1 capitalize transition-colors",
-                stageFilter === stage
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background text-muted-foreground hover:bg-muted",
-              )}
+              className="px-2.5 capitalize"
             >
               {stage}
-            </button>
+            </FilterPill>
           ))}
         </div>
       </div>
@@ -297,7 +293,7 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
                 onMouseLeave={() => setHoveredId((cur) => (cur === node.entity.id ? null : cur))}
                 onFocus={() => setHoveredId(node.entity.id)}
                 onBlur={() => setHoveredId((cur) => (cur === node.entity.id ? null : cur))}
-                title={`${node.entity.title} (${node.entity.entityType} · ${node.entity.stage} · ${node.entity.memberCount} members)`}
+                title={`${node.entity.title} (${node.entity.entityType} · ${node.entity.stage} · ${plural(node.entity.memberCount, "member")})`}
                 style={{
                   left: `${leftPct}%`,
                   top: `${topPct}%`,
@@ -358,7 +354,7 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
           {activeEntity ? (
             <span className="font-medium text-foreground">
               {activeEntity.title} · {entityTone(activeEntity).kindLabel} · {activeEntity.stage} ·{" "}
-              {activeEntity.memberCount} members
+              {plural(activeEntity.memberCount, "member")}
               {activeEntity.entityType === "fund" && activeEntity.financials
                 ? ` · ${formatMoney(activeEntity.financials.committed, activeEntity.financials.currency)} committed`
                 : activeEntity.approvedFunding

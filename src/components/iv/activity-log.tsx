@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
+import { FilterPill } from "@/components/iv/filter-pill";
 import { Button } from "@/components/ui/button";
 import { IV_ACTIVITY_SOURCE_LABELS, IV_ACTIVITY_SOURCES, type IVActivitySource } from "@/lib/iv/types";
 
@@ -33,19 +34,9 @@ export function ActivityLog({ initialSources }: { initialSources: IVActivitySour
           {IV_ACTIVITY_SOURCES.map((source) => {
             const on = selected.includes(source);
             return (
-              <button
-                key={source}
-                type="button"
-                aria-pressed={on}
-                onClick={() => toggle(source)}
-                className={`rounded-full border px-3 py-1 text-xs transition-colors ${
-                  on
-                    ? "border-primary bg-primary/10 text-foreground"
-                    : "border-border text-muted-foreground hover:bg-muted"
-                }`}
-              >
+              <FilterPill key={source} active={on} onClick={() => toggle(source)}>
                 {IV_ACTIVITY_SOURCE_LABELS[source]}
-              </button>
+              </FilterPill>
             );
           })}
           {selected.length < IV_ACTIVITY_SOURCES.length ? (

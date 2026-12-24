@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { HelperText } from "@/components/helper-text";
+import { FilterPill } from "@/components/iv/filter-pill";
 import { Badge } from "@/components/ui/badge";
 import { cardVariants } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
@@ -54,19 +55,14 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
             {relations.length > 0 ? (
               <fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0" aria-label="Filter linked entities">
                 {filterButtons.map((opt) => (
-                  <button
+                  <FilterPill
                     key={opt.value}
-                    type="button"
+                    active={activeFilter === opt.value}
                     onClick={() => setActiveFilter(opt.value)}
-                    className={cn(
-                      "rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
-                      activeFilter === opt.value
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
-                    )}
+                    className="px-2.5 py-0.5"
                   >
                     {opt.label}
-                  </button>
+                  </FilterPill>
                 ))}
               </fieldset>
             ) : (
