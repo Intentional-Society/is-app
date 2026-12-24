@@ -64,6 +64,17 @@ describe("ActivityFeedWidget", () => {
     expect(screen.queryByRole("button", { name: "Show 20 more" })).not.toBeInTheDocument();
   });
 
+  it("keeps what is on screen when the next page fails", async () => {
+    $activity
+      .mockResolvedValueOnce(page([0, 1, 2].map(makeItem), "c1"))
+      .mockResolvedValue(reply({ error: "boom" }, 500));
+    renderWithQuery(<ActivityFeedWidget widget={feedWidget()} context={{}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show 20 more" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Show 20 more" })).toBeEnabled();
+  });
+
   it("asks only for the chosen sources and links to them", async () => {
     $activity.mockResolvedValueOnce(page([makeItem(0)], null));
     renderWithQuery(

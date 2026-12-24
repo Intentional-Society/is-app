@@ -26,7 +26,7 @@ export function ActivityFeedWidget({ widget }: IVWidgetProps<"activity_feed">) {
 
   if (feed.isPending) return <HelperText>Loading activity…</HelperText>;
 
-  if (feed.isError) {
+  if (feed.isError && !feed.data) {
     return (
       <div className="flex flex-col items-start gap-2">
         <ErrorText>{feed.error.message}</ErrorText>
@@ -51,6 +51,8 @@ export function ActivityFeedWidget({ widget }: IVWidgetProps<"activity_feed">) {
           ))}
         </ul>
       )}
+      {/* The button below tries again. */}
+      <ErrorText>{feed.isFetchNextPageError && feed.error.message}</ErrorText>
       <div className="flex flex-wrap items-center gap-3 text-xs">
         {feed.hasNextPage ? (
           <Button

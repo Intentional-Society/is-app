@@ -50,7 +50,7 @@ export function ActivityLog({ initialSources }: { initialSources: IVActivitySour
       <section className="rounded-xl border border-border bg-card px-5 py-2">
         {feed.isPending ? (
           <HelperText className="py-3">Loading activity…</HelperText>
-        ) : feed.isError ? (
+        ) : feed.isError && !feed.data ? (
           <div className="flex flex-col items-start gap-2 py-3">
             <ErrorText>{feed.error.message}</ErrorText>
             <Button type="button" variant="ghost" size="xs" onClick={() => feed.refetch()}>
@@ -68,6 +68,8 @@ export function ActivityLog({ initialSources }: { initialSources: IVActivitySour
         )}
       </section>
 
+      {/* The button below tries again. */}
+      <ErrorText>{feed.isFetchNextPageError && feed.error.message}</ErrorText>
       {feed.hasNextPage ? (
         <Button
           type="button"
