@@ -77,11 +77,12 @@ export default defineConfig({
   webServer: isCI
     ? undefined
     : {
-        command: `npm run dev -- --port ${e2ePort}`,
+        // Not `npm run dev`: the npm scripts that run Playwright have just run
+        // its dev:db half.
+        command: `node scripts/dev-server.mjs --port ${e2ePort}`,
         url: `http://localhost:${e2ePort}`,
         reuseExistingServer: true,
-        // Start-fresh path only: `npm run dev` runs dev:db (Supabase ensure +
-        // migrate + seed) then a Turbopack compile, which can exceed the 60s
+        // Start-fresh path only: a cold Turbopack compile can exceed the 60s
         // default and trip the "bound but not serving" timeout. The reuse path
         // skips the command entirely, so this costs nothing when a server is up.
         timeout: 180_000,
