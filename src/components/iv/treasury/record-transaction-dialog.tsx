@@ -42,6 +42,10 @@ const DEFAULT_PHYSICAL_BY_TYPE: Record<IVTransactionType, boolean> = {
 
 const AMOUNT_RE = /^\d+(\.\d{1,2})?$/;
 
+// The member's own date as YYYY-MM-DD, which is how Canada writes it. toISOString
+// would give UTC's.
+const today = () => new Date().toLocaleDateString("en-CA");
+
 export function RecordTransactionDialog({
   entities,
   onSuccess,
@@ -61,7 +65,7 @@ export function RecordTransactionDialog({
   const [steward, setSteward] = useState<MemberSummary | null>(null);
   const [sourceEntityId, setSourceEntityId] = useState("");
   const [targetEntityId, setTargetEntityId] = useState("");
-  const [occurredAt, setOccurredAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [occurredAt, setOccurredAt] = useState(today);
   const [notes, setNotes] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -77,7 +81,7 @@ export function RecordTransactionDialog({
     setSteward(null);
     setSourceEntityId("");
     setTargetEntityId("");
-    setOccurredAt(new Date().toISOString().slice(0, 10));
+    setOccurredAt(today());
     setNotes("");
     setValidationError(null);
   };
