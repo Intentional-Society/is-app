@@ -11,6 +11,7 @@ import { Panel } from "@/components/panel";
 import { QueryView } from "@/components/query-view";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { readJson } from "@/lib/read-json";
@@ -111,10 +112,7 @@ export function AdminHints() {
           {(hints) => (
             <ul className="flex flex-col gap-2">
               {hints.map((h) => (
-                <li
-                  key={`${h.relator.id}:${h.relatee.id}`}
-                  className="flex items-center gap-3 rounded border border-border p-2 text-sm"
-                >
+                <Card as="li" tone="row" key={`${h.relator.id}:${h.relatee.id}`}>
                   <HintParty profile={h.relator} />
                   <span aria-hidden="true" className="text-muted-foreground">
                     →
@@ -132,7 +130,7 @@ export function AdminHints() {
                   >
                     Withdraw
                   </Button>
-                </li>
+                </Card>
               ))}
             </ul>
           )}

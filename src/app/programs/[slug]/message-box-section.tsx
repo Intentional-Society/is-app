@@ -2,10 +2,10 @@ import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query
 
 import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
+import { Card } from "@/components/ui/card";
 import { serverApiClient } from "@/lib/api-server";
 
 import { MessageBox } from "./message-box";
-import { MESSAGE_BOX_CARD_CLASSNAME } from "./message-box-card";
 import { messageBoxQueryKey } from "./query-keys";
 
 // Prefetches the box so the client mounts on a warm cache
@@ -30,11 +30,11 @@ export async function MessageBoxSection({ programId }: { programId: string }) {
 
 export function MessageBoxFallback() {
   return (
-    <section aria-busy="true" className={MESSAGE_BOX_CARD_CLASSNAME}>
+    <Card as="section" aria-busy="true" className="flex flex-col gap-4">
       <SectionHeading as="h3" variant="label">
         Message box
       </SectionHeading>
       <HelperText>Loading…</HelperText>
-    </section>
+    </Card>
   );
 }

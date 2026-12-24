@@ -3,7 +3,8 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-// A bordered surface: a `card` on the page, or an `inset` within one. `link`
+// A bordered surface: a `card` on the page, an `inset` within one, or a `row` in a
+// list. `link`
 // adds the hover of a card that is a link as a whole; put cardVariants on the
 // <Link> itself.
 export const cardVariants = cva("border border-border", {
@@ -11,6 +12,7 @@ export const cardVariants = cva("border border-border", {
     tone: {
       card: "rounded-xl bg-card p-5",
       inset: "rounded-lg bg-background p-3",
+      row: "flex items-center gap-3 rounded p-2 text-sm",
     },
     link: { true: "transition-colors hover:border-primary/40 hover:bg-accent" },
   },

@@ -12,12 +12,14 @@ import { LocalTime } from "@/components/local-time";
 import { Markdown, MarkdownInline } from "@/components/markdown";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { cardVariants } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
 import type { ProgramDetail } from "@/lib/api-types";
 import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import { memberHref } from "@/lib/member-href";
 import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
+import { cn } from "@/lib/utils";
 
 import { joinProgram, leaveProgram } from "../membership";
 import { programFeaturesQueryKey, programQueryKey } from "./query-keys";
@@ -154,10 +156,7 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
               const href = memberHref(m);
               return (
                 <li key={m.id}>
-                  <Link
-                    href={href}
-                    className="flex items-center gap-3 rounded border border-border p-2 text-sm hover:bg-muted/50"
-                  >
+                  <Link href={href} className={cn(cardVariants({ tone: "row" }), "hover:bg-muted/50")}>
                     <Avatar name={m.displayName} url={m.avatarUrl} size="8" className="text-xs" />
                     <span>{m.displayName ?? "—"}</span>
                   </Link>

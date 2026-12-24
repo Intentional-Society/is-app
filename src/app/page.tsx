@@ -10,7 +10,9 @@ import { RefreshOnStale } from "@/components/refresh-on-stale";
 import { SectionHeading } from "@/components/section-heading";
 import { TextLink } from "@/components/text-link";
 import { buttonVariants } from "@/components/ui/button";
+import { cardVariants } from "@/components/ui/card";
 import { loadMe } from "@/lib/api-server";
+import { cn } from "@/lib/utils";
 import { welcomeEntryStep } from "@/lib/welcomeEntryStep";
 
 // Public landing page — opt back in to indexing (root layout is noindex by default).
@@ -45,7 +47,7 @@ function NavCard({ title, description, ...link }: NavCardProps) {
   return (
     <Link
       {...link}
-      className="group flex flex-col gap-2 rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:bg-accent hover:shadow-sm"
+      className={cn(cardVariants({ link: true }), "group flex flex-col gap-2 transition-all hover:shadow-sm")}
     >
       <SectionHeading as="h3" className="text-card-foreground group-hover:text-accent-foreground">
         {title}

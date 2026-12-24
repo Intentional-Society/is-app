@@ -11,6 +11,7 @@ import { Panel } from "@/components/panel";
 import { QueryView } from "@/components/query-view";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { readJson } from "@/lib/read-json";
@@ -83,7 +84,7 @@ export function AdminHidden() {
           {(hidden) => (
             <ul className="flex flex-col gap-2">
               {hidden.map((m) => (
-                <li key={m.id} className="flex items-center gap-3 rounded border border-border p-2 text-sm">
+                <Card as="li" tone="row" key={m.id}>
                   <Avatar name={m.displayName} url={m.avatarUrl} size="6" />
                   <span>{m.displayName ?? "—"}</span>
                   <Button
@@ -96,7 +97,7 @@ export function AdminHidden() {
                   >
                     Unhide
                   </Button>
-                </li>
+                </Card>
               ))}
             </ul>
           )}

@@ -13,6 +13,7 @@ import { Markdown } from "@/components/markdown";
 import { QueryView } from "@/components/query-view";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { UndoNotices } from "@/components/undo-notices";
@@ -26,7 +27,6 @@ import { readJson } from "@/lib/read-json";
 import { useUndoQueue } from "@/lib/use-undo-queue";
 
 import { deleteForever, patchArchived, refreshArchive, refreshMessageBox } from "./message-box-actions";
-import { MESSAGE_BOX_CARD_CLASSNAME } from "./message-box-card";
 import { messageBoxQueryKey } from "./query-keys";
 
 const fetchMessageBox = async (programId: string): Promise<MessageBoxResponse> =>
@@ -50,7 +50,7 @@ export function MessageBox({ programId }: { programId: string }) {
   });
 
   return (
-    <section className={MESSAGE_BOX_CARD_CLASSNAME} aria-labelledby="message-box-heading">
+    <Card as="section" className="flex flex-col gap-4" aria-labelledby="message-box-heading">
       <SectionHeading as="h3" variant="label" id="message-box-heading">
         Message box
       </SectionHeading>
@@ -63,7 +63,7 @@ export function MessageBox({ programId }: { programId: string }) {
       >
         {(data) => <MessageBoxBody programId={programId} data={data} undoQueue={undoQueue} />}
       </QueryView>
-    </section>
+    </Card>
   );
 }
 

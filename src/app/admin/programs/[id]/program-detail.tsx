@@ -14,6 +14,7 @@ import { MemberTypeahead } from "@/components/member-typeahead";
 import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
 import type { AdminProgramDetail, AdminProgramUpdate } from "@/lib/api-types";
@@ -253,7 +254,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
         ) : (
           <ul className="flex flex-col gap-2">
             {program.participants.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 rounded border border-border p-2 text-sm">
+              <Card as="li" tone="row" key={p.id}>
                 <Avatar name={p.displayName} url={p.avatarUrl} size="6" />
                 <span>{p.displayName ?? "—"}</span>
                 <Button
@@ -266,7 +267,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
                 >
                   Remove
                 </Button>
-              </li>
+              </Card>
             ))}
           </ul>
         )}
