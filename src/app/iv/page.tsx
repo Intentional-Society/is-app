@@ -4,9 +4,11 @@ import Link from "next/link";
 import { HelperText } from "@/components/helper-text";
 import { CirclePackingMap } from "@/components/iv/circle-packing-map";
 import { DashboardCustomizer } from "@/components/iv/dashboard-customizer";
+import { IVPage } from "@/components/iv/iv-page";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
 import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, cardVariants } from "@/components/ui/card";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { ivEntityHref } from "@/lib/iv/entities";
@@ -55,26 +57,24 @@ export default async function IVHomePage() {
   }
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">IV Dashboard</h1>
-          <p className="font-serif italic text-muted-foreground">{greeting}.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Link href="/iv/funds" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted">
+    <IVPage
+      title="IV Dashboard"
+      subtitle={<>{greeting}.</>}
+      actions={
+        <>
+          <Link href="/iv/funds" className={buttonVariants({ size: "sm" })}>
             Browse Funds
           </Link>
-          <Link href="/iv/ventures" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted">
+          <Link href="/iv/ventures" className={buttonVariants({ size: "sm" })}>
             Browse Ventures
           </Link>
-          <Link href="/iv/network" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted">
+          <Link href="/iv/network" className={buttonVariants({ size: "sm" })}>
             Network Map
           </Link>
           <DashboardCustomizer initialWidgets={portal.dashboardWidgets} />
-        </div>
-      </div>
-
+        </>
+      }
+    >
       <WidgetRenderer
         widgets={portal.dashboardWidgets}
         context={{
@@ -128,6 +128,6 @@ export default async function IVHomePage() {
           </div>
         )}
       </section>
-    </main>
+    </IVPage>
   );
 }

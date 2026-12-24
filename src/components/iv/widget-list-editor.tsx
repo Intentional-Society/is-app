@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { HelperText } from "@/components/helper-text";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -129,7 +130,9 @@ export function SpaceWidgetsEditor({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Workspace Widgets ({widgets.length})</h3>
+        <SectionHeading as="h3" variant="small">
+          Workspace Widgets ({widgets.length})
+        </SectionHeading>
         <div className="flex items-center gap-2">
           <Select size="sm" value={toAdd} onValueChange={setToAdd} aria-label="Widget to add">
             {options.map(({ type, label }) => (

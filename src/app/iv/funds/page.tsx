@@ -4,6 +4,7 @@ import Link from "next/link";
 import { HelperText } from "@/components/helper-text";
 import { FilterLink } from "@/components/iv/filter-pill";
 import { CreateFundWizard } from "@/components/iv/funds/create-fund-wizard";
+import { IVPage } from "@/components/iv/iv-page";
 import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
 import { Card, cardVariants } from "@/components/ui/card";
@@ -40,15 +41,11 @@ export default async function IVFundsPage({ searchParams }: { searchParams: Prom
   const { entities, viewer } = await res.json();
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">IV Funds</h1>
-          <HelperText>Collaborative funding pools, investment theses, balances, and funded projects.</HelperText>
-        </div>
-        {viewer.isParticipant || viewer.isIVAdmin ? <CreateFundWizard /> : null}
-      </div>
-
+    <IVPage
+      title="IV Funds"
+      subtitle="Collaborative funding pools, investment theses, balances, and funded projects."
+      actions={viewer.isParticipant || viewer.isIVAdmin ? <CreateFundWizard /> : null}
+    >
       <nav className="flex flex-wrap gap-2" aria-label="Filter funds by stage">
         {STAGE_FILTER_LINKS.map((tab) => {
           const isCurrent = tab.key === (activeStage ?? "all");
@@ -90,7 +87,7 @@ export default async function IVFundsPage({ searchParams }: { searchParams: Prom
           ))}
         </div>
       )}
-    </main>
+    </IVPage>
   );
 }
 

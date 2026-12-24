@@ -9,6 +9,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -87,7 +88,9 @@ export function CommentsThread({
   return (
     <Card as="section" className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-base font-semibold text-card-foreground">{heading}</h3>
+        <SectionHeading as="h3" variant="card">
+          {heading}
+        </SectionHeading>
         <HelperText as="span" size="xs">
           {plural(comments.length, "comment")}
         </HelperText>

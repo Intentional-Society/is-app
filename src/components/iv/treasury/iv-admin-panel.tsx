@@ -135,7 +135,9 @@ export function IVAdminPanel({
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Enroll & Roster */}
         <Card tone="inset" className="flex flex-col gap-4 p-4">
-          <h3 className="text-sm font-semibold">Enroll IS Web Member</h3>
+          <SectionHeading as="h3" variant="small">
+            Enroll IS Web Member
+          </SectionHeading>
           <div className="flex flex-col gap-3">
             <MemberTypeahead
               label="IS Web Member"
@@ -232,7 +234,9 @@ export function IVAdminPanel({
         {/* Global Widget Injection */}
         <Card tone="inset" className="flex flex-col gap-4 p-4">
           <div>
-            <h3 className="text-sm font-semibold">Global Widget Injection</h3>
+            <SectionHeading as="h3" variant="small">
+              Global Widget Injection
+            </SectionHeading>
             <HelperText size="xs" className="mt-1">
               Appends a modular widget to every active Fund or Venture that does not already have one, saving a version
               snapshot first.

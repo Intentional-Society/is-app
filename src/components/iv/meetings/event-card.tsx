@@ -9,8 +9,9 @@ import { SpaceTags } from "@/components/iv/space-tags";
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
 import { MarkdownEditor } from "@/components/markdown-editor";
+import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,12 +35,7 @@ function Resource({ value, link, text }: { value: string | null; link: string; t
     );
   }
   return (
-    <a
-      href={value}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="rounded-md border border-border bg-background px-2.5 py-1 font-medium hover:border-primary/40 hover:bg-accent"
-    >
+    <a href={value} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "xs" })}>
       {link} ↗
     </a>
   );
@@ -105,7 +101,9 @@ export function EventCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold">{event.title}</h3>
+            <SectionHeading as="h3" variant="card">
+              {event.title}
+            </SectionHeading>
             <Badge variant="pill" className="text-muted-foreground">
               {EVENT_VISIBILITY_LABELS[event.visibility]}
             </Badge>
@@ -148,7 +146,9 @@ export function EventCard({
               onSubmit={handleSaveMinutes}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-sm font-semibold">Collaborative Minutes</h4>
+                <SectionHeading as="h4" variant="small">
+                  Collaborative Minutes
+                </SectionHeading>
                 <HelperText as="span" size="xs">
                   Host / Admin editor
                 </HelperText>
@@ -184,7 +184,9 @@ export function EventCard({
             </form>
           ) : (
             <Card tone="inset" className="p-4">
-              <h4 className="mb-2 text-sm font-semibold">Meeting Minutes</h4>
+              <SectionHeading as="h4" variant="small" className="mb-2">
+                Meeting Minutes
+              </SectionHeading>
               {event.minutesMarkdown ? (
                 <div className="text-sm">
                   <Markdown>{event.minutesMarkdown}</Markdown>

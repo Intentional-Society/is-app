@@ -9,6 +9,8 @@ import { ivPortalKey } from "@/app/iv/query-keys";
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
+import { IVPage } from "@/components/iv/iv-page";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
@@ -114,16 +116,11 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
   }
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">IV Network Map</h1>
-          <HelperText>
-            Confirmed IS Web relationships across Intentional Ventures members, Funds, and Ventures.
-          </HelperText>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+    <IVPage
+      title="IV Network Map"
+      subtitle="Confirmed IS Web relationships across Intentional Ventures members, Funds, and Ventures."
+      actions={
+        <>
           <label htmlFor="iv-network-filter" className="text-xs font-medium text-muted-foreground">
             Scope
           </label>
@@ -139,9 +136,9 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
               </option>
             ))}
           </Select>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <section className="flex flex-col gap-2">
           {isError && !data ? (
@@ -191,9 +188,9 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
 
         <aside className="flex flex-col gap-4">
           <Card className="p-4">
-            <h2 className="text-sm font-semibold">
+            <SectionHeading variant="small">
               {selectedEntity ? selectedEntity.title : "All IV Participants & Spaces"}
-            </h2>
+            </SectionHeading>
             {data && (
               <HelperText size="xs" className="mt-1">
                 {plural(graph.nodes.length, "member")} · {plural(graph.edges.length, "confirmed relation")}
@@ -255,7 +252,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
           ) : null}
 
           <Card className="flex flex-col gap-2 p-4">
-            <h2 className="text-sm font-semibold">Funds &amp; Ventures ({entities.length})</h2>
+            <SectionHeading variant="small">Funds &amp; Ventures ({entities.length})</SectionHeading>
             {entities.length === 0 ? (
               <HelperText size="xs">No visible Funds or Ventures yet.</HelperText>
             ) : (
@@ -283,7 +280,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
           </Card>
 
           <Card className="flex flex-col gap-2 p-4">
-            <h2 className="text-sm font-semibold">Members in View ({graph.nodes.length})</h2>
+            <SectionHeading variant="small">Members in View ({graph.nodes.length})</SectionHeading>
             {graph.nodes.length === 0 ? (
               <HelperText size="xs">No members in current filter.</HelperText>
             ) : (
@@ -318,6 +315,6 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
           </Card>
         </aside>
       </div>
-    </main>
+    </IVPage>
   );
 }

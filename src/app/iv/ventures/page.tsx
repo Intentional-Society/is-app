@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { HelperText } from "@/components/helper-text";
 import { FilterLink } from "@/components/iv/filter-pill";
+import { IVPage } from "@/components/iv/iv-page";
 import { CreateVentureWizard } from "@/components/iv/ventures/create-venture-wizard";
 import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
@@ -110,15 +111,11 @@ export default async function IVVenturesPage({
   const isSeekingFundingActive = stageFilter === "proposal" && !affiliationFilter;
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Ventures & Projects</h1>
-          <HelperText>Internal IV initiatives prioritized above external/peripheral member projects.</HelperText>
-        </div>
-        {viewer.isParticipant || viewer.isIVAdmin ? <CreateVentureWizard currentUserId={me.id} /> : null}
-      </div>
-
+    <IVPage
+      title={<>Ventures & Projects</>}
+      subtitle="Internal IV initiatives prioritized above external/peripheral member projects."
+      actions={viewer.isParticipant || viewer.isIVAdmin ? <CreateVentureWizard currentUserId={me.id} /> : null}
+    >
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <FilterLink href="/iv/ventures" active={!hasFilters}>
@@ -200,6 +197,6 @@ export default async function IVVenturesPage({
           </div>
         )}
       </details>
-    </main>
+    </IVPage>
   );
 }

@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 
 import { HelperText } from "@/components/helper-text";
+import { SectionHeading } from "@/components/section-heading";
 import { Card } from "@/components/ui/card";
 import type { IVWidgetInstance, IVWidgetProps, IVWidgetRuntimeContext, IVWidgetType } from "@/lib/iv/widgets";
 
@@ -64,7 +65,11 @@ export function WidgetRenderer({
     <div className="flex flex-col gap-4">
       {widgets.map((widget) => (
         <Card as="section" key={widget.id}>
-          {widget.title ? <h3 className="mb-3 text-base font-semibold text-card-foreground">{widget.title}</h3> : null}
+          {widget.title ? (
+            <SectionHeading as="h3" variant="card" className="mb-3">
+              {widget.title}
+            </SectionHeading>
+          ) : null}
           <WidgetBody
             widget={widget}
             context={context}

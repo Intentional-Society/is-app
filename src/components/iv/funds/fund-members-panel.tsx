@@ -6,6 +6,7 @@ import { FormStatusLine } from "@/components/form-status-line";
 import { HelperText } from "@/components/helper-text";
 import type { Space } from "@/components/iv/use-space";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
@@ -28,7 +29,9 @@ export function FundMembersPanel({ space: { entity, setMemberRole, removeMember 
   return (
     <Card as="section" className="flex flex-col gap-4">
       <div>
-        <h3 className="text-base font-semibold text-card-foreground">Manage Fund Stewards & Members</h3>
+        <SectionHeading as="h3" variant="card">
+          Manage Fund Stewards & Members
+        </SectionHeading>
         <HelperText size="xs">
           Owners and co-hosts can edit the Fund charter, layout, and approve Venture proposals.
         </HelperText>

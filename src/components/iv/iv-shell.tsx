@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { IVViewerTier } from "@/lib/iv/types";
 import { cn } from "@/lib/utils";
@@ -68,24 +69,15 @@ export function IVShell({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Link
-                href="/myweb"
-                className="rounded-md border border-border px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
+              <Link href="/myweb" className={buttonVariants({ size: "sm" })}>
                 IS Web Map
               </Link>
               {programSlug ? (
-                <Link
-                  href={`/programs/${programSlug}`}
-                  className="rounded-md border border-border px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
+                <Link href={`/programs/${programSlug}`} className={buttonVariants({ size: "sm" })}>
                   Program Page
                 </Link>
               ) : null}
-              <Link
-                href="/"
-                className="rounded-md bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:opacity-90"
-              >
+              <Link href="/" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 ← IS Web Home
               </Link>
             </div>

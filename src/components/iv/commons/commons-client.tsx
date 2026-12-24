@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
-import { HelperText } from "@/components/helper-text";
 import { accessLabel } from "@/components/iv/access-select";
 import { FilterPill } from "@/components/iv/filter-pill";
+import { IVPage } from "@/components/iv/iv-page";
 import { LocalTime } from "@/components/local-time";
 import { MarkdownInline } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
@@ -79,17 +79,11 @@ export function CommonsClient({
   const hasFilters = Boolean(appliedQuery || selectedDocType || selectedEntityId);
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Learning Commons</h1>
-          <HelperText>
-            Canonical Markdown knowledge base with entity-restricted access controls, file attachments, and search.
-          </HelperText>
-        </div>
-        {canCreate ? <UploadArtifactDialog entities={entities} /> : null}
-      </div>
-
+    <IVPage
+      title="Learning Commons"
+      subtitle="Canonical Markdown knowledge base with entity-restricted access controls, file attachments, and search."
+      actions={canCreate ? <UploadArtifactDialog entities={entities} /> : null}
+    >
       <Card as="section" className="flex flex-col gap-3 p-4">
         <form
           className="flex flex-wrap gap-2"
@@ -234,6 +228,6 @@ export function CommonsClient({
           })}
         </div>
       )}
-    </main>
+    </IVPage>
   );
 }

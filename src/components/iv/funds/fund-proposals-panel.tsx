@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Field } from "@/components/field";
 import { FormStatusLine } from "@/components/form-status-line";
 import { HelperText } from "@/components/helper-text";
+import { SectionHeading } from "@/components/section-heading";
 import { TextLink } from "@/components/text-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,9 @@ export function FundProposalsPanel({
     <Card as="section" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-base font-semibold text-card-foreground">Venture Proposals & Allocations</h3>
+          <SectionHeading as="h3" variant="card">
+            Venture Proposals & Allocations
+          </SectionHeading>
           <HelperText size="xs">Ventures seeking funding from {fund.title}, plus approved allocations.</HelperText>
         </div>
         <HelperText as="span" size="xs">
@@ -74,7 +77,9 @@ export function FundProposalsPanel({
 
       {(viewer.isParticipant || viewer.isIVAdmin) && (
         <div className="border-t border-border pt-4">
-          <h4 className="mb-2 text-sm font-semibold text-foreground">Submit a Venture Proposal</h4>
+          <SectionHeading as="h4" variant="small" className="mb-2">
+            Submit a Venture Proposal
+          </SectionHeading>
           {ventures.length === 0 ? (
             <HelperText size="xs">
               No Ventures available yet. <TextLink href="/iv/ventures">Browse or create a Venture</TextLink> to propose

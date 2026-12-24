@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { ivTreasuryKey } from "@/app/iv/query-keys";
 import { HelperText } from "@/components/helper-text";
+import { IVPage } from "@/components/iv/iv-page";
 import { Stat } from "@/components/iv/stat";
 import { LocalTime } from "@/components/local-time";
 import { SectionHeading } from "@/components/section-heading";
@@ -60,23 +61,20 @@ export function SystemClient({
   const { viewer, treasury, custodialAccounts, fundFlows, canRecordTransactions } = data;
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">IV System & Dual-Layer Treasury</h1>
-          <HelperText>Separates physical bank/fiscal-sponsor custody from conceptual fund earmarks.</HelperText>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+    <IVPage
+      title={<>IV System & Dual-Layer Treasury</>}
+      subtitle="Separates physical bank/fiscal-sponsor custody from conceptual fund earmarks."
+      actions={
+        <>
           {canRecordTransactions ? (
             <RecordTransactionDialog entities={initialEntities} onSuccess={() => router.refresh()} />
           ) : null}
           <a href="/api/iv/treasury/export.csv" download="iv-treasury-ledger.csv" className={buttonVariants()}>
             Export Ledger CSV
           </a>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       <section className="grid gap-3 sm:grid-cols-4">
         <Card className="p-4">
           <Stat label="Physical Cash Balance" value={formatCurrency(treasury.physicalBalance)} />
@@ -158,6 +156,6 @@ export function SystemClient({
       {viewer.isIVAdmin ? (
         <IVAdminPanel initialMembers={initialAdminMembers ?? []} onAfterWidgetInjection={() => router.refresh()} />
       ) : null}
-    </main>
+    </IVPage>
   );
 }

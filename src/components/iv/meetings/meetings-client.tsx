@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { HelperText } from "@/components/helper-text";
 import { accessLabel } from "@/components/iv/access-select";
+import { IVPage } from "@/components/iv/iv-page";
 import { CreateDecisionDialog } from "@/components/iv/meetings/create-decision-dialog";
 import { CreateEventDialog } from "@/components/iv/meetings/create-event-dialog";
 import { SpaceTags } from "@/components/iv/space-tags";
@@ -62,23 +63,18 @@ export function MeetingsClient({
   }
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Meetings &amp; Decision Log</h1>
-          <HelperText>
-            IV meeting agendas, collaborative minutes, recording links, and cross-tagged governance decisions.
-          </HelperText>
-        </div>
-
-        {canContribute ? (
-          <div className="flex flex-wrap items-center gap-2">
+    <IVPage
+      title={<>Meetings &amp; Decision Log</>}
+      subtitle="IV meeting agendas, collaborative minutes, recording links, and cross-tagged governance decisions."
+      actions={
+        canContribute ? (
+          <>
             <CreateEventDialog entities={entities} onCreated={handleEventCreated} />
             <CreateDecisionDialog entities={entities} events={events} onCreated={handleDecisionCreated} />
-          </div>
-        ) : null}
-      </div>
-
+          </>
+        ) : null
+      }
+    >
       <section className="rounded-xl border border-dashed border-border bg-card p-4 text-xs text-muted-foreground">
         <p className="font-semibold text-foreground">IS Web (Orange) Adapter Boundaries</p>
         <p className="mt-1">
@@ -166,6 +162,6 @@ export function MeetingsClient({
           </ul>
         )}
       </section>
-    </main>
+    </IVPage>
   );
 }

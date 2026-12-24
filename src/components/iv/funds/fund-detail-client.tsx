@@ -12,7 +12,8 @@ import { SpaceVersionsDialog } from "@/components/iv/space-versions-dialog";
 import { useSpace, withConfig } from "@/components/iv/use-space";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
 import { Markdown } from "@/components/markdown";
-import { Button } from "@/components/ui/button";
+import { SectionHeading } from "@/components/section-heading";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { isHttpUrl } from "@/lib/guards";
 import { IV_STAGE_LABELS } from "@/lib/iv/entities";
@@ -132,7 +133,7 @@ function HowToApply({ fund: { applicationInstructions, applicationLink } }: { fu
   return (
     <Card as="section" className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-col gap-1">
-        <h2 className="text-sm font-semibold text-card-foreground">How to Apply</h2>
+        <SectionHeading variant="small">How to Apply</SectionHeading>
         {applicationInstructions && (
           <HelperText className="max-w-2xl whitespace-pre-wrap">{applicationInstructions}</HelperText>
         )}
@@ -142,7 +143,7 @@ function HowToApply({ fund: { applicationInstructions, applicationLink } }: { fu
           href={link}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/80"
+          className={buttonVariants({ variant: "secondary", size: "sm" })}
         >
           External Application →
         </a>
