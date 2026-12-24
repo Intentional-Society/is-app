@@ -1,4 +1,5 @@
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
+import type { ReactNode } from "react";
 
 import { HelperText } from "@/components/helper-text";
 import { serverApiClient } from "@/lib/api-server";
@@ -9,6 +10,24 @@ import { JoinedNamesHint } from "./joined-names-hint";
 type JoinedName = { id: string; name: string | null };
 
 const pct = (n: number, total: number): string => (total > 0 ? `${Math.round((n / total) * 100)}%` : "—");
+
+function MetricGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="rounded border border-border bg-background">
+      <div className="border-b border-border px-3 py-2 text-sm font-medium">{title}</div>
+      <dl className="divide-y divide-border">{children}</dl>
+    </div>
+  );
+}
+
+function Metric({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between px-3 py-1.5 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="tabular-nums">{children}</dd>
+    </div>
+  );
+}
 
 const METRICS_TIMEOUT_MS = 5000;
 
@@ -44,76 +63,56 @@ export async function SystemMetrics() {
 
     return (
       <div className="flex flex-col gap-4">
-        <div className="rounded border border-border bg-background">
-          <div className="border-b border-border px-3 py-2 text-sm font-medium">Members</div>
-          <dl className="divide-y divide-border">
-            <div className="flex items-baseline justify-between px-3 py-1.5 text-sm">
-              <dt className="text-muted-foreground">
+        <MetricGroup title="Members">
+          <Metric
+            label={
+              <>
                 Total Members <span className="text-xs">(Deactivated: {members.deactivated})</span>
-              </dt>
-              <dd className="tabular-nums">{members.total}</dd>
-            </div>
-            <div className="flex items-baseline justify-between px-3 py-1.5 text-sm">
-              <dt className="text-muted-foreground">Onboarding: Agreements / Profile / MyWeb</dt>
-              <dd className="tabular-nums">
-                {members.signedAgreements} / {members.updatedProfile} / {members.builtWeb}
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between px-3 py-1.5 text-sm">
-              <dt className="text-muted-foreground">Have a Current Intention</dt>
-              <dd className="tabular-nums">
-                {members.setIntention}
-                <HelperText as="span" size="xs" className="ml-2">
-                  {pct(members.setIntention, members.total)}
-                </HelperText>
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between px-3 py-1.5 text-sm">
-              <dt className="text-muted-foreground">In a program (other than Weekly Web Updates)</dt>
-              <dd className="tabular-nums">
-                {members.joinedProgram}
-                <HelperText as="span" size="xs" className="ml-2">
-                  {pct(members.joinedProgram, members.total)}
-                </HelperText>
-              </dd>
-            </div>
-          </dl>
-        </div>
+              </>
+            }
+          >
+            {members.total}
+          </Metric>
+          <Metric label="Onboarding: Agreements / Profile / MyWeb">
+            {members.signedAgreements} / {members.updatedProfile} / {members.builtWeb}
+          </Metric>
+          <Metric label="Have a Current Intention">
+            {members.setIntention}
+            <HelperText as="span" size="xs" className="ml-2">
+              {pct(members.setIntention, members.total)}
+            </HelperText>
+          </Metric>
+          <Metric label="In a program (other than Weekly Web Updates)">
+            {members.joinedProgram}
+            <HelperText as="span" size="xs" className="ml-2">
+              {pct(members.joinedProgram, members.total)}
+            </HelperText>
+          </Metric>
+        </MetricGroup>
 
-        <div className="rounded border border-border bg-background">
-          <div className="border-b border-border px-3 py-2 text-sm font-medium">Activity</div>
-          <dl className="divide-y divide-border">
-            <div className="flex items-baseline justify-between px-3 py-1.5 text-sm">
-              <dt className="text-muted-foreground">Signed up</dt>
-              <dd className="text-xs text-muted-foreground">
-                <span className="tabular-nums text-foreground">{members.new7d}</span> past week ·{" "}
-                <span className="tabular-nums text-foreground">{members.new30d}</span> past month
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between px-3 py-1.5 text-sm">
-              <dt className="text-muted-foreground">Signed in</dt>
-              <dd className="text-xs text-muted-foreground">
-                <span className="tabular-nums text-foreground">{members.signedIn7d}</span> past week ·{" "}
-                <span className="tabular-nums text-foreground">{members.signedIn30d}</span> past month
-              </dd>
-            </div>
-          </dl>
-        </div>
+        <MetricGroup title="Activity">
+          <Metric label="Signed up">
+            <span className="text-xs text-muted-foreground">
+              <span className="tabular-nums text-foreground">{members.new7d}</span> past week ·{" "}
+              <span className="tabular-nums text-foreground">{members.new30d}</span> past month
+            </span>
+          </Metric>
+          <Metric label="Signed in">
+            <span className="text-xs text-muted-foreground">
+              <span className="tabular-nums text-foreground">{members.signedIn7d}</span> past week ·{" "}
+              <span className="tabular-nums text-foreground">{members.signedIn30d}</span> past month
+            </span>
+          </Metric>
+        </MetricGroup>
 
-        <div className="rounded border border-border bg-background">
-          <div className="border-b border-border px-3 py-2 text-sm font-medium">Invites</div>
-          <dl className="divide-y divide-border">
-            {inviteRows.map((row) => (
-              <div key={row.label} className="flex items-baseline justify-between px-3 py-1.5 text-sm">
-                <dt className="text-muted-foreground">{row.label}</dt>
-                <dd className="tabular-nums">
-                  {row.value}
-                  {row.joinedNames ? <JoinedNamesHint names={row.joinedNames} /> : null}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+        <MetricGroup title="Invites">
+          {inviteRows.map((row) => (
+            <Metric key={row.label} label={row.label}>
+              {row.value}
+              {row.joinedNames ? <JoinedNamesHint names={row.joinedNames} /> : null}
+            </Metric>
+          ))}
+        </MetricGroup>
       </div>
     );
   } catch (err) {
