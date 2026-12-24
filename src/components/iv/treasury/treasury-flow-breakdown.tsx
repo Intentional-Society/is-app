@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { HelperText } from "@/components/helper-text";
+import { ProgressBar, percentOf } from "@/components/iv/stat";
 import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -28,8 +29,7 @@ export function TreasuryFlowBreakdown({
   custodialAccounts: IVCustodialAccountSummary[];
   fundFlows: IVFundFlowSummary[];
 }) {
-  const poolAllocatedPct =
-    totalInflows > 0 ? Math.min(100, Math.round((totalConceptualAllocated / totalInflows) * 100)) : 0;
+  const poolAllocatedPct = percentOf(totalConceptualAllocated, totalInflows);
 
   return (
     <section className="grid gap-4 lg:grid-cols-2">
@@ -57,8 +57,8 @@ export function TreasuryFlowBreakdown({
             {custodialAccounts.map((acc) => {
               const totalIn = acc.inflows + acc.returned;
               const scaleMax = Math.max(totalIn, acc.disbursements, 1);
-              const inflowWidth = Math.round((totalIn / scaleMax) * 100);
-              const disbursementWidth = Math.round((acc.disbursements / scaleMax) * 100);
+              const inflowWidth = percentOf(totalIn, scaleMax);
+              const disbursementWidth = percentOf(acc.disbursements, scaleMax);
 
               return (
                 <Card as="li" tone="inset" key={acc.label} className="flex flex-col gap-2 p-3.5">
@@ -79,17 +79,17 @@ export function TreasuryFlowBreakdown({
                       <span>Inflows{acc.returned > 0 ? " + Returned" : ""}</span>
                       <span className="font-mono">{formatCurrency(totalIn, acc.currency)}</span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div className="h-full rounded-full bg-primary" style={{ width: `${inflowWidth}%` }} />
-                    </div>
+                    <ProgressBar label={`Inflows to ${acc.label}`} percent={inflowWidth} />
 
                     <div className="flex items-center justify-between text-muted-foreground">
                       <span>Disbursements</span>
                       <span className="font-mono">{formatCurrency(acc.disbursements, acc.currency)}</span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div className="h-full rounded-full bg-amber-500/80" style={{ width: `${disbursementWidth}%` }} />
-                    </div>
+                    <ProgressBar
+                      label={`Disbursements from ${acc.label}`}
+                      percent={disbursementWidth}
+                      barClassName="bg-amber-500/80"
+                    />
                   </div>
                 </Card>
               );
@@ -118,9 +118,7 @@ export function TreasuryFlowBreakdown({
               {formatCurrency(totalConceptualAllocated)} / {formatCurrency(totalInflows)}
             </span>
           </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-primary" style={{ width: `${poolAllocatedPct}%` }} />
-          </div>
+          <ProgressBar label="Treasury pool earmarked to funds" percent={poolAllocatedPct} className="h-2.5" />
         </Card>
 
         {fundFlows.length === 0 ? (
@@ -130,10 +128,8 @@ export function TreasuryFlowBreakdown({
         ) : (
           <ul className="flex flex-col gap-3">
             {fundFlows.map((fund) => {
-              const allocatedPct =
-                fund.totalPool > 0 ? Math.min(100, Math.round((fund.allocatedToVentures / fund.totalPool) * 100)) : 0;
-              const disbursedPct =
-                fund.totalPool > 0 ? Math.min(100, Math.round((fund.disbursed / fund.totalPool) * 100)) : 0;
+              const allocatedPct = percentOf(fund.allocatedToVentures, fund.totalPool);
+              const disbursedPct = percentOf(fund.disbursed, fund.totalPool);
 
               return (
                 <Card as="li" tone="inset" key={fund.fundId} className="flex flex-col gap-2 p-3.5">
@@ -172,8 +168,7 @@ export function TreasuryFlowBreakdown({
                     <ul className="mt-1 flex flex-col gap-1.5 border-t border-border pt-2">
                       {fund.ventureFlows.map((vf) => {
                         const ventureTotal = Math.max(vf.allocated, vf.disbursed);
-                        const vPct =
-                          fund.totalPool > 0 ? Math.min(100, Math.round((ventureTotal / fund.totalPool) * 100)) : 0;
+                        const vPct = percentOf(ventureTotal, fund.totalPool);
 
                         return (
                           <li key={vf.ventureId} className="flex flex-col gap-1 pl-2 text-xs">
@@ -186,9 +181,12 @@ export function TreasuryFlowBreakdown({
                                 {vf.allocated > 0 ? ` / ${formatCurrency(vf.allocated, fund.currency)} alloc.` : ""}
                               </span>
                             </div>
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                              <div className="h-full rounded-full bg-primary/70" style={{ width: `${vPct}%` }} />
-                            </div>
+                            <ProgressBar
+                              label={`${vf.title}, of ${fund.title}`}
+                              percent={vPct}
+                              className="h-1.5"
+                              barClassName="bg-primary/70"
+                            />
                           </li>
                         );
                       })}

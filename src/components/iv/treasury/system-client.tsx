@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { ivTreasuryKey } from "@/app/iv/query-keys";
 import { HelperText } from "@/components/helper-text";
+import { Stat } from "@/components/iv/stat";
 import { LocalTime } from "@/components/local-time";
 import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
@@ -82,25 +83,20 @@ export function SystemClient({
 
       <section className="grid gap-3 sm:grid-cols-4">
         <Card className="p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Physical Cash Balance</p>
-          <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.physicalBalance)}</p>
+          <Stat label="Physical Cash Balance" value={formatCurrency(treasury.physicalBalance)} />
         </Card>
         <Card className="p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Donor Inflows</p>
-          <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.totalInflows)}</p>
+          <Stat label="Donor Inflows" value={formatCurrency(treasury.totalInflows)} />
         </Card>
         <Card className="p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Conceptual Allocations</p>
-          <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.totalConceptualAllocated)}</p>
+          <Stat label="Conceptual Allocations" value={formatCurrency(treasury.totalConceptualAllocated)} />
         </Card>
         <Card className="p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Disbursed</p>
-          <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.totalDisbursed)}</p>
-          {treasury.totalReturned > 0 ? (
-            <HelperText size="xs" className="mt-0.5">
-              Returned unspent: {formatCurrency(treasury.totalReturned)}
-            </HelperText>
-          ) : null}
+          <Stat
+            label="Disbursed"
+            value={formatCurrency(treasury.totalDisbursed)}
+            note={treasury.totalReturned > 0 && `Returned unspent: ${formatCurrency(treasury.totalReturned)}`}
+          />
         </Card>
       </section>
 

@@ -1,4 +1,5 @@
 import { HelperText } from "@/components/helper-text";
+import { ProgressBar, percentOf } from "@/components/iv/stat";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { formatMoney } from "@/lib/iv/money";
@@ -20,8 +21,8 @@ export function FinancialSummaryWidget({
   const remaining = fin ? fin.remaining : Math.max(0, committed - allocated);
   const targetAmount = fin?.targetAmount ?? (typeof meta.totalCommitted === "number" ? meta.totalCommitted : null);
 
-  const allocatedPct = committed > 0 ? Math.min(100, Math.round((allocated / committed) * 100)) : 0;
-  const disbursedPct = committed > 0 ? Math.min(100, Math.round((disbursed / committed) * 100)) : 0;
+  const allocatedPct = percentOf(allocated, committed);
+  const disbursedPct = percentOf(disbursed, committed);
   const showBreakdownBars = widget.config.showBreakdownBars ?? true;
 
   return (
@@ -76,15 +77,7 @@ export function FinancialSummaryWidget({
               <span>Allocated of committed</span>
               <span className="font-medium text-foreground">{allocatedPct}%</span>
             </div>
-            <div
-              className="h-2 w-full overflow-hidden rounded-full bg-muted"
-              role="progressbar"
-              aria-valuenow={allocatedPct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              <div className="h-full bg-primary/60 transition-all" style={{ width: `${allocatedPct}%` }} />
-            </div>
+            <ProgressBar label="Allocated of committed" percent={allocatedPct} barClassName="bg-primary/60" />
           </div>
 
           <div className="flex flex-col gap-1">
@@ -92,15 +85,7 @@ export function FinancialSummaryWidget({
               <span>Disbursed of committed</span>
               <span className="font-medium text-foreground">{disbursedPct}%</span>
             </div>
-            <div
-              className="h-2 w-full overflow-hidden rounded-full bg-muted"
-              role="progressbar"
-              aria-valuenow={disbursedPct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              <div className="h-full bg-primary transition-all" style={{ width: `${disbursedPct}%` }} />
-            </div>
+            <ProgressBar label="Disbursed of committed" percent={disbursedPct} />
           </div>
         </Card>
       ) : null}

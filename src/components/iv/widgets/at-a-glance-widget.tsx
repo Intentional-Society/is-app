@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { HelperText } from "@/components/helper-text";
+import { Stat } from "@/components/iv/stat";
 import { Button } from "@/components/ui/button";
 import { cardVariants } from "@/components/ui/card";
 import { formatMoney } from "@/lib/iv/money";
@@ -34,38 +35,40 @@ export function AtAGlanceWidget({ widget, context, isEditing, onUpdateConfig }: 
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Link href="/iv/network" className={cardVariants({ tone: "inset", link: true })}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Active IVers</p>
-          <p className="mt-1 text-2xl font-semibold">{stats.activeMembers}</p>
-          <HelperText size="xs">View network map →</HelperText>
+          <Stat label="Active IVers" value={stats.activeMembers} note="View network map →" />
         </Link>
 
         <Link href="/iv/funds" className={cardVariants({ tone: "inset", link: true })}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Funds</p>
-          <p className="mt-1 text-2xl font-semibold">{stats.fundsCount}</p>
-          <HelperText size="xs">{stats.activeFundsCount} active · Browse →</HelperText>
+          <Stat label="Funds" value={stats.fundsCount} note={<>{stats.activeFundsCount} active · Browse →</>} />
         </Link>
 
         <Link href="/iv/ventures" className={cardVariants({ tone: "inset", link: true })}>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Ventures &amp; Projects</p>
-          <p className="mt-1 text-2xl font-semibold">{stats.venturesCount}</p>
-          <HelperText size="xs">
-            {stats.internalVenturesCount} internal · {stats.externalProjectsCount} external
-          </HelperText>
+          <Stat
+            label="Ventures & Projects"
+            value={stats.venturesCount}
+            note={
+              <>
+                {stats.internalVenturesCount} internal · {stats.externalProjectsCount} external
+              </>
+            }
+          />
         </Link>
 
         {showFinancials ? (
           <Link href="/iv/system" className={cardVariants({ tone: "inset", link: true })}>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Capital Committed</p>
-            <p className="mt-1 text-2xl font-semibold">{formatMoney(stats.totalCommitted)}</p>
-            <HelperText size="xs">
-              {formatMoney(stats.totalAllocated)} allocated · {formatMoney(stats.totalDisbursed)} disbursed
-            </HelperText>
+            <Stat
+              label="Capital Committed"
+              value={formatMoney(stats.totalCommitted)}
+              note={
+                <>
+                  {formatMoney(stats.totalAllocated)} allocated · {formatMoney(stats.totalDisbursed)} disbursed
+                </>
+              }
+            />
           </Link>
         ) : (
           <Link href="/iv/ventures" className={cardVariants({ tone: "inset", link: true })}>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Seeking Funding</p>
-            <p className="mt-1 text-2xl font-semibold">{stats.seekingFundingCount}</p>
-            <HelperText size="xs">Proposal stage →</HelperText>
+            <Stat label="Seeking Funding" value={stats.seekingFundingCount} note="Proposal stage →" />
           </Link>
         )}
       </div>

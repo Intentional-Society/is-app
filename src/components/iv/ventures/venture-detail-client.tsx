@@ -10,6 +10,7 @@ import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { AccessSelect, accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
+import { ProgressBar, percentOf, Stat } from "@/components/iv/stat";
 import { VentureVersionsDialog } from "@/components/iv/ventures/venture-versions-dialog";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
 import { Markdown } from "@/components/markdown";
@@ -337,8 +338,7 @@ export function VentureDetailClient({
   const disbursedFunding = entity.disbursedFunding ?? 0;
   const fundingGoal = entity.metadata.fundingGoal ?? null;
   const externalLinks = (entity.metadata.externalLinks ?? []).filter((l) => isHttpUrl(l.url));
-  const goalPct =
-    fundingGoal && fundingGoal > 0 ? Math.min(100, Math.round((approvedFunding / fundingGoal) * 100)) : null;
+  const goalPct = fundingGoal ? percentOf(approvedFunding, fundingGoal) : null;
 
   return (
     <main className="flex flex-col gap-6">
@@ -845,26 +845,24 @@ export function VentureDetailClient({
 
       <section aria-label="Funding and External Links" className="grid gap-3 sm:grid-cols-3">
         <Card className="p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Approved Funding</p>
-          <p className="mt-1 text-2xl font-semibold">{formatMoney(approvedFunding)}</p>
-          {fundingGoal !== null ? (
-            <HelperText size="xs" className="mt-0.5">
-              of {formatMoney(fundingGoal)} goal{goalPct !== null ? ` (${goalPct}%)` : ""}
-            </HelperText>
-          ) : null}
+          <Stat
+            label="Approved Funding"
+            value={formatMoney(approvedFunding)}
+            note={
+              fundingGoal !== null && `of ${formatMoney(fundingGoal)} goal${goalPct !== null ? ` (${goalPct}%)` : ""}`
+            }
+          />
           {goalPct !== null ? (
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
-              <div className="h-full bg-primary" style={{ width: `${goalPct}%` }} />
-            </div>
+            <ProgressBar label="Approved of funding goal" percent={goalPct} className="mt-2" />
           ) : null}
         </Card>
 
         <Card className="p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Disbursed Funding</p>
-          <p className="mt-1 text-2xl font-semibold">{formatMoney(disbursedFunding)}</p>
-          <HelperText size="xs" className="mt-0.5">
-            Derived from IV treasury ledger
-          </HelperText>
+          <Stat
+            label="Disbursed Funding"
+            value={formatMoney(disbursedFunding)}
+            note={"Derived from IV treasury ledger"}
+          />
         </Card>
 
         <Card className="p-4">
