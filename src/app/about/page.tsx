@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PageHeader } from "@/components/page-header";
+import { Page } from "@/components/page";
 import { requireUser } from "@/lib/api-server";
 import { appVersion, changelog, formatChangelogDate } from "@/lib/changelog";
 import { titleFor } from "@/lib/page-titles";
@@ -14,9 +14,7 @@ export default async function AboutPage() {
   await requireUser();
 
   return (
-    <main className="flex min-h-screen flex-col items-center gap-8 px-8 pb-8 pt-3">
-      <PageHeader title="About" />
-
+    <Page className="gap-8" title="About">
       <CollapsibleSection title="System Metrics">
         <SystemMetrics />
       </CollapsibleSection>
@@ -89,6 +87,6 @@ export default async function AboutPage() {
           update notice instead.
         </p>
       </section>
-    </main>
+    </Page>
   );
 }

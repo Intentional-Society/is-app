@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
+import { CenteredPage } from "@/components/page";
 import { titleFor } from "@/lib/page-titles";
 import { getServerUser } from "@/lib/supabase/server-user";
 
@@ -18,7 +19,7 @@ export default async function ForgotPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-8">
+    <CenteredPage>
       <AppWordmark asLink />
       <p className="max-w-sm text-center text-base text-muted-foreground">
         Enter your email and we will send you a link to reset your password.
@@ -29,6 +30,6 @@ export default async function ForgotPasswordPage() {
           Back to sign in
         </Link>
       </p>
-    </main>
+    </CenteredPage>
   );
 }

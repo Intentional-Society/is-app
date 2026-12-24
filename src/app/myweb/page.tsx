@@ -1,6 +1,7 @@
 import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
 import type { Metadata } from "next";
 
+import { Page } from "@/components/page";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { titleFor } from "@/lib/page-titles";
 
@@ -35,10 +36,10 @@ export default async function MyWebPage() {
     // The web canvas sizes its view-mode height to leave exactly this `pb-8`
     // (2rem) below itself, so it never spills into a scrollbar — useCanvasBox's
     // PAGE_PAD_REM mirrors this value. Change them together.
-    <main className="flex min-h-screen flex-col items-center gap-6 px-8 pb-8 pt-3">
+    <Page>
       <HydrationBoundary state={dehydrate(queryClient)}>
         <MyWeb initialLastUpdatedWeb={initialLastUpdatedWeb} />
       </HydrationBoundary>
-    </main>
+    </Page>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PageHeader } from "@/components/page-header";
+import { Page } from "@/components/page";
 import { requireUser } from "@/lib/api-server";
 import type { Me } from "@/lib/api-types";
 import { titleFor } from "@/lib/page-titles";
@@ -19,9 +19,7 @@ export default async function MePage() {
   if (!me.profile) throw new Error("authenticated user has no profile");
 
   return (
-    <main className="flex min-h-screen flex-col items-center gap-6 px-8 pb-8 pt-3">
-      <PageHeader title="My page" />
-
+    <Page title="My page">
       {me.profile.hidden && (
         <p role="alert" className="w-full max-w-md rounded-md border border-border bg-muted px-4 py-3 text-sm">
           Your account is marked as hidden, and won&apos;t show in the Directory or Webs. Please reach out to{" "}
@@ -33,6 +31,6 @@ export default async function MePage() {
       )}
 
       <MeTabs profile={me.profile} />
-    </main>
+    </Page>
   );
 }

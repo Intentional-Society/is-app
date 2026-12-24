@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { CenteredPage } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,15 +47,15 @@ export default function ResetPasswordPage() {
 
   if (status.kind === "done") {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-8">
+      <CenteredPage className="gap-4">
         <h1 className="text-2xl font-bold">Password updated</h1>
         <p className="text-muted-foreground">Taking you home…</p>
-      </main>
+      </CenteredPage>
     );
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-8">
+    <CenteredPage>
       <div className="flex flex-col items-center gap-1">
         <h1 className="text-2xl font-bold">Set a new password</h1>
         <p className="text-base text-muted-foreground">Choose a password for your account.</p>
@@ -91,6 +92,6 @@ export default function ResetPasswordPage() {
 
         <ErrorText>{status.kind === "error" && status.message}</ErrorText>
       </form>
-    </main>
+    </CenteredPage>
   );
 }

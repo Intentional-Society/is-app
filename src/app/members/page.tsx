@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PageHeader } from "@/components/page-header";
+import { Page } from "@/components/page";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import type { MemberSummary } from "@/lib/api-types";
 import { titleFor } from "@/lib/page-titles";
@@ -17,10 +17,8 @@ export default async function MembersPage() {
   const { members }: { members: MemberSummary[] } = await res.json();
 
   return (
-    <main className="flex min-h-screen flex-col items-center gap-6 px-8 pb-8 pt-3">
-      <PageHeader title="Member directory" />
-
+    <Page title="Member directory">
       <MembersList members={members} />
-    </main>
+    </Page>
   );
 }

@@ -4,7 +4,7 @@ import { cache } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { Markdown } from "@/components/markdown";
-import { PageHeader } from "@/components/page-header";
+import { Page } from "@/components/page";
 import { QueryProvider } from "@/components/query-provider";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import type { MemberProfile } from "@/lib/api-types";
@@ -52,10 +52,9 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
 
   if (loaded.status === "not-found") {
     return (
-      <main className="flex min-h-screen flex-col items-center gap-6 px-8 pb-8 pt-3">
-        <PageHeader title="Member not found" fallback="/members" />
+      <Page title="Member not found" fallback="/members">
         <p className="text-muted-foreground">We couldn&apos;t find a member with that name or ID.</p>
-      </main>
+      </Page>
     );
   }
 
@@ -65,13 +64,11 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
 
   return (
     <QueryProvider>
-      <main className="flex min-h-screen flex-col items-center gap-6 px-8 pb-8 pt-3">
-        <PageHeader
-          title={profile.displayName ?? "Member"}
-          subtitle={<p className="text-sm text-muted-foreground">Member since {memberSince}</p>}
-          fallback="/members"
-        />
-
+      <Page
+        title={profile.displayName ?? "Member"}
+        subtitle={<p className="text-sm text-muted-foreground">Member since {memberSince}</p>}
+        fallback="/members"
+      >
         {isOwnProfile ? (
           // Square, the same footprint as the mini-map on others' profiles.
           <Avatar
@@ -135,7 +132,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
             Send email
           </a>
         )}
-      </main>
+      </Page>
     </QueryProvider>
   );
 }

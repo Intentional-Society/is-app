@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
+import { CenteredPage } from "@/components/page";
 import { titleFor } from "@/lib/page-titles";
 import { getServerUser } from "@/lib/supabase/server-user";
 
@@ -25,7 +26,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
   const { code } = await searchParams;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-8">
+    <CenteredPage>
       <AppWordmark asLink />
       <SignupForm
         initialCode={code ?? ""}
@@ -37,6 +38,6 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
           Sign in
         </Link>
       </p>
-    </main>
+    </CenteredPage>
   );
 }

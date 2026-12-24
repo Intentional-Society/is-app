@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
+import { CenteredPage } from "@/components/page";
 import { titleFor } from "@/lib/page-titles";
 import { getServerUser } from "@/lib/supabase/server-user";
 
@@ -43,7 +44,7 @@ export default async function SigninPage({ searchParams }: SigninPageProps) {
   const errorMessage = error ? ERROR_MESSAGES[error] : undefined;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-8">
+    <CenteredPage>
       <AppWordmark asLink />
       <p className="max-w-sm text-center text-base text-muted-foreground">
         Enter your email and we'll send you a sign-in link.
@@ -73,6 +74,6 @@ export default async function SigninPage({ searchParams }: SigninPageProps) {
           Sign up
         </Link>
       </p>
-    </main>
+    </CenteredPage>
   );
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
+import { CenteredPage } from "@/components/page";
 import { RefreshOnStale } from "@/components/refresh-on-stale";
 import { Button } from "@/components/ui/button";
 import { loadMe } from "@/lib/api-server";
@@ -13,7 +14,7 @@ export const metadata: Metadata = { robots: { index: true, follow: true } };
 
 function LoggedOutHome() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-8 p-8">
+    <CenteredPage className="gap-8">
       <AppWordmark />
       <p className="w-full max-w-sm text-center text-base text-muted-foreground">
         This site is for network members. Don&apos;t have an invite?{" "}
@@ -41,7 +42,7 @@ function LoggedOutHome() {
           Join with an invite code
         </Button>
       </div>
-    </main>
+    </CenteredPage>
   );
 }
 

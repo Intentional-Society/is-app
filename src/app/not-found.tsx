@@ -1,10 +1,11 @@
 import Link from "next/link";
 
+import { CenteredPage } from "@/components/page";
 import { Button } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-8 text-center">
+    <CenteredPage className="text-center">
       <h1 className="text-6xl font-bold">
         404
         <span className="sr-only"> Page not found</span>
@@ -13,6 +14,6 @@ export default function NotFound() {
         This page doesn&apos;t exist — or maybe it wandered off.
       </p>
       <Button render={<Link href="/" />}>Go home</Button>
-    </main>
+    </CenteredPage>
   );
 }
