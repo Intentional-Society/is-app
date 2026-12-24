@@ -6,8 +6,9 @@ import { QueryProvider } from "@/components/query-provider";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { titleFor } from "@/lib/page-titles";
 
+import { DiscoverWishes } from "./discover-wishes";
+import { MyWishes } from "./my-wishes";
 import { discoverWishesQueryKey, HYDRATED_STALE_TIME, wishesQueryKey } from "./query-keys";
-import { DiscoverContent, WishesContent } from "./wishes-page";
 import { WishesTabs } from "./wishes-tabs";
 
 export const metadata: Metadata = { title: titleFor("/wishes") };
@@ -42,8 +43,8 @@ export default async function WishesPage() {
       <HydrationBoundary state={dehydrate(queryClient)}>
         <Page title="Wishes">
           <WishesTabs
-            myWishes={<WishesContent currentUserId={user.id} />}
-            discover={<DiscoverContent currentUserId={user.id} />}
+            myWishes={<MyWishes currentUserId={user.id} />}
+            discover={<DiscoverWishes currentUserId={user.id} />}
           />
         </Page>
       </HydrationBoundary>

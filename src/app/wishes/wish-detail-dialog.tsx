@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -86,11 +87,7 @@ export function WishReactions({
           );
         })}
       </div>
-      {toggleMutation.isError && (
-        <p role="alert" className="text-xs text-destructive">
-          {toggleMutation.error.message}
-        </p>
-      )}
+      <ErrorText className="text-xs">{toggleMutation.error?.message}</ErrorText>
     </div>
   );
 }
@@ -147,11 +144,7 @@ export function WishComments({
   return (
     <div className="flex flex-col gap-3">
       {query.isPending && <p className="text-xs text-foreground/50">Loading…</p>}
-      {query.isError && (
-        <p role="alert" className="text-xs text-destructive">
-          {query.error.message}
-        </p>
-      )}
+      <ErrorText className="text-xs">{query.error?.message}</ErrorText>
       {query.data?.comments.map((c) => (
         <div key={c.id} className="flex flex-col gap-0.5">
           <div className="flex items-baseline gap-2">
@@ -179,11 +172,7 @@ export function WishComments({
           <p className="whitespace-pre-line text-sm">{c.body}</p>
         </div>
       ))}
-      {deleteMutation.isError && (
-        <p role="alert" className="text-xs text-destructive">
-          {deleteMutation.error.message}
-        </p>
-      )}
+      <ErrorText className="text-xs">{deleteMutation.error?.message}</ErrorText>
       {!readOnly && (
         <form
           className="flex flex-col gap-2"
@@ -205,11 +194,7 @@ export function WishComments({
               {addMutation.isPending ? "Posting…" : "Post"}
             </Button>
           </div>
-          {addMutation.isError && (
-            <p role="alert" className="text-xs text-destructive">
-              {addMutation.error.message}
-            </p>
-          )}
+          <ErrorText className="text-xs">{addMutation.error?.message}</ErrorText>
         </form>
       )}
     </div>

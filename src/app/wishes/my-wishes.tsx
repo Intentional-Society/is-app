@@ -1,26 +1,14 @@
 "use client";
 
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutList, Shuffle, TreePine } from "lucide-react";
-import Link from "next/link";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LayoutList, TreePine } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useState } from "react";
 
-import { initials } from "@/components/avatar";
+import { ErrorText } from "@/components/error-text";
 import { Field } from "@/components/field";
-import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -32,21 +20,18 @@ import {
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
-import type { DiscoverWish, Wish } from "@/lib/api-types";
-import { memberHref } from "@/lib/member-href";
-import { WISH_ACTIVE_LIMIT, type WishStatus } from "@/lib/wishes";
+import type { Wish } from "@/lib/api-types";
+import { plural } from "@/lib/plural";
+import { WISH_ACTIVE_LIMIT } from "@/lib/wishes";
 
-import { discoverWishesQueryKey, HYDRATED_STALE_TIME, wishesQueryKey, wishMutationKey } from "./query-keys";
+import { HYDRATED_STALE_TIME, wishesQueryKey } from "./query-keys";
 import { emerge, WishCard, WishStatusBadge } from "./wish-card";
 import { WishDetailDialog } from "./wish-detail-dialog";
+import { isWishBusy, WishManagePanel } from "./wish-manage-panel";
 import { WISH_POSITIONS, WishingTree } from "./wishing-tree";
 
 // The "Room for N more" pill shows from this many active wishes.
 const NEAR_LIMIT = WISH_ACTIVE_LIMIT - 5;
-
-const plural = (n: number, word: string, suffix = "s") => `${n} ${word}${n === 1 ? "" : suffix}`;
-
-// ─── My wishes ───────────────────────────────────────────────────────────────
 
 const fetchWishes = async () => {
   const res = await apiClient.api.wishes.$get();
@@ -54,7 +39,7 @@ const fetchWishes = async () => {
   return res.json();
 };
 
-export function WishesContent({ currentUserId }: { currentUserId: string }) {
+export function MyWishes({ currentUserId }: { currentUserId: string }) {
   const query = useQuery({
     queryKey: wishesQueryKey(),
     queryFn: fetchWishes,
@@ -153,9 +138,7 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
             <p className="text-sm text-wt-text">Loading…</p>
           </div>
         ) : query.isError ? (
-          <p role="alert" className="py-8 text-sm text-destructive">
-            Couldn&apos;t load your wishes.
-          </p>
+          <ErrorText className="py-8">Couldn't load your wishes.</ErrorText>
         ) : currentWishes.length === 0 ? (
           <p className="py-8 text-sm text-wt-text">No wishes yet. Make one!</p>
         ) : viewMode === "tree" ? (
@@ -207,12 +190,12 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
 
         {nearLimit && (
           <p className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50/80 px-3 py-1 text-xs font-medium text-amber-800 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-300">
-            ✦ Room for {plural(WISH_ACTIVE_LIMIT - activeCount, "more wish", "es")}
+            ✦ Room for {plural(WISH_ACTIVE_LIMIT - activeCount, "more wish", "more wishes")}
           </p>
         )}
 
         {!query.isPending && !query.isError && (
-          <p className="text-xs text-wt-text">{plural(activeCount, "wish", "es")} · growing together</p>
+          <p className="text-xs text-wt-text">{plural(activeCount, "wish", "wishes")} · growing together</p>
         )}
       </section>
 
@@ -310,142 +293,8 @@ function CreateWishForm({ onDone }: { onDone: (newWishId: string | null) => void
           Cancel
         </Button>
       </div>
-      {createMutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {createMutation.error.message}
-        </p>
-      )}
+      <ErrorText>{createMutation.error?.message}</ErrorText>
     </form>
-  );
-}
-
-function DeleteButton({
-  disabled,
-  onConfirm,
-  isPending,
-}: {
-  disabled: boolean;
-  onConfirm: () => void;
-  isPending: boolean;
-}) {
-  return (
-    <Dialog>
-      <DialogTrigger render={<Button type="button" variant="destructive" size="xs" disabled={disabled} />}>
-        {isPending ? "Deleting…" : "Delete"}
-      </DialogTrigger>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>Delete this wish?</DialogTitle>
-          <DialogDescription>
-            Consider archiving instead — deleted wishes are gone for good. Archive keeps a record of what you&apos;ve
-            wished for.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-          <DialogClose render={<Button variant="destructive" onClick={onConfirm} />}>Delete anyway</DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// A wish with a status change or delete still running; its dialog stays shut,
-// so the request can't be sent twice. The dialog's own controls can't see it
-// once a close has unmounted them.
-const isWishBusy = (queryClient: QueryClient, wishId: string) =>
-  queryClient.isMutating({ mutationKey: wishMutationKey(wishId) }) > 0;
-
-// The author's controls in a wish's dialog: edit, the status changes the
-// wish's status allows, and delete. It lives inside the dialog, so closing
-// the dialog resets it. onStatusStart and onStatusError bracket an archive
-// or fulfil of an active wish, for a card that animates out of the active
-// list while the request runs. A past wish stays in its list, so it doesn't
-// animate.
-function WishManagePanel({
-  wish,
-  onStatusStart,
-  onStatusError,
-  onStatusChanged,
-  onDeleted,
-}: {
-  wish: Wish;
-  onStatusStart?: (status: WishStatus) => void;
-  onStatusError?: () => void;
-  onStatusChanged: () => void;
-  onDeleted: () => void;
-}) {
-  const queryClient = useQueryClient();
-  const [editing, setEditing] = useState(false);
-
-  const statusMutation = useMutation({
-    mutationKey: wishMutationKey(wish.id),
-    mutationFn: async (status: WishStatus) => {
-      const res = await apiClient.api.wishes[":id"].$patch({ param: { id: wish.id }, json: { status } });
-      if (!res.ok) {
-        if (res.status === 422 && status === "active") {
-          throw new Error(
-            `You've reached the ${WISH_ACTIVE_LIMIT}-wish limit. Fulfil or archive another wish to reopen this one.`,
-          );
-        }
-        throw new Error("Couldn't update wish");
-      }
-    },
-    onSuccess: () => {
-      onStatusChanged();
-      return queryClient.invalidateQueries({ queryKey: wishesQueryKey() });
-    },
-    onError: () => onStatusError?.(),
-  });
-
-  const deleteMutation = useMutation({
-    mutationKey: wishMutationKey(wish.id),
-    mutationFn: async () => {
-      const res = await apiClient.api.wishes[":id"].$delete({ param: { id: wish.id } });
-      if (!res.ok) throw new Error("Couldn't delete wish");
-    },
-    onSuccess: () => {
-      onDeleted();
-      return queryClient.invalidateQueries({ queryKey: wishesQueryKey() });
-    },
-  });
-
-  if (editing) return <EditWishForm wish={wish} onDone={() => setEditing(false)} />;
-
-  const busy = statusMutation.isPending || deleteMutation.isPending;
-  const setStatus = (status: WishStatus) => {
-    if (wish.status === "active" && status !== "active") onStatusStart?.(status);
-    statusMutation.mutate(status);
-  };
-  const statusButton = (status: WishStatus, label: string) => (
-    <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={() => setStatus(status)}>
-      {statusMutation.isPending && statusMutation.variables === status ? "Saving…" : label}
-    </Button>
-  );
-
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {wish.status === "active" ? (
-        <>
-          <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-          {statusButton("fulfilled", "Fulfill")}
-          {statusButton("archived", "Archive")}
-        </>
-      ) : (
-        <>
-          {statusButton("active", wish.status === "fulfilled" ? "Unfulfill" : "Reopen")}
-          {wish.status === "archived" && statusButton("fulfilled", "Fulfill")}
-        </>
-      )}
-      <DeleteButton disabled={busy} onConfirm={() => deleteMutation.mutate()} isPending={deleteMutation.isPending} />
-      {(statusMutation.isError || deleteMutation.isError) && (
-        <p role="alert" className="w-full text-sm text-destructive">
-          {statusMutation.error?.message ?? deleteMutation.error?.message}
-        </p>
-      )}
-    </div>
   );
 }
 
@@ -508,67 +357,6 @@ function WishItem({
   );
 }
 
-function EditWishForm({ wish, onDone }: { wish: Wish; onDone: () => void }) {
-  const queryClient = useQueryClient();
-  const [title, setTitle] = useState(wish.title);
-  const [description, setDescription] = useState(wish.description ?? "");
-
-  const saveMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiClient.api.wishes[":id"].$patch({
-        param: { id: wish.id },
-        json: { title: title.trim(), description: description.trim() || null },
-      });
-      if (!res.ok) throw new Error("Couldn't save wish");
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: wishesQueryKey() });
-      onDone();
-    },
-  });
-
-  return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (title.trim() && !saveMutation.isPending) saveMutation.mutate();
-      }}
-    >
-      <Input
-        aria-label="Wish title"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        disabled={saveMutation.isPending}
-        autoFocus
-      />
-      <Textarea
-        aria-label="Wish description"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        rows={3}
-        disabled={saveMutation.isPending}
-        placeholder="Description (optional)"
-      />
-      <div className="flex items-center gap-2">
-        <Button type="submit" variant="secondary" size="xs" disabled={!title.trim() || saveMutation.isPending}>
-          {saveMutation.isPending ? "Saving…" : "Save"}
-        </Button>
-        <Button type="button" variant="ghost" size="xs" disabled={saveMutation.isPending} onClick={onDone}>
-          Cancel
-        </Button>
-      </div>
-      {saveMutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {saveMutation.error.message}
-        </p>
-      )}
-    </form>
-  );
-}
-
-// ─── Tree view ───────────────────────────────────────────────────────────────
-
 // The tree has WISH_POSITIONS.length spots; the rest of the wishes hang as
 // cards below it.
 function WishTree({
@@ -630,159 +418,6 @@ function WishTree({
           }
         />
       )}
-    </>
-  );
-}
-
-// ─── Discover ────────────────────────────────────────────────────────────────
-
-const fetchDiscover = async () => {
-  const res = await apiClient.api.wishes.discover.$get();
-  if (!res.ok) throw new Error("Couldn't load discover");
-  return res.json();
-};
-
-const SPOTLIGHT_SIZE = 5;
-
-function shuffle<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
-  const query = useQuery({
-    queryKey: discoverWishesQueryKey(),
-    queryFn: fetchDiscover,
-    staleTime: HYDRATED_STALE_TIME,
-  });
-
-  const [spotlightIds, setSpotlightIds] = useState<string[] | null>(null);
-  const [spotlightKey, setSpotlightKey] = useState(0);
-
-  if (query.isPending) return <HelperText>Finding wishes…</HelperText>;
-  if (query.isError)
-    return (
-      <p role="alert" className="text-sm text-destructive">
-        Couldn&apos;t load wishes.
-      </p>
-    );
-
-  const all = query.data.wishes;
-  const total = query.data.total;
-  const spotlight = (spotlightIds ?? []).flatMap((id) => all.filter((w) => w.id === id));
-
-  const handleSpotlight = () => {
-    setSpotlightIds(
-      shuffle(all)
-        .slice(0, SPOTLIGHT_SIZE)
-        .map((w) => w.id),
-    );
-    setSpotlightKey((k) => k + 1);
-  };
-
-  return (
-    <div className="flex w-full flex-col gap-6">
-      <div className="w-full bg-wt-surface px-4 py-8 text-center [transition:background_500ms,color_500ms]">
-        <h1 className="mb-3 mt-2 font-serif text-2xl font-normal text-wt-heading" style={emerge(0)}>
-          What are we wishing for?
-        </h1>
-        <p className="font-serif text-xs leading-relaxed text-wt-text" style={emerge(1)}>
-          Explore what is alive in our community.
-          <br />
-          Perhaps there is a wish you can help bring to life.
-        </p>
-        <p className="mt-1 text-xs text-wt-text" style={emerge(2)}>
-          {total === 0
-            ? "No active wishes from other members yet."
-            : `${plural(total, "active wish", "es")} from the community`}
-        </p>
-        {all.length > SPOTLIGHT_SIZE && (
-          <div className="mt-4" style={emerge(3)}>
-            <Button type="button" variant="secondary" className="rounded-full px-5 text-xs" onClick={handleSpotlight}>
-              <Shuffle className="size-3.5" />
-              Surprise me
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {spotlight.length > 0 && (
-        <div
-          key={spotlightKey}
-          className="rounded-xl border border-primary/25 bg-primary/5 p-4 dark:border-primary/15 dark:bg-primary/8"
-        >
-          <p className="mb-3 text-xs font-medium uppercase tracking-widest text-primary/70">✨ Just for you</p>
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">
-            {spotlight.map((wish, i) => (
-              <DiscoverWishCard
-                key={wish.id}
-                wish={wish}
-                currentUserId={currentUserId}
-                style={{ animation: "spotlight-pop 0.45s ease-out both", animationDelay: `${i * 90}ms` }}
-              />
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {all.length > 0 && (
-        <>
-          {spotlightIds && <HelperText size="xs">All wishes ↓</HelperText>}
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">
-            {all.map((wish, i) => (
-              <DiscoverWishCard key={wish.id} wish={wish} currentUserId={currentUserId} style={emerge(i)} />
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
-  );
-}
-
-function DiscoverWishCard({
-  wish,
-  currentUserId,
-  style,
-}: {
-  wish: DiscoverWish;
-  currentUserId: string;
-  style: CSSProperties;
-}) {
-  const queryClient = useQueryClient();
-  const [dialogOpen, setDialogOpen] = useState(false);
-
-  return (
-    <>
-      <WishCard
-        wish={wish}
-        style={style}
-        onOpen={() => setDialogOpen(true)}
-        meta={
-          <div className="flex items-center gap-1.5">
-            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-black/10 text-[10px] font-semibold dark:bg-white/10">
-              {initials(wish.authorDisplayName)}
-            </span>
-            <Link
-              href={`${memberHref({ id: wish.authorId, slug: wish.authorSlug })}#wishes`}
-              className="relative z-10 text-xs font-medium hover:underline"
-            >
-              {wish.authorDisplayName ?? "Member"}
-            </Link>
-          </div>
-        }
-      />
-      <WishDetailDialog
-        wish={wish}
-        currentUserId={currentUserId}
-        isOwnWish={wish.authorId === currentUserId}
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        onMutate={() => queryClient.invalidateQueries({ queryKey: discoverWishesQueryKey() })}
-      />
     </>
   );
 }

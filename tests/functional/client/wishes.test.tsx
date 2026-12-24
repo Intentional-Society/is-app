@@ -21,8 +21,9 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import { MemberWishesList } from "@/app/members/[id]/member-wishes";
+import { DiscoverWishes } from "@/app/wishes/discover-wishes";
+import { MyWishes } from "@/app/wishes/my-wishes";
 import { WishDetailDialog } from "@/app/wishes/wish-detail-dialog";
-import { DiscoverContent, WishesContent } from "@/app/wishes/wishes-page";
 import { apiClient } from "@/lib/api";
 import type { DiscoverWish, Wish } from "@/lib/api-types";
 import { WISH_ACTIVE_LIMIT } from "@/lib/wishes";
@@ -176,10 +177,10 @@ describe("WishDetailDialog", () => {
   });
 });
 
-describe("WishesContent", () => {
+describe("MyWishes", () => {
   const renderMine = (wishes: Wish[]) => {
     wishesGet.mockResolvedValue(reply({ wishes }));
-    return renderWithQuery(<WishesContent currentUserId={ME} />);
+    return renderWithQuery(<MyWishes currentUserId={ME} />);
   };
   const showList = async () => fireEvent.click(await screen.findByRole("button", { name: "List view" }));
 
@@ -277,7 +278,7 @@ describe("WishesContent", () => {
       .mockResolvedValueOnce(reply({ wishes: [archived] }))
       .mockResolvedValue(reply({ wishes: [{ ...archived, status: "fulfilled" }] }));
     wishPatch.mockResolvedValue(reply({ wish: { ...archived, status: "fulfilled" } }));
-    renderWithQuery(<WishesContent currentUserId={ME} />);
+    renderWithQuery(<MyWishes currentUserId={ME} />);
 
     const card = await screen.findByRole("button", { name: "Old dream — open details" });
     fireEvent.click(card);
@@ -342,10 +343,10 @@ describe("MemberWishesList", () => {
   });
 });
 
-describe("DiscoverContent", () => {
+describe("DiscoverWishes", () => {
   const renderDiscover = (wishes: DiscoverWish[], total = wishes.length) => {
     discoverGet.mockResolvedValue(reply({ wishes, total }));
-    return renderWithQuery(<DiscoverContent currentUserId={ME} />);
+    return renderWithQuery(<DiscoverWishes currentUserId={ME} />);
   };
 
   it("shows the community total and links each wish to its author's profile", async () => {

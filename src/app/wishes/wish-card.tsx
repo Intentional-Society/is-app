@@ -3,6 +3,7 @@
 import type { CSSProperties, ReactNode } from "react";
 
 import { LocalTime } from "@/components/local-time";
+import { plural } from "@/lib/plural";
 
 // The tanzaku (paper wish strip) look shared by the /wishes page and the
 // profile Wishes section.
@@ -35,8 +36,6 @@ export const emerge = (i: number): CSSProperties => ({
   animation: "wish-emerge 0.9s ease-out both",
   animationDelay: `${150 + i * 120}ms`,
 });
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function WishStatusBadge({ status, className = "" }: { status?: string; className?: string }) {
   if (status === "fulfilled") {
