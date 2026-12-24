@@ -7,6 +7,7 @@ import { db } from "@/server/db";
 import {
   getProfileForMember,
   getProfileForSelf,
+  listCurrentIntentions,
   listHiddenMembers,
   listMembers,
   setProfileHidden,
@@ -215,6 +216,30 @@ describe("profiles.hidden", () => {
     expect(await setProfileHidden({ profileId: visibleId, hidden: false })).toEqual({ ok: true });
     expect(await getProfileForMember(visibleId)).not.toBeNull();
     expect(await setProfileHidden({ profileId: randomUUID(), hidden: true })).toEqual({ error: "not_found" });
+  });
+});
+
+describe("current intentions", () => {
+  it("lists members with an intention, freshest first, leaving out hidden and deactivated ones", async () => {
+    const intention = (hoursAgo: number, opts = {}) =>
+      createUser({
+        displayName: "Intender",
+        currentIntention: "Listen more",
+        intentionUpdatedAt: new Date(Date.now() - hoursAgo * 60 * 60 * 1000),
+        ...opts,
+      });
+    const older = await intention(2);
+    const newer = await intention(1);
+    const excluded = [
+      await intention(1, { hidden: true }),
+      await intention(1, { deactivatedAt: new Date() }),
+      await intention(1, { currentIntention: "  " }),
+    ];
+
+    const ids = (await listCurrentIntentions()).map((i) => i.id);
+    expect(ids.indexOf(newer)).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf(newer)).toBeLessThan(ids.indexOf(older));
+    for (const id of excluded) expect(ids).not.toContain(id);
   });
 });
 

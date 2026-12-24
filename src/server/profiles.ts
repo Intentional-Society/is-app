@@ -1,6 +1,6 @@
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
 import type { User } from "@supabase/supabase-js";
-import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 import { nextSlug, toSlug } from "@/lib/slug";
@@ -8,6 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
+import { isListed } from "./conditions";
 import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { pgError } from "./pg-error";
@@ -244,7 +245,7 @@ export type ProfileForMember = {
 // admins.
 export const getProfileForMember = async (idOrSlug: string): Promise<ProfileForMember | null> => {
   const match = eq(isUuid(idOrSlug) ? profiles.id : profiles.slug, idOrSlug);
-  const where = and(match, eq(profiles.hidden, false), isNull(profiles.deactivatedAt));
+  const where = and(match, isListed);
 
   const [row] = await db
     .select({
@@ -300,9 +301,7 @@ export const listMembers = async (): Promise<MemberSummary[]> => {
   const rows = await db
     .select(memberSummaryColumns)
     .from(profiles)
-    .where(
-      and(isNotNull(profiles.displayName), hasSetUpProfile, eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
-    )
+    .where(and(isNotNull(profiles.displayName), hasSetUpProfile, isListed))
     .orderBy(asc(profiles.displayName));
   return (await attachAvatarUrls(rows)) as MemberSummary[];
 };
@@ -317,13 +316,8 @@ export type IntentionSummary = {
 };
 
 // Freshest first: the /intentions cloud draws the newest on top and largest.
-// Hidden profiles are excluded, even for admins.
 export const listCurrentIntentions = async (): Promise<IntentionSummary[]> => {
-  const where = and(
-    isNotNull(profiles.displayName),
-    sql`btrim(${profiles.currentIntention}) <> ''`,
-    eq(profiles.hidden, false),
-  );
+  const where = and(isNotNull(profiles.displayName), sql`btrim(${profiles.currentIntention}) <> ''`, isListed);
   const rows = await db
     .select({
       id: profiles.id,
