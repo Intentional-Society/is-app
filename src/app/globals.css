@@ -50,6 +50,10 @@
   --color-canvas-foreground: var(--canvas-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-wt-surface: var(--wt-surface);
+  --color-wt-heading: var(--wt-heading);
+  --color-wt-text: var(--wt-text);
+  --color-wt-control: var(--wt-control);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -146,15 +150,11 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  /* Wishing tree illustration tokens */
-  --wt-wood: #7a5230;
-  --wt-wood-dark: #5c3d20;
-  --wt-leaf-sage: #6b8f5a;
-  --wt-leaf-teal: #3d7a6e;
-  --wt-leaf-light: #a8c496;
-  --wt-blossom: #c97b8a;
-  --wt-blossom-light: #e8b4be;
-  --wt-ground: #9b7a52;
+  /* Wishing tree — the /wishes panel's own greens. */
+  --wt-surface: #f8f8ef;
+  --wt-heading: #415b49;
+  --wt-text: #89958a;
+  --wt-control: #3d4f39;
 }
 
 .dark {
@@ -194,15 +194,10 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
 
-  /* Wishing tree illustration tokens — dark */
-  --wt-wood: #a07848;
-  --wt-wood-dark: #7a5830;
-  --wt-leaf-sage: #7fab6a;
-  --wt-leaf-teal: #4d9080;
-  --wt-leaf-light: #b8d4a8;
-  --wt-blossom: #d98a98;
-  --wt-blossom-light: #f0c4cc;
-  --wt-ground: #b08a60;
+  --wt-surface: #172820;
+  --wt-heading: #dbe8d6;
+  --wt-text: #9fb3a0;
+  --wt-control: #b8cdb0;
 }
 
 /* React Flow's zoom controls (the only xyflow chrome we render) follow
@@ -256,13 +251,10 @@
 
 /* Wishing tree widget ------------------------------------------------------ */
 .wt-container {
-  background: #f8f8ef;
+  background: var(--wt-surface);
   border-radius: 1rem;
   overflow: hidden;
   transition: background 500ms ease;
-}
-.dark .wt-container {
-  background: #172820;
 }
 .dark .wt-canopy {
   opacity: 0.78;

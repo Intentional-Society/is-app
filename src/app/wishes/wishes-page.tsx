@@ -86,12 +86,12 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
   return (
     <div className="flex w-full flex-col gap-8">
       <section
-        className="w-full px-4 pb-6 pt-8 text-center [transition:background_500ms,color_500ms] bg-[#f8f8ef] dark:bg-[#172820]"
+        className="w-full px-4 pb-6 pt-8 text-center [transition:background_500ms,color_500ms] bg-wt-surface"
         aria-label="The Wishing Tree"
       >
         <div className="relative mb-3 mt-2 flex items-start justify-center">
           <div className="flex items-center gap-2">
-            <h1 className="font-serif text-2xl font-normal text-[#415b49] dark:text-[#dbe8d6]" style={emerge(0)}>
+            <h1 className="font-serif text-2xl font-normal text-wt-heading" style={emerge(0)}>
               The Wishing Tree
             </h1>
             <Popover>
@@ -100,7 +100,7 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
                   <button
                     type="button"
                     aria-label="What is a wish?"
-                    className="mt-2.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-[#89958a]/35 text-[8px] font-medium text-[#89958a]/65 transition-colors hover:border-[#89958a]/65 hover:text-[#89958a] dark:border-[#9fb3a0]/35 dark:text-[#9fb3a0]/55 dark:hover:border-[#9fb3a0]/65 dark:hover:text-[#9fb3a0]"
+                    className="mt-2.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-wt-text/35 text-[8px] font-medium text-wt-text/65 transition-colors hover:border-wt-text/65 hover:text-wt-text dark:text-wt-text/55"
                   />
                 }
               >
@@ -119,7 +119,7 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
           </div>
 
           {/* Absolute so it doesn't shift the heading. */}
-          <div className="absolute right-0 top-1 flex overflow-hidden rounded border border-[#3d4f39]/20 dark:border-[#b8cdb0]/20">
+          <div className="absolute right-0 top-1 flex overflow-hidden rounded border border-wt-control/20">
             {(["tree", "list"] as const).map((mode) => (
               <button
                 key={mode}
@@ -130,10 +130,10 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
                 aria-pressed={viewMode === mode}
                 className={[
                   "px-2 py-1.5 transition-colors",
-                  mode === "list" ? "border-l border-[#3d4f39]/20 dark:border-[#b8cdb0]/20" : "",
+                  mode === "list" ? "border-l border-wt-control/20" : "",
                   viewMode === mode
-                    ? "bg-[#3d4f39]/10 text-[#3d4f39] dark:bg-[#b8cdb0]/10 dark:text-[#b8cdb0]"
-                    : "text-[#3d4f39]/45 hover:text-[#3d4f39]/70 dark:text-[#b8cdb0]/45 dark:hover:text-[#b8cdb0]/70",
+                    ? "bg-wt-control/10 text-wt-control"
+                    : "text-wt-control/45 hover:text-wt-control/70",
                 ].join(" ")}
               >
                 {mode === "tree" ? <TreePine className="size-3.5" /> : <LayoutList className="size-3.5" />}
@@ -142,7 +142,7 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
           </div>
         </div>
 
-        <p className="mb-1 font-serif text-xs leading-relaxed text-[#89958a] dark:text-[#9fb3a0]" style={emerge(1)}>
+        <p className="mb-1 font-serif text-xs leading-relaxed text-wt-text" style={emerge(1)}>
           A little space for what could be.
           <br />
           May our wishes grow together.
@@ -150,14 +150,14 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
 
         {query.isPending ? (
           <div className="flex h-[300px] items-center justify-center">
-            <p className="text-sm text-[#89958a] dark:text-[#9fb3a0]">Loading…</p>
+            <p className="text-sm text-wt-text">Loading…</p>
           </div>
         ) : query.isError ? (
           <p role="alert" className="py-8 text-sm text-destructive">
             Couldn&apos;t load your wishes.
           </p>
         ) : currentWishes.length === 0 ? (
-          <p className="py-8 text-sm text-[#89958a] dark:text-[#9fb3a0]">No wishes yet. Make one!</p>
+          <p className="py-8 text-sm text-wt-text">No wishes yet. Make one!</p>
         ) : viewMode === "tree" ? (
           <div style={emerge(3)}>
             <WishTree wishes={currentWishes} currentUserId={currentUserId} onStatusChange={markRecent} />
@@ -212,9 +212,7 @@ export function WishesContent({ currentUserId }: { currentUserId: string }) {
         )}
 
         {!query.isPending && !query.isError && (
-          <p className="text-xs text-[#89958a] dark:text-[#9fb3a0]">
-            {plural(activeCount, "wish", "es")} · growing together
-          </p>
+          <p className="text-xs text-wt-text">{plural(activeCount, "wish", "es")} · growing together</p>
         )}
       </section>
 
@@ -688,16 +686,16 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
 
   return (
     <div className="flex w-full flex-col gap-6">
-      <div className="w-full bg-[#f8f8ef] dark:bg-[#172820] px-4 py-8 text-center [transition:background_500ms,color_500ms]">
-        <h1 className="mb-3 mt-2 font-serif text-2xl font-normal text-[#415b49] dark:text-[#dbe8d6]" style={emerge(0)}>
+      <div className="w-full bg-wt-surface px-4 py-8 text-center [transition:background_500ms,color_500ms]">
+        <h1 className="mb-3 mt-2 font-serif text-2xl font-normal text-wt-heading" style={emerge(0)}>
           What are we wishing for?
         </h1>
-        <p className="font-serif text-xs leading-relaxed text-[#89958a] dark:text-[#9fb3a0]" style={emerge(1)}>
+        <p className="font-serif text-xs leading-relaxed text-wt-text" style={emerge(1)}>
           Explore what is alive in our community.
           <br />
           Perhaps there is a wish you can help bring to life.
         </p>
-        <p className="mt-1 text-xs text-[#89958a] dark:text-[#9fb3a0]" style={emerge(2)}>
+        <p className="mt-1 text-xs text-wt-text" style={emerge(2)}>
           {total === 0
             ? "No active wishes from other members yet."
             : `${plural(total, "active wish", "es")} from the community`}
