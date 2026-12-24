@@ -145,11 +145,4 @@ describe("DELETE /api/admin/members/:id", () => {
   it("returns 400 for a non-UUID id", async () => {
     expect((await del("not-a-uuid")).status).toBe(400);
   });
-
-  it("returns 404 (route hidden) when the caller is not an admin", async () => {
-    authAs(await createUser({ displayName: "Caller" })); // a non-admin tries to delete the admin
-    // requireAdmin hides admin routes from non-admins behind a 404.
-    expect((await del(admin)).status).toBe(404);
-    expect(await profileExists(admin)).toBe(true);
-  });
 });

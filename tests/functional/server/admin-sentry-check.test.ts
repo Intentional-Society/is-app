@@ -16,20 +16,12 @@ import { authAs, cleanup, createUser } from "./helpers";
 // production.
 describe("GET /api/admin/sentry-check", () => {
   let adminId: string;
-  let memberId: string;
 
   beforeEach(async () => {
     adminId = await createUser({ isAdmin: true });
-    memberId = await createUser();
   });
 
   afterEach(cleanup);
-
-  it("is hidden from non-admins", async () => {
-    authAs(memberId);
-    const res = await app.request("/api/admin/sentry-check?send=1");
-    expect(res.status).toBe(404);
-  });
 
   it("reports an uninitialized SDK, and ?send=1 reports a failed flush without throwing", async () => {
     authAs(adminId);

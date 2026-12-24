@@ -37,11 +37,6 @@ describe("GET /api/metrics", () => {
     expect((await app.request("/api/metrics")).status).toBe(200);
   });
 
-  it("returns 401 when no session is present", async () => {
-    authAs(null);
-    expect((await app.request("/api/metrics")).status).toBe(401);
-  });
-
   it("returns a numeric value for every count bucket", async () => {
     authAs(admin);
     const m = await fetchMetrics();

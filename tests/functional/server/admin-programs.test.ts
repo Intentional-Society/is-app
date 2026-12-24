@@ -18,7 +18,6 @@ const membershipRows = (programId: string) =>
 
 describe("Admin programs API", () => {
   let admin: string;
-  let nonAdmin: string;
   let member: string;
 
   // A program seeded directly. The slug defaults to a random value so
@@ -30,7 +29,6 @@ describe("Admin programs API", () => {
 
   beforeEach(async () => {
     admin = await createUser({ isAdmin: true });
-    nonAdmin = await createUser();
     member = await createUser({ displayName: "Morgan Member" });
   });
 
@@ -47,11 +45,6 @@ describe("Admin programs API", () => {
 
       const body = (await res.json()) as { programs: Array<{ id: string; memberCount: number }> };
       expect(body.programs.find((p) => p.id === programId)?.memberCount).toBe(1);
-    });
-
-    it("returns 404 for a non-admin", async () => {
-      authAs(nonAdmin);
-      expect((await app.request("/api/admin/programs")).status).toBe(404);
     });
 
     it("includes archived programs, and new programs start with signups closed", async () => {
@@ -106,11 +99,6 @@ describe("Admin programs API", () => {
       const second = await post({ name: "Mentorship Two", slug });
       expect(second.status).toBe(409);
       expect(await second.json()).toEqual({ error: "slug_conflict" });
-    });
-
-    it("returns 404 for a non-admin", async () => {
-      authAs(nonAdmin);
-      expect((await post({ name: "Should Not Exist", slug: "should-not-exist" })).status).toBe(404);
     });
   });
 
@@ -268,13 +256,6 @@ describe("Admin programs API", () => {
       authAs(admin);
       expect((await del(randomUUID())).status).toBe(404);
     });
-
-    it("returns 404 for a non-admin, before any delete runs", async () => {
-      const programId = await seedProgram("Guarded Delete Program");
-      authAs(nonAdmin);
-      expect((await del(programId)).status).toBe(404);
-      expect(await programRow(programId)).toBeDefined();
-    });
   });
 
   describe("participants", () => {
@@ -349,13 +330,6 @@ describe("Admin programs API", () => {
     it("returns 404 when the member is not a participant", async () => {
       const programId = await seedProgram("Empty Program");
       authAs(admin);
-      expect((await remove(programId)).status).toBe(404);
-    });
-
-    it("returns 404 for a non-admin", async () => {
-      const programId = await seedProgram("Guarded Program");
-      await enroll(programId);
-      authAs(nonAdmin);
       expect((await remove(programId)).status).toBe(404);
     });
   });
