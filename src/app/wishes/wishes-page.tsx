@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { useState } from "react";
 
+import { initials } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -737,14 +738,6 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
   );
 }
 
-const initialsOf = (name: string | null) =>
-  (name ?? "?")
-    .split(" ")
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-
 function DiscoverWishCard({
   wish,
   currentUserId,
@@ -766,7 +759,7 @@ function DiscoverWishCard({
         meta={
           <div className="flex items-center gap-1.5">
             <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-black/10 text-[10px] font-semibold dark:bg-white/10">
-              {initialsOf(wish.authorDisplayName)}
+              {initials(wish.authorDisplayName)}
             </span>
             <Link
               href={`/members/${wish.authorSlug ?? wish.authorId}#wishes`}

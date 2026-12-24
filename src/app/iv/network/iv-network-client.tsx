@@ -228,7 +228,8 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 <Avatar
                   name={selectedMember.displayName}
                   url={selectedMember.avatarUrl}
-                  className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-sm font-semibold text-muted-foreground"
+                  size="10"
+                  className="border border-border"
                 />
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{selectedMember.displayName ?? "IS Member"}</p>

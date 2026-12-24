@@ -121,12 +121,7 @@ function MemberRow({
   return (
     <li className="flex flex-col gap-3 rounded border border-border p-3">
       <div className="flex items-center gap-3">
-        <Avatar
-          name={member.displayName}
-          url={member.avatarUrl}
-          sizes="32px"
-          className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-medium text-muted-foreground"
-        />
+        <Avatar name={member.displayName} url={member.avatarUrl} sizes="32px" size="8" className="font-medium" />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="font-medium">{member.displayName ?? "(unnamed)"}</span>
           {member.location && <span className="text-sm text-muted-foreground">{member.location}</span>}

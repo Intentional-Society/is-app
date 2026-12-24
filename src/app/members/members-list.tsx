@@ -28,7 +28,7 @@ function MemberCard({ member }: { member: MemberSummary }) {
         name={member.displayName}
         url={member.avatarUrl}
         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 256px"
-        className="flex aspect-square w-full items-center justify-center overflow-hidden bg-muted text-2xl font-semibold text-muted-foreground"
+        size="fill"
       />
       <div className="flex flex-col gap-1 p-4">
         <span className="font-semibold">{member.displayName}</span>
@@ -47,12 +47,7 @@ function MemberRow({ member }: { member: MemberSummary }) {
       prefetch={false}
       className="flex items-center gap-3 rounded-sm border border-border px-4 py-2 hover:bg-muted/50 transition-colors"
     >
-      <Avatar
-        name={member.displayName}
-        url={member.avatarUrl}
-        sizes="40px"
-        className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-semibold text-muted-foreground"
-      />
+      <Avatar name={member.displayName} url={member.avatarUrl} sizes="40px" size="10" />
       <div className="flex min-w-0 flex-1 items-center gap-4">
         <span className="shrink-0 font-semibold">{member.displayName}</span>
         {member.location && (

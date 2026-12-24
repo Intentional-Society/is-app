@@ -100,11 +100,7 @@ export function CommentsThread({
               <li key={comment.id} className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Avatar
-                      name={comment.author.displayName}
-                      url={comment.author.avatarUrl}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-                    />
+                    <Avatar name={comment.author.displayName} url={comment.author.avatarUrl} size="6" />
                     <Link
                       href={`/members/${comment.author.slug ?? comment.author.id}`}
                       className="text-xs font-semibold hover:underline"

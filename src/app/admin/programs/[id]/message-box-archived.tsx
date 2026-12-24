@@ -151,11 +151,7 @@ function ArchivedItem({
   return (
     <li className="flex flex-col gap-1 rounded bg-background p-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Avatar
-          name={message.author.displayName}
-          url={message.author.avatarUrl}
-          className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-        />
+        <Avatar name={message.author.displayName} url={message.author.avatarUrl} size="6" />
         <span className="font-medium">{message.author.displayName ?? "Member"}</span>
         <span className="whitespace-nowrap text-xs text-muted-foreground">
           sent <LocalTime iso={message.createdAt} withTime /> · archived <LocalTime iso={message.archivedAt} withTime />

@@ -16,6 +16,7 @@ import { createContext, useContext } from "react";
 import { Avatar } from "@/components/avatar";
 import type { RelationSubgraph } from "@/lib/api-types";
 import { isRelationValue } from "@/lib/relation-value";
+import { cn } from "@/lib/utils";
 
 import type { RelatingTarget } from "./relating-dialog";
 import { DIM_KEEP, EDGE_LABEL_Z } from "./web-graph-selection";
@@ -41,6 +42,9 @@ export type EdgeData = {
 // make edges read as center-to-center lines.
 const HANDLE_STYLE = { opacity: 0, top: "50%", pointerEvents: "none" as const };
 
+// 1.18× the regular size-12, which no Tailwind spacing step matches.
+const EMPHASIZED_SIZE = "size-[3.54rem]";
+
 // See WebGraphCanvasProps for what each field means.
 export type NodeInteraction = {
   litNodeIds: ReadonlySet<string>;
@@ -59,8 +63,6 @@ function MemberNode({ id, data }: NodeProps<Node<MemberNodeData>>) {
   const isDimmed = selection?.dimUnlit === true && !selection.litNodeIds.has(id);
   const onLitPath = selection?.litNodeIds.has(id) === true;
   const borderClass = onLitPath ? "border-success" : data.emphasized ? "border-primary" : "border-border";
-  // 1.18× the regular h-12, which no Tailwind spacing step matches.
-  const sizeClass = data.emphasized ? "h-[3.54rem] w-[3.54rem]" : "h-12 w-12";
   return (
     // Only the Avatar takes clicks; the name and the corners around the round
     // avatar are inert.
@@ -72,7 +74,12 @@ function MemberNode({ id, data }: NodeProps<Node<MemberNodeData>>) {
         <Avatar
           name={data.displayName}
           url={data.avatarUrl}
-          className={`pointer-events-auto flex cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 [clip-path:circle()] ${sizeClass} ${borderClass} bg-muted text-base font-semibold text-muted-foreground`}
+          size="12"
+          className={cn(
+            "pointer-events-auto cursor-pointer border-2 [clip-path:circle()]",
+            data.emphasized && EMPHASIZED_SIZE,
+            borderClass,
+          )}
         />
         {/* A canvas-colored wash over the opaque avatar, so dimming never shows
             the edges behind it. */}

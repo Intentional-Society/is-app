@@ -199,11 +199,7 @@ export function IVAdminPanel({
                       className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <Avatar
-                          name={member.displayName}
-                          url={member.avatarUrl}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground"
-                        />
+                        <Avatar name={member.displayName} url={member.avatarUrl} size="8" className="text-xs" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <Link

@@ -89,7 +89,8 @@ function ProgramCard({
                   name={member.displayName}
                   url={member.avatarUrl}
                   sizes="28px"
-                  className="flex h-full w-full items-center justify-center overflow-hidden rounded-full text-[10px] font-semibold text-muted-foreground"
+                  size="6"
+                  className="size-full bg-transparent"
                 />
               </div>
             ))}

@@ -106,7 +106,8 @@ export function IntentionsCloud({ intentions }: { intentions: Intention[] }) {
                 name={item.displayName}
                 url={item.avatarUrl}
                 sizes="24px"
-                className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-[0.65rem] font-semibold text-muted-foreground [clip-path:circle()]"
+                size="6"
+                className="border border-border text-[0.65rem] [clip-path:circle()]"
               />
               <span className="flex min-w-0 flex-col leading-tight">
                 <span className={isHovered ? "max-w-[16rem] whitespace-normal" : "max-w-[9rem] truncate"}>

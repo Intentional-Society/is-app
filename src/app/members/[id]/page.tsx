@@ -76,7 +76,8 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
             url={profile.avatarUrl}
             sizes="304px"
             priority
-            className="flex aspect-square w-full max-w-[19rem] items-center justify-center overflow-hidden rounded-sm bg-muted text-5xl font-semibold text-muted-foreground"
+            size="fill"
+            className="max-w-[19rem] rounded-sm text-5xl"
           />
         ) : (
           // Photo + mini-map as one unit: stacked on phones, side-by-side on
@@ -90,7 +91,8 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
               priority
               // Square, the exact size of the mini-map: same sizing as the map's
               // column (aspect-square w-full, capped at max-w-[19rem]).
-              className="flex aspect-square w-full max-w-[19rem] items-center justify-center overflow-hidden rounded-sm bg-muted text-5xl font-semibold text-muted-foreground sm:flex-1"
+              size="fill"
+              className="max-w-[19rem] rounded-sm text-5xl sm:flex-1"
             />
             {/* Column capped narrow so the mini-map reads as a header accent, not its focus. */}
             <div className="flex w-full max-w-[19rem] flex-col gap-3 sm:flex-1">

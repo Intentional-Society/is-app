@@ -193,11 +193,7 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
             <X className="h-4 w-4" />
           </Dialog.Close>
           <div className="flex items-center gap-2 pr-8">
-            <Avatar
-              name={target?.displayName ?? null}
-              url={target?.avatarUrl ?? null}
-              className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-semibold text-muted-foreground"
-            />
+            <Avatar name={target?.displayName ?? null} url={target?.avatarUrl ?? null} size="8" />
             <Dialog.Title className="font-heading text-base font-medium">
               Who is <span className="font-semibold">{target?.displayName ?? "this member"}</span> to you?
             </Dialog.Title>

@@ -233,11 +233,7 @@ function MessageItem({
   return (
     <li className="flex flex-col gap-1 rounded bg-background p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <Avatar
-          name={message.author.displayName}
-          url={message.author.avatarUrl}
-          className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-        />
+        <Avatar name={message.author.displayName} url={message.author.avatarUrl} size="6" />
         <Link href={href} className="whitespace-nowrap font-medium hover:underline">
           {message.author.displayName ?? "Member"}
         </Link>

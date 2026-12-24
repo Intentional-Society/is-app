@@ -279,11 +279,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
           <ul className="flex flex-col gap-2">
             {program.participants.map((p) => (
               <li key={p.id} className="flex items-center gap-3 rounded border border-border p-2 text-sm">
-                <Avatar
-                  name={p.displayName}
-                  url={p.avatarUrl}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-                />
+                <Avatar name={p.displayName} url={p.avatarUrl} size="6" />
                 <span>{p.displayName ?? "—"}</span>
                 <Button
                   type="button"

@@ -93,11 +93,7 @@ export function MemberTypeahead({
                       setOpen(false);
                     }}
                   >
-                    <Avatar
-                      name={m.displayName}
-                      url={m.avatarUrl}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-                    />
+                    <Avatar name={m.displayName} url={m.avatarUrl} size="6" />
                     <span className="flex flex-col">
                       <span className="text-sm font-semibold">{m.displayName ?? "—"}</span>
                       {m.location && <span className="text-xs text-muted-foreground">{m.location}</span>}

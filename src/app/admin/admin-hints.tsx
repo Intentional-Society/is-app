@@ -143,11 +143,7 @@ export function AdminHints() {
 function HintParty({ profile }: { profile: HintProfile }) {
   return (
     <span className="flex items-center gap-1.5">
-      <Avatar
-        name={profile.displayName}
-        url={profile.avatarUrl}
-        className="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[9px] font-semibold text-muted-foreground"
-      />
+      <Avatar name={profile.displayName} url={profile.avatarUrl} size="5" />
       <span>{profile.displayName ?? "—"}</span>
     </span>
   );

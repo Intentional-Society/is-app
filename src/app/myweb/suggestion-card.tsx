@@ -90,11 +90,7 @@ export function SuggestionCard({
       }`}
     >
       {reason && <ReasonIndicator text={reason} />}
-      <Avatar
-        name={candidate.displayName}
-        url={candidate.avatarUrl}
-        className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-base font-semibold text-muted-foreground"
-      />
+      <Avatar name={candidate.displayName} url={candidate.avatarUrl} size="12" />
       <span className="line-clamp-1 text-sm font-semibold">{candidate.displayName ?? "—"}</span>
       {candidate.location && <span className="line-clamp-1 text-xs text-muted-foreground">{candidate.location}</span>}
     </article>
