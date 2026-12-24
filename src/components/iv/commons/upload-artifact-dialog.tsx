@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import { IV_DOCUMENT_TYPES, type IVDocumentDetail, type IVDocumentType, type IVEntitySummary } from "@/lib/iv/types";
+import { trackedFetch } from "@/lib/pending-writes";
 import { readJson } from "@/lib/read-json";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -60,6 +61,9 @@ export function UploadArtifactDialog({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [allowedEntityIds, setAllowedEntityIds] = useState<string[]>([]);
   const [taggedEntityIds, setTaggedEntityIds] = useState<string[]>([]);
+  // The document, once made, while its file still hasn't uploaded: a retry updates
+  // it rather than making a second one.
+  const [awaitingFile, setAwaitingFile] = useState<IVDocumentDetail | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,7 +76,18 @@ export function UploadArtifactDialog({
     setSelectedFile(null);
     setAllowedEntityIds([]);
     setTaggedEntityIds([]);
+    setAwaitingFile(null);
     setError(null);
+  };
+
+  const close = () => {
+    setOpen(false);
+    setError(null);
+    // The document stays, without its file. Whatever is written next is a new one.
+    if (awaitingFile) {
+      resetForm();
+      void queryClient.invalidateQueries({ queryKey: ["iv", "commons"] });
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -91,35 +106,39 @@ export function UploadArtifactDialog({
     setError(null);
 
     try {
-      const created = await readJson(
-        await apiClient.api.iv.commons.$post({
-          json: {
-            title: trimmedTitle,
-            docType,
-            markdownContent,
-            externalUrl: externalUrl.trim() || null,
-            access: { audience: visibility, ...(visibility === "entities" ? { entityIds: allowedEntityIds } : {}) },
-            taggedEntityIds,
-          },
-        }),
+      const json = {
+        title: trimmedTitle,
+        docType,
+        markdownContent,
+        externalUrl: externalUrl.trim() || null,
+        access: { audience: visibility, ...(visibility === "entities" ? { entityIds: allowedEntityIds } : {}) },
+        taggedEntityIds,
+      };
+      const commons = apiClient.api.iv.commons;
+      const saved = await readJson(
+        await (awaitingFile
+          ? commons[":slug"].$patch({ param: { slug: awaitingFile.slug }, json })
+          : commons.$post({ json })),
         "Failed to create Learning Commons artifact",
       );
-
-      let finalDoc = created.document;
+      let finalDoc = saved.document;
 
       if (selectedFile) {
+        setAwaitingFile(finalDoc);
         const formData = new FormData();
         formData.append("file", selectedFile);
-        const uploadRes = await fetch(`/api/iv/commons/${encodeURIComponent(created.document.slug)}/file`, {
+        const uploadRes = await trackedFetch(`/api/iv/commons/${encodeURIComponent(finalDoc.slug)}/file`, {
           method: "POST",
           body: formData,
         });
-        if (!uploadRes.ok) {
-          const body = (await uploadRes.json().catch(() => null)) as { error?: string } | null;
+        const body = (await uploadRes.json().catch(() => null)) as {
+          document?: IVDocumentDetail;
+          error?: string;
+        } | null;
+        if (!uploadRes.ok || !body?.document) {
           throw new Error(body?.error || "Artifact created, but file upload failed.");
         }
-        const uploaded = (await uploadRes.json()) as { document: IVDocumentDetail };
-        finalDoc = uploaded.document;
+        finalDoc = body.document;
       }
 
       await queryClient.invalidateQueries({ queryKey: ["iv", "commons"] });
@@ -135,13 +154,7 @@ export function UploadArtifactDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (!nextOpen) setError(null);
-      }}
-    >
+    <Dialog open={open} onOpenChange={(nextOpen) => (nextOpen ? setOpen(true) : close())}>
       <DialogTrigger render={<Button variant="secondary" />}>{triggerLabel}</DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
@@ -279,7 +292,7 @@ export function UploadArtifactDialog({
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
 
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={submitting}>
+            <Button type="button" variant="ghost" onClick={close} disabled={submitting}>
               Cancel
             </Button>
             <Button type="submit" variant="secondary" disabled={submitting}>
