@@ -12,5 +12,5 @@ export function formatMoney(value: number, currency?: string | null, { cents = f
   }
 }
 
-// An amount as the ledger stores it: digits, with up to two decimal places.
-export const isAmount = (value: string): boolean => /^\d+(\.\d{1,2})?$/.test(value.trim());
+// An amount as the ledger stores it, numeric(14, 2).
+export const isAmount = (value: string): boolean => /^\d{1,12}(\.\d{1,2})?$/.test(value.trim());

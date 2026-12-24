@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import { CirclePackingMap } from "@/components/iv/circle-packing-map";
 import { TreasuryFlowBreakdown } from "@/components/iv/treasury/treasury-flow-breakdown";
-import { formatMoney } from "@/lib/iv/money";
+import { formatMoney, isAmount } from "@/lib/iv/money";
 import type { IVEntitySummary } from "@/lib/iv/types";
 
 it("formats whole amounts, cents, and currencies Intl doesn't know", () => {
@@ -58,4 +58,9 @@ it("shows a fund's total in the fund's own currency on the dashboard map", () =>
   render(<CirclePackingMap entities={[fund]} />);
   fireEvent.mouseEnter(screen.getByRole("link", { name: /Euro Fund/ }));
   expect(screen.getByText(/€9,000 committed/)).toBeInTheDocument();
+});
+
+it("takes only amounts the ledger's column can hold", () => {
+  expect(["0", "15000", "12.5", " 7.25 ", "999999999999.99"].filter((amount) => !isAmount(amount))).toEqual([]);
+  expect(["", "-1", "1.234", "1,000", "1e3", "1000000000000"].filter(isAmount)).toEqual([]);
 });
