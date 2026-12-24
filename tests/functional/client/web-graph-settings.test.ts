@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseStoredSpacing, SPACING_MAX, SPACING_MIN } from "@/app/myweb/query-keys";
+import { parseStoredSpacing, SPACING_MAX, SPACING_MIN } from "@/app/myweb/web-graph-settings";
 
 describe("parseStoredSpacing", () => {
   it("accepts an in-range multiplier", () => {

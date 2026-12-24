@@ -1,97 +1,21 @@
 import type { Edge, Node } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 
-import {
-  decorateEdges,
-  decorateNodes,
-  edgeEndpoints,
-  edgeId,
-  HOVER_EDGE_Z,
-  HOVER_NODE_Z,
-  pathToCenter,
-  SELECTION_EDGE_Z,
-  SELECTION_NODE_Z,
-  shortestPathTree,
-} from "@/app/myweb/web-graph-selection";
+import { decorateEdges, decorateNodes, edgeStrokeOpacity, edgeStrokeWidth, Z } from "@/components/web-graph/look";
 
-const edge = (relatorId: string, relateeId: string) => ({ relatorId, relateeId });
-
-describe("edgeId / edgeEndpoints", () => {
-  it("stamps direction into the id and splits it back out", () => {
-    expect(edgeId("alice", "bob")).toBe("alice->bob");
-    expect(edgeEndpoints("alice->bob")).toEqual(["alice", "bob"]);
+describe("edge visual encoding", () => {
+  it("maps relation strength 1..4 to increasing stroke width", () => {
+    expect(edgeStrokeWidth(1)).toBe(2.75);
+    expect(edgeStrokeWidth(2)).toBe(4);
+    expect(edgeStrokeWidth(3)).toBe(5.25);
+    expect(edgeStrokeWidth(4)).toBe(6.5);
   });
 
-  it("round-trips a constructed id", () => {
-    const [relator, relatee] = edgeEndpoints(edgeId("u-1", "u-2"));
-    expect([relator, relatee]).toEqual(["u-1", "u-2"]);
-  });
-});
-
-describe("shortestPathTree", () => {
-  it("roots the center at null", () => {
-    expect(shortestPathTree([], "C").get("C")).toBeNull();
-  });
-
-  it("builds parent pointers along a linear chain", () => {
-    // C — A — B
-    const tree = shortestPathTree([edge("C", "A"), edge("A", "B")], "C");
-    expect(tree.get("A")).toBe("C");
-    expect(tree.get("B")).toBe("A");
-  });
-
-  it("treats edges as undirected (a relatee can still be the center's child)", () => {
-    // Edge stored relatee→relator still links both ways.
-    expect(shortestPathTree([edge("A", "C")], "C").get("A")).toBe("C");
-  });
-
-  it("omits nodes unreachable from the center", () => {
-    const tree = shortestPathTree([edge("C", "A"), edge("X", "Y")], "C");
-    expect(tree.has("X")).toBe(false);
-    expect(tree.has("Y")).toBe(false);
-  });
-
-  it("picks the route BFS reaches first when a node has two paths", () => {
-    // C—A, C—B, A—Z, B—Z: Z is reachable via A or B; A is enqueued first.
-    const tree = shortestPathTree([edge("C", "A"), edge("C", "B"), edge("A", "Z"), edge("B", "Z")], "C");
-    expect(tree.get("Z")).toBe("A");
-  });
-});
-
-describe("pathToCenter", () => {
-  // Parent map for the chain C — A — B (selecting B walks B→A→C).
-  const parents = new Map<string, string | null>([
-    ["C", null],
-    ["A", "C"],
-    ["B", "A"],
-  ]);
-
-  it("returns empty sets when nothing is selected", () => {
-    const { pathNodeIds, pathEdgeIds } = pathToCenter(null, parents);
-    expect(pathNodeIds.size).toBe(0);
-    expect(pathEdgeIds.size).toBe(0);
-  });
-
-  it("walks the selected node back to the center", () => {
-    const { pathNodeIds, pathEdgeIds } = pathToCenter("B", parents);
-    expect([...pathNodeIds].sort()).toEqual(["A", "B", "C"]);
-    // Each hop is stamped both ways so set-membership finds the real direction.
-    expect(pathEdgeIds.has("A->B")).toBe(true);
-    expect(pathEdgeIds.has("B->A")).toBe(true);
-    expect(pathEdgeIds.has("C->A")).toBe(true);
-    expect(pathEdgeIds.has("A->C")).toBe(true);
-  });
-
-  it("lights only the node itself when the center is selected", () => {
-    const { pathNodeIds, pathEdgeIds } = pathToCenter("C", parents);
-    expect([...pathNodeIds]).toEqual(["C"]);
-    expect(pathEdgeIds.size).toBe(0);
-  });
-
-  it("lights only the node itself when it is unreachable", () => {
-    const { pathNodeIds, pathEdgeIds } = pathToCenter("ghost", parents);
-    expect([...pathNodeIds]).toEqual(["ghost"]);
-    expect(pathEdgeIds.size).toBe(0);
+  it("maps relation strength 1..4 to a 0.4–0.8 opacity ramp", () => {
+    expect(edgeStrokeOpacity(1)).toBeCloseTo(0.4);
+    expect(edgeStrokeOpacity(2)).toBeCloseTo(0.5333, 3);
+    expect(edgeStrokeOpacity(3)).toBeCloseTo(0.6667, 3);
+    expect(edgeStrokeOpacity(4)).toBeCloseTo(0.8);
   });
 });
 
@@ -123,7 +47,7 @@ describe("decorateEdges", () => {
       hoverEdgeId: null,
     });
     expect(out[0].style?.stroke).toBe("var(--color-success)");
-    expect(out[0].zIndex).toBe(SELECTION_EDGE_Z);
+    expect(out[0].zIndex).toBe(Z.litEdge);
     expect(out[1].style?.stroke).toContain("color-mix");
     expect(out[1].zIndex).toBeUndefined();
   });
@@ -170,7 +94,7 @@ describe("decorateEdges", () => {
       edgesClickable: false,
       hoverEdgeId: "h",
     });
-    expect(out[0].zIndex).toBe(HOVER_EDGE_Z);
+    expect(out[0].zIndex).toBe(Z.hoverEdge);
     expect(out[0].style?.stroke).toBeUndefined(); // hover reveals, never recolors
     expect(out[1].zIndex).toBeUndefined();
   });
@@ -182,9 +106,9 @@ describe("decorateEdges", () => {
       edgesClickable: false,
       hoverEdgeId: "on",
     });
-    // Keeps the lit green stroke but rides the hover tier, not SELECTION_EDGE_Z.
+    // Keeps the lit green stroke but rides the hover tier, not Z.litEdge.
     expect(out[0].style?.stroke).toBe("var(--color-success)");
-    expect(out[0].zIndex).toBe(HOVER_EDGE_Z);
+    expect(out[0].zIndex).toBe(Z.hoverEdge);
   });
 });
 
@@ -199,7 +123,7 @@ describe("decorateNodes", () => {
   it("lifts lit nodes and leaves the rest untouched", () => {
     const offPath = mk("b");
     const out = decorateNodes([mk("a"), offPath], { litNodeIds: new Set(["a"]), hoverNodeIds: new Set() });
-    expect(out[0].zIndex).toBe(SELECTION_NODE_Z);
+    expect(out[0].zIndex).toBe(Z.litNode);
     expect(out[1]).toBe(offPath);
     expect(out[1].zIndex).toBeUndefined();
   });
@@ -209,13 +133,13 @@ describe("decorateNodes", () => {
       litNodeIds: new Set(["lit"]),
       hoverNodeIds: new Set(["h"]),
     });
-    expect(out[0].zIndex).toBe(HOVER_NODE_Z);
-    expect(out[1].zIndex).toBe(SELECTION_NODE_Z);
+    expect(out[0].zIndex).toBe(Z.hoverNode);
+    expect(out[1].zIndex).toBe(Z.litNode);
     expect(out[2].zIndex).toBeUndefined();
   });
 
   it("gives hover precedence when a node is both lit and hovered", () => {
     const out = decorateNodes([mk("a")], { litNodeIds: new Set(["a"]), hoverNodeIds: new Set(["a"]) });
-    expect(out[0].zIndex).toBe(HOVER_NODE_Z);
+    expect(out[0].zIndex).toBe(Z.hoverNode);
   });
 });

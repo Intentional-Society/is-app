@@ -222,12 +222,28 @@ The graph is rendered with `react-flow` — chosen for native React integration,
 
 Hint rows (`value IS NULL`) are filtered out of the visualization. They live on the suggestion feed instead.
 
-**Click behavior** (same in both modes):
+**Click behavior** (same in both modes): a click selects, and a second step acts, so exploring never opens anything by accident.
 
-- **Edge (relation) click** — opens the relating dialog pre-filled with the current value. Same dialog component as the suggestion-feed relating flow; selecting a new 1–4 updates `value` and re-renders. Outside-click cancels with no change.
-- **Node (person) click** — navigates to that person's profile page.
+- **Edge (relation)** — the first click keeps the relation's number and both names on screen. A second click, or a click on the number, opens the relating dialog pre-filled with the current value, for your own relations only. It is the suggestion feed's dialog; choosing a new 1–4 updates `value` and re-renders.
+- **Node (person)** — a click lights the shortest path from them back to you and dims the rest. A double click opens their profile.
 
 **Small-N rendering.** A brand-new member's first graph has 1–3 nodes (themselves, their inviter, maybe a confirmed hint or two). The graph component must render gracefully at these sizes — a single node should look intentional. Test cases at N = 1, 2, 3 are part of the implementation acceptance criteria.
+
+#### Changing the map
+
+The profile mini-map, the `/myweb` graph and the IV network maps share one canvas in `src/components/web-graph/`. Each kind of change has one file:
+
+| To change                                                                    | Edit                                     |
+| ---------------------------------------------------------------------------- | ---------------------------------------- |
+| Line weights, colours, dimming, the emphasized size, what is drawn over what | `components/web-graph/look.ts`           |
+| The markup of a member or of an edge's number                                | `components/web-graph/renderers.tsx`     |
+| How the layout behaves: repulsion, link lengths, how long it settles         | `components/web-graph/forces.ts`         |
+| Where nodes start before the layout runs                                     | `components/web-graph/seed.ts`           |
+| Spacing and margins once it has settled                                      | `components/web-graph/framing.ts`        |
+| What hovering and clicking do on `/myweb`                                    | `app/myweb/use-web-graph-interaction.ts` |
+| The controls' stored settings and defaults on `/myweb`                       | `app/myweb/web-graph-settings.ts`        |
+
+`web-graph-canvas.tsx` ties them together. A page passes it a subgraph, a framing, and a `Highlight` saying what stands out; what a click means is the page's decision.
 
 Whole-network views are out of scope at MVP. The data model permits them — anyone with a reason to (e.g. James working on community design) can construct one — but the app surface doesn't promote them.
 

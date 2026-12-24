@@ -55,8 +55,8 @@ vi.mock("@/lib/api", () => ({
   apiClient: { api: { relations: { subgraph: { $get: vi.fn() } } } },
 }));
 
-import { DEFAULT_SPACING, SPACING_STORAGE_KEY, VIEW_STORAGE_KEY } from "@/app/myweb/query-keys";
 import { WebGraph } from "@/app/myweb/web-graph";
+import { SPACING_STORAGE_KEY, VIEW_STORAGE_KEY } from "@/app/myweb/web-graph-settings";
 import { apiClient } from "@/lib/api";
 
 import { renderWithQuery, reply } from "./helpers";
@@ -113,10 +113,11 @@ describe("WebGraph — data states", () => {
 });
 
 describe("WebGraph — view persistence", () => {
-  it("writes the current view to localStorage on mount", async () => {
-    $get.mockResolvedValue(reply(emptyWeb));
+  it("stores nothing until the member chooses, so a new default can reach them", async () => {
+    $get.mockResolvedValue(reply(populatedWeb));
     renderGraph();
-    await waitFor(() => expect(localStorage.getItem(VIEW_STORAGE_KEY)).toBe(JSON.stringify({ hops: 2 })));
+    await screen.findByRole("slider");
+    expect(localStorage).toHaveLength(0);
   });
 
   it("restores a stored non-default view and fetches with it", async () => {
@@ -154,13 +155,6 @@ describe("WebGraph — Edit/Done toggle", () => {
 });
 
 describe("WebGraph — spacing slider", () => {
-  it("persists the default spacing on mount", async () => {
-    $get.mockResolvedValue(reply(populatedWeb));
-    renderGraph();
-    await screen.findByRole("slider"); // controls render once data lands
-    await waitFor(() => expect(localStorage.getItem(SPACING_STORAGE_KEY)).toBe(JSON.stringify(DEFAULT_SPACING)));
-  });
-
   it("restores a stored spacing onto the slider", async () => {
     localStorage.setItem(SPACING_STORAGE_KEY, JSON.stringify(1.1));
     $get.mockResolvedValue(reply(populatedWeb));

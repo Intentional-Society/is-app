@@ -6,24 +6,18 @@ import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { ivPortalKey } from "@/app/iv/query-keys";
-import type { FitPadding } from "@/app/myweb/use-web-graph-simulation";
-import { WebGraphCanvas, type WebGraphCanvasSubgraph } from "@/app/myweb/web-graph-canvas";
-import { computeNormalization, type Normalize } from "@/app/myweb/web-graph-layout";
 import { ErrorText } from "@/components/error-text";
+import { MINI_MAP_FRAMING } from "@/components/web-graph/framing";
+import { CANVAS_SURFACE } from "@/components/web-graph/look";
+import { WebGraphCanvas, type WebGraphSubgraph } from "@/components/web-graph/web-graph-canvas";
 import { apiClient } from "@/lib/api";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 import { memberHref } from "@/lib/member-href";
 import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
+import { cn } from "@/lib/utils";
 
-const MINI_MAP_FIT_PADDING: FitPadding = "5.4%";
-const MINI_MAP_NORMALIZATION_TARGET = 280;
-const miniMapNormalize: Normalize = (points) => computeNormalization(points, MINI_MAP_NORMALIZATION_TARGET);
-
-const EMPTY_SET: ReadonlySet<string> = new Set();
-
-const BOX_CLASS =
-  "h-72 w-full overflow-hidden rounded-lg border border-border bg-canvas [--xy-background-color:var(--color-canvas)]";
+const BOX_CLASS = cn("h-72 w-full rounded-lg", CANVAS_SURFACE);
 
 export function NetworkMiniMapWidget({ widget, context }: IVWidgetProps<"network_mini_map">) {
   const router = useRouter();
@@ -41,7 +35,7 @@ export function NetworkMiniMapWidget({ widget, context }: IVWidgetProps<"network
       ),
   });
 
-  const subgraph = useMemo<WebGraphCanvasSubgraph | null>(() => {
+  const subgraph = useMemo<WebGraphSubgraph | null>(() => {
     if (!data || data.nodes.length === 0) return null;
     const limitedNodes =
       typeof maxNodes === "number" && maxNodes > 0 && data.nodes.length > maxNodes
@@ -61,15 +55,9 @@ export function NetworkMiniMapWidget({ widget, context }: IVWidgetProps<"network
     };
   }, [data, maxNodes]);
 
-  const labeledNodeIds = useMemo(() => new Set((subgraph?.nodes ?? []).map((n) => n.id)), [subgraph?.nodes]);
-  const viewerCueNodeId = useMemo(
-    () => (subgraph?.nodes.some((n) => n.id === subgraph.viewerId) ? subgraph.viewerId : null),
-    [subgraph],
-  );
-
   if (isError) {
     return (
-      <div className={`${BOX_CLASS} flex items-center justify-center p-4`}>
+      <div className={cn(BOX_CLASS, "flex items-center justify-center p-4")}>
         <ErrorText>Couldn&apos;t load the network mini-map.</ErrorText>
       </div>
     );
@@ -77,7 +65,7 @@ export function NetworkMiniMapWidget({ widget, context }: IVWidgetProps<"network
 
   if (isPending) {
     return (
-      <div className={`${BOX_CLASS} flex items-center justify-center p-4`}>
+      <div className={cn(BOX_CLASS, "flex items-center justify-center p-4")}>
         <p className="text-sm text-muted-foreground">Loading network mini-map…</p>
       </div>
     );
@@ -86,7 +74,7 @@ export function NetworkMiniMapWidget({ widget, context }: IVWidgetProps<"network
   if (!subgraph) {
     return (
       <div className="flex flex-col gap-2">
-        <div className={`${BOX_CLASS} flex items-center justify-center p-4`}>
+        <div className={cn(BOX_CLASS, "flex items-center justify-center p-4")}>
           <p className="text-sm text-muted-foreground">No members in this space yet to map.</p>
         </div>
         <div className="flex justify-end">
@@ -107,18 +95,10 @@ export function NetworkMiniMapWidget({ widget, context }: IVWidgetProps<"network
       >
         <WebGraphCanvas
           subgraph={subgraph}
-          litNodeIds={EMPTY_SET}
-          litEdgeIds={EMPTY_SET}
-          dimUnlit={false}
-          labeledNodeIds={labeledNodeIds}
-          selectedNodeId={null}
-          viewerCueNodeId={viewerCueNodeId}
+          framing={MINI_MAP_FRAMING}
+          viewerAsYou
           interactive={false}
-          fitViewPadding={MINI_MAP_FIT_PADDING}
-          normalize={miniMapNormalize}
-          onNodeClick={(_event, node) => {
-            router.push(memberHref(node.data));
-          }}
+          onNodeClick={(_event, node) => router.push(memberHref(node.data))}
         />
       </div>
       <div className="flex items-center justify-between text-xs text-muted-foreground">

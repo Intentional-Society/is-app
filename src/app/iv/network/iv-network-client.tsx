@@ -7,12 +7,18 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { ivPortalKey } from "@/app/iv/query-keys";
-import { WebGraphCanvas, type WebGraphCanvasSubgraph } from "@/app/myweb/web-graph-canvas";
-import { computeNeighborNormalization, NEIGHBOR_GAP_BASE, type Normalize } from "@/app/myweb/web-graph-layout";
-import { edgeId } from "@/app/myweb/web-graph-selection";
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
+import { exploreFraming } from "@/components/web-graph/framing";
+import { CANVAS_SURFACE } from "@/components/web-graph/look";
+import { edgeId } from "@/components/web-graph/traversal";
+import {
+  type Highlight,
+  NO_HIGHLIGHT,
+  WebGraphCanvas,
+  type WebGraphSubgraph,
+} from "@/components/web-graph/web-graph-canvas";
 import { apiClient } from "@/lib/api";
 import type { IVNetworkGraph } from "@/lib/iv/types";
 import { memberHref } from "@/lib/member-href";
@@ -20,7 +26,10 @@ import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
 
-const networkNormalize: Normalize = (points) => computeNeighborNormalization(points, 0.9 * NEIGHBOR_GAP_BASE);
+const FRAMING = exploreFraming();
+
+// Past this many members, only the focused ones keep their names.
+const MAX_NODES_ALL_LABELED = 30;
 
 function entityHref(entityType: string, slug: string): `/iv/funds/${string}` | `/iv/ventures/${string}` {
   return entityType === "fund" ? `/iv/funds/${slug}` : `/iv/ventures/${slug}`;
@@ -53,7 +62,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
     [graph.entities, selectedEntityId],
   );
 
-  const subgraph = useMemo<WebGraphCanvasSubgraph | null>(() => {
+  const subgraph = useMemo<WebGraphSubgraph | null>(() => {
     if (graph.nodes.length === 0) return null;
     const viewerInGraph = graph.nodes.some((n) => n.id === graph.viewerId);
     const rootId = graph.nodes.some((n) => n.id === graph.rootId) ? graph.rootId : graph.nodes[0].id;
@@ -67,32 +76,26 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
     };
   }, [graph]);
 
-  const { litNodeIds, litEdgeIds } = useMemo(() => {
-    const nodes = new Set<string>();
-    const edges = new Set<string>();
-    if (!focusNodeId) return { litNodeIds: nodes, litEdgeIds: edges };
-    nodes.add(focusNodeId);
-    for (const e of graph.edges) {
-      if (e.relatorId === focusNodeId || e.relateeId === focusNodeId) {
-        nodes.add(e.relatorId);
-        nodes.add(e.relateeId);
-        edges.add(edgeId(e.relatorId, e.relateeId));
-      }
-    }
-    return { litNodeIds: nodes, litEdgeIds: edges };
-  }, [focusNodeId, graph.edges]);
-
-  const labeledNodeIds = useMemo(() => {
-    if (graph.nodes.length <= 30) {
-      return new Set(graph.nodes.map((n) => n.id));
-    }
-    const labels = new Set<string>(litNodeIds);
-    if (subgraph) {
-      labels.add(subgraph.rootId);
-      if (subgraph.emphasizedNodeId) labels.add(subgraph.emphasizedNodeId);
-    }
-    return labels;
-  }, [graph.nodes, litNodeIds, subgraph]);
+  // The focused member and everyone they are related to stand out.
+  const highlight = useMemo<Highlight>(() => {
+    const related = focusNodeId
+      ? graph.edges.filter((e) => e.relatorId === focusNodeId || e.relateeId === focusNodeId)
+      : [];
+    const litNodeIds = new Set([
+      ...(focusNodeId ? [focusNodeId] : []),
+      ...related.flatMap((e) => [e.relatorId, e.relateeId]),
+    ]);
+    const alwaysLabeled = [subgraph?.rootId, subgraph?.emphasizedNodeId].filter((id) => id != null);
+    return {
+      ...NO_HIGHLIGHT,
+      litNodeIds,
+      litEdgeIds: new Set(related.map((e) => edgeId(e.relatorId, e.relateeId))),
+      dimUnlit: focusNodeId !== null,
+      labeledNodeIds: graph.nodes.length <= MAX_NODES_ALL_LABELED ? "all" : new Set([...litNodeIds, ...alwaysLabeled]),
+      selectedNodeId,
+      hoverNodeIds: new Set(focusNodeId ? [focusNodeId] : []),
+    };
+  }, [focusNodeId, selectedNodeId, graph, subgraph]);
 
   const selectedMember = useMemo(
     () => (selectedNodeId ? (graph.nodes.find((n) => n.id === selectedNodeId) ?? null) : null),
@@ -103,11 +106,6 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
     if (!selectedNodeId) return [];
     return graph.entities.filter((e) => e.memberIds.includes(selectedNodeId));
   }, [graph.entities, selectedNodeId]);
-
-  const viewerCueNodeId = useMemo(
-    () => (graph.nodes.some((n) => n.id === graph.viewerId) ? graph.viewerId : null),
-    [graph.nodes, graph.viewerId],
-  );
 
   function handleSelectEntity(nextEntityId: string | null) {
     setSelectedEntityId(nextEntityId);
@@ -165,20 +163,15 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
             </div>
           ) : (
             <section
-              className="h-[520px] w-full overflow-hidden rounded-xl border border-border bg-canvas [--xy-background-color:var(--color-canvas)]"
+              className={cn("h-[520px] w-full rounded-xl", CANVAS_SURFACE)}
               aria-label={selectedEntity ? `${selectedEntity.title} network graph` : "All IV members network graph"}
             >
               <WebGraphCanvas
                 key={selectedEntityId ?? "all"}
                 subgraph={subgraph}
-                litNodeIds={litNodeIds}
-                litEdgeIds={litEdgeIds}
-                dimUnlit={focusNodeId !== null}
-                labeledNodeIds={labeledNodeIds}
-                selectedNodeId={selectedNodeId}
-                hoverNodeIds={focusNodeId ? new Set([focusNodeId]) : undefined}
-                viewerCueNodeId={viewerCueNodeId}
-                normalize={networkNormalize}
+                framing={FRAMING}
+                highlight={highlight}
+                viewerAsYou
                 onPaneClick={() => setSelectedNodeId(null)}
                 onNodeMouseEnter={(_event, node) => setHoveredNodeId(node.id)}
                 onNodeMouseLeave={() => setHoveredNodeId(null)}

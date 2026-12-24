@@ -15,14 +15,14 @@ import { createContext, useContext } from "react";
 
 import { Avatar } from "@/components/avatar";
 import type { RelationSubgraph } from "@/lib/api-types";
-import { isRelationValue } from "@/lib/relation-value";
 import { cn } from "@/lib/utils";
 
-import type { RelatingTarget } from "./relating-dialog";
-import { DIM_KEEP, EDGE_LABEL_Z } from "./web-graph-selection";
+import { DIM_KEEP, EMPHASIZED_AVATAR, Z } from "./look";
+import type { Highlight } from "./web-graph-canvas";
 
-// The custom ReactFlow node and edge. Each reads selection and hover state from
-// a context, keeping it out of the node/edge data and the memos that build them.
+// The custom ReactFlow node and edge, styled with look.ts. Each reads selection
+// and hover state from a context, keeping it out of the node/edge data and the
+// memos that build them.
 
 export type SubgraphNode = RelationSubgraph["nodes"][number];
 
@@ -42,27 +42,16 @@ export type EdgeData = {
 // make edges read as center-to-center lines.
 const HANDLE_STYLE = { opacity: 0, top: "50%", pointerEvents: "none" as const };
 
-// 1.18× the regular size-12, which no Tailwind spacing step matches.
-const EMPHASIZED_SIZE = "size-[3.54rem]";
-
-// See WebGraphCanvasProps for what each field means.
-export type NodeInteraction = {
-  litNodeIds: ReadonlySet<string>;
-  dimUnlit: boolean;
-  selectedNodeId: string | null;
-  labeledNodeIds: ReadonlySet<string>;
-  viewerCueNodeId: string | null;
-};
-export const NodeInteractionContext = createContext<NodeInteraction | null>(null);
+// `youId` is the node labeled "You", if any.
+export const NodeHighlightContext = createContext<(Highlight & { youId: string | null }) | null>(null);
 
 function MemberNode({ id, data }: NodeProps<Node<MemberNodeData>>) {
-  const selection = useContext(NodeInteractionContext);
-  const isSelected = selection?.selectedNodeId === id;
-  const isViewer = selection?.viewerCueNodeId === id;
-  const labeled = selection?.labeledNodeIds.has(id) === true;
-  const isDimmed = selection?.dimUnlit === true && !selection.litNodeIds.has(id);
-  const onLitPath = selection?.litNodeIds.has(id) === true;
-  const borderClass = onLitPath ? "border-success" : data.emphasized ? "border-primary" : "border-border";
+  const highlight = useContext(NodeHighlightContext);
+  if (!highlight) return null;
+  const isLit = highlight.litNodeIds.has(id);
+  const isDimmed = highlight.dimUnlit && !isLit;
+  const isLabeled = highlight.labeledNodeIds === "all" || highlight.labeledNodeIds.has(id);
+  const label = highlight.youId === id ? "You" : (data.displayName ?? "—");
   return (
     // Only the Avatar takes clicks; the name and the corners around the round
     // avatar are inert.
@@ -70,15 +59,20 @@ function MemberNode({ id, data }: NodeProps<Node<MemberNodeData>>) {
       <Handle type="target" position={Position.Top} style={HANDLE_STYLE} />
       <Handle type="source" position={Position.Top} style={HANDLE_STYLE} />
       {/* One box, so the avatar and its dim wash scale together. */}
-      <div className={`relative transition-transform duration-150 hover:scale-110 ${isSelected ? "scale-110" : ""}`}>
+      <div
+        className={cn(
+          "relative transition-transform duration-150 hover:scale-110",
+          highlight.selectedNodeId === id && "scale-110",
+        )}
+      >
         <Avatar
           name={data.displayName}
           url={data.avatarUrl}
           size="12"
           className={cn(
             "pointer-events-auto cursor-pointer border-2 [clip-path:circle()]",
-            data.emphasized && EMPHASIZED_SIZE,
-            borderClass,
+            data.emphasized && EMPHASIZED_AVATAR,
+            isLit ? "border-success" : data.emphasized ? "border-primary" : "border-border",
           )}
         />
         {/* A canvas-colored wash over the opaque avatar, so dimming never shows
@@ -96,15 +90,15 @@ function MemberNode({ id, data }: NodeProps<Node<MemberNodeData>>) {
           paint-order:stroke on HTML text needs Chrome 123+ (older Chromes
           rendered the names invisible). */}
       <div
-        aria-hidden={!labeled}
+        aria-hidden={!isLabeled}
         className="pointer-events-none relative max-w-[8rem] text-sm font-medium transition-opacity duration-150"
-        style={{ opacity: labeled ? 1 : 0 }}
+        style={{ opacity: isLabeled ? 1 : 0 }}
       >
         <span aria-hidden className="absolute inset-0 truncate" style={{ WebkitTextStroke: "3px var(--color-canvas)" }}>
-          {isViewer ? "You" : (data.displayName ?? "—")}
+          {label}
         </span>
         {/* relative so the fill paints above the positioned halo (DOM order). */}
-        <span className="relative block truncate">{isViewer ? "You" : (data.displayName ?? "—")}</span>
+        <span className="relative block truncate">{label}</span>
       </div>
     </div>
   );
@@ -112,12 +106,11 @@ function MemberNode({ id, data }: NodeProps<Node<MemberNodeData>>) {
 
 export const nodeTypes = { member: MemberNode };
 
-// A number shows when its edge is hovered, selected or on the lit path.
+// What the edge numbers do. A number shows when its edge is hovered, selected or
+// on the lit path.
 export type EdgeInteraction = {
-  openRelating: (target: RelatingTarget) => void;
-  hoverEdgeId: string | null;
-  selectedEdgeId: string | null;
-  litEdgeIds: ReadonlySet<string>;
+  openEdge: (edge: EdgeData) => void;
+  shownEdgeIds: ReadonlySet<string>;
   previewEdge: (id: string) => void;
   endPreviewSoon: () => void;
 };
@@ -130,24 +123,14 @@ function NumberedEdge({ id, sourceX, sourceY, targetX, targetY, style, data }: E
   const [edgePath, labelX, labelY] = getStraightPath({ sourceX, sourceY, targetX, targetY });
   const interaction = useContext(EdgeInteractionContext);
   const isClickable = data?.isOutgoing === true && interaction !== null;
-  const isVisible =
-    interaction !== null &&
-    (interaction.hoverEdgeId === id || interaction.selectedEdgeId === id || interaction.litEdgeIds.has(id));
-  const handleClick = isClickable
-    ? () =>
-        interaction?.openRelating({
-          id: data.relateeId,
-          displayName: data.relateeName,
-          currentValue: isRelationValue(data.value) ? data.value : null,
-        })
-    : undefined;
+  const isVisible = interaction?.shownEdgeIds.has(id) === true;
   return (
     <>
       <BaseEdge id={id} path={edgePath} style={style} />
       <EdgeLabelRenderer>
         <button
           type="button"
-          onClick={handleClick}
+          onClick={isClickable ? () => interaction.openEdge(data) : undefined}
           onMouseEnter={() => interaction?.previewEdge(id)}
           onMouseLeave={() => interaction?.endPreviewSoon()}
           disabled={!isClickable}
@@ -156,11 +139,13 @@ function NumberedEdge({ id, sourceX, sourceY, targetX, targetY, style, data }: E
           style={{
             position: "absolute",
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-            zIndex: isVisible ? EDGE_LABEL_Z : undefined,
+            zIndex: isVisible ? Z.edgeNumber : undefined,
           }}
-          className={`flex h-5 w-5 items-center justify-center rounded-full bg-canvas/80 text-xs font-semibold text-canvas-foreground transition-opacity duration-150 ${
-            isVisible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
-          } ${isClickable ? "cursor-pointer hover:bg-canvas" : "cursor-default"}`}
+          className={cn(
+            "flex h-5 w-5 items-center justify-center rounded-full bg-canvas/80 text-xs font-semibold text-canvas-foreground transition-opacity duration-150",
+            isVisible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+            isClickable ? "cursor-pointer hover:bg-canvas" : "cursor-default",
+          )}
         >
           {data?.value}
         </button>
