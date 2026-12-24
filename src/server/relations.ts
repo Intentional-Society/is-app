@@ -89,7 +89,12 @@ export const getRelationSuggestions = async (userId: string) => {
   const personIds = [...hintRows.flatMap((r) => (r.hintedBy ? [r.hintedBy] : [])), ...(inviterId ? [inviterId] : [])];
 
   const [people, inviterConnections, recentlyActive] = await Promise.all([
-    personIds.length > 0 ? db.select(personColumns).from(profiles).where(inArray(profiles.id, personIds)) : [],
+    personIds.length > 0
+      ? db
+          .select(personColumns)
+          .from(profiles)
+          .where(and(inArray(profiles.id, personIds), isListed))
+      : [],
     // Source 3 — my inviter's higher-rated connections.
     inviterId
       ? db

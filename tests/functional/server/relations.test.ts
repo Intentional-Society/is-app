@@ -182,6 +182,17 @@ describe("getRelationSuggestions", () => {
     expect(feed.otherMembers.find((c) => c.id === acquaintance)?.reason).toEqual({ type: "member" });
   });
 
+  it("doesn't name an inviter who is hidden, or suggest through them", async () => {
+    const inviter = await createUser({ displayName: "Hidden Inviter", hidden: true });
+    const friend = await createUser({ displayName: "Friend" });
+    await db.update(profiles).set({ referredBy: inviter }).where(eq(profiles.id, me));
+    await updateRelationValue({ relatorId: inviter, relateeId: friend, value: 4 });
+
+    const feed = await feedFor();
+    expect(JSON.stringify(feed)).not.toContain("Hidden Inviter");
+    expect(feed.otherMembers.find((c) => c.id === friend)?.reason).toEqual({ type: "member" });
+  });
+
   it("source 4 — surfaces members with last_updated_web more recent than mine", async () => {
     const recent = await createUser({ displayName: "Recent" });
     const stale = await createUser({ displayName: "Stale" });
