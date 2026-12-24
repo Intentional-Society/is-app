@@ -70,8 +70,8 @@ export function useSimulation(subgraph: SimulationSubgraph, framing: Framing): W
   // Once the user pans/zooms, auto-fitting stops yanking the viewport back.
   const userMovedViewportRef = useRef(false);
   // Set at the sim's first "end". Until then every paint refits so the viewport
-  // tracks the settling graph; after it only explicit fits run, so a
-  // drag-induced re-warm doesn't move the viewport.
+  // tracks the settling graph; after it the viewport holds still through a drag
+  // and refits once the graph has settled again.
   const initialSettleDoneRef = useRef(false);
   const [layoutSettled, setLayoutSettled] = useState(false);
 
