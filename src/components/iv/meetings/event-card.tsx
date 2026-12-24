@@ -229,8 +229,8 @@ export function EventCard({
                 </Select>
                 {publishedSlug ? (
                   <span className="text-xs text-foreground">
-                    Published ({publishedSlug}) ·{" "}
-                    <Link href="/iv/commons" className="underline hover:text-primary">
+                    Published ·{" "}
+                    <Link href={`/iv/commons/${publishedSlug}`} className="underline hover:text-primary">
                       View in Learning Commons
                     </Link>
                   </span>

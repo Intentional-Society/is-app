@@ -100,7 +100,10 @@ it("publishes the minutes on screen, or leaves the text to the server when there
   // The server falls back to the saved minutes, then the description.
   expect($publish.mock.calls[0][0].json).toEqual({ docType: "meeting_summary" });
 
-  expect(await screen.findByText(/review-minutes/)).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "View in Learning Commons" })).toHaveAttribute(
+    "href",
+    "/iv/commons/review-minutes",
+  );
   fireEvent.change(minutes(), { target: { value: "Draft minutes" } });
   click("Publish to Learning Commons");
   await waitFor(() => expect($publish).toHaveBeenCalledTimes(2));
