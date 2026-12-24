@@ -66,9 +66,9 @@ export function DiscoverWishes({ currentUserId }: { currentUserId: string }) {
   return (
     <div className="flex w-full flex-col gap-6">
       <div className="w-full bg-wt-surface px-4 py-8 text-center [transition:background_500ms,color_500ms]">
-        <h1 className="mb-3 mt-2 font-serif text-2xl font-normal text-wt-heading" style={emerge(0)}>
+        <h2 className="mb-3 mt-2 font-serif text-2xl font-normal text-wt-heading" style={emerge(0)}>
           What are we wishing for?
-        </h1>
+        </h2>
         <p className="font-serif text-xs leading-relaxed text-wt-text" style={emerge(1)}>
           Explore what is alive in our community.
           <br />

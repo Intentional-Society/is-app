@@ -54,6 +54,19 @@
   --color-wt-heading: var(--wt-heading);
   --color-wt-text: var(--wt-text);
   --color-wt-control: var(--wt-control);
+  --color-wt-notice: var(--wt-notice);
+  --color-wt-lilac: var(--wt-lilac);
+  --color-wt-lilac-ink: var(--wt-lilac-ink);
+  --color-wt-blush: var(--wt-blush);
+  --color-wt-blush-ink: var(--wt-blush-ink);
+  --color-wt-periwinkle: var(--wt-periwinkle);
+  --color-wt-periwinkle-ink: var(--wt-periwinkle-ink);
+  --color-wt-sunlight: var(--wt-sunlight);
+  --color-wt-sunlight-ink: var(--wt-sunlight-ink);
+  --color-wt-mint: var(--wt-mint);
+  --color-wt-mint-ink: var(--wt-mint-ink);
+  --color-wt-faded: var(--wt-faded);
+  --color-wt-paper-edge: var(--wt-paper-edge);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -155,6 +168,21 @@
   --wt-heading: #415b49;
   --wt-text: #89958a;
   --wt-control: #3d4f39;
+  --wt-notice: oklch(0.473 0.137 46.2);
+
+  /* Wish papers, each with the ink written on it. */
+  --wt-lilac: #e2d9f5;
+  --wt-lilac-ink: #34333d;
+  --wt-blush: #f9dfe6;
+  --wt-blush-ink: #34333d;
+  --wt-periwinkle: #d8e4fa;
+  --wt-periwinkle-ink: #34333d;
+  --wt-sunlight: #fbedbe;
+  --wt-sunlight-ink: #34333d;
+  --wt-mint: #d7eddf;
+  --wt-mint-ink: #34333d;
+  --wt-faded: oklch(0.93 0.004 250);
+  --wt-paper-edge: #d8d4de;
 }
 
 .dark {
@@ -198,6 +226,19 @@
   --wt-heading: #dbe8d6;
   --wt-text: #9fb3a0;
   --wt-control: #b8cdb0;
+  --wt-notice: oklch(0.879 0.169 91.6);
+
+  --wt-lilac: #403453;
+  --wt-lilac-ink: #e5d8fa;
+  --wt-blush: #50343f;
+  --wt-blush-ink: #f5d6e2;
+  --wt-periwinkle: #303f5c;
+  --wt-periwinkle-ink: #d7e3ff;
+  --wt-sunlight: #50462d;
+  --wt-sunlight-ink: #f7e6b3;
+  --wt-mint: #2d473e;
+  --wt-mint-ink: #d0efdf;
+  --wt-faded: oklch(0.32 0.012 80);
 }
 
 /* React Flow's zoom controls (the only xyflow chrome we render) follow

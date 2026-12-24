@@ -18,7 +18,7 @@ Dark mode (`.dark { … }` block in the same file) mirrors the palette with valu
 
 `--chart-*` and `--sidebar-*` are part of the shadcn token surface; components installed later rely on them, though little or nothing uses them today.
 
-The `--wt-*` tokens are the wishing tree's own greens, for the `/wishes` panel. Give a new area its own colours the same way, as named light and dark tokens, rather than writing hex values in class names.
+The `--wt-*` tokens are the wishing tree's own colours: the greens of the `/wishes` panel and the papers wishes are written on. Give a new area its own colours the same way, as named light and dark tokens, rather than writing hex values in class names.
 
 A small naming-inversion note: `--primary` (the CSS token, dusty teal brand color) is the _fill_ of the `secondary` Button variant — not the `primary` variant. The Button variant naming was deliberately flipped from shadcn's convention so the everyday workhorse button is called "primary"; the CSS token names follow shadcn unchanged. Keep the two name systems separate in your head.
 

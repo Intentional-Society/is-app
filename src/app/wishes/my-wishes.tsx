@@ -77,9 +77,9 @@ export function MyWishes({ currentUserId }: { currentUserId: string }) {
       >
         <div className="relative mb-3 mt-2 flex items-start justify-center">
           <div className="flex items-center gap-2">
-            <h1 className="font-serif text-2xl font-normal text-wt-heading" style={emerge(0)}>
+            <h2 className="font-serif text-2xl font-normal text-wt-heading" style={emerge(0)}>
               The Wishing Tree
-            </h1>
+            </h2>
             <Popover>
               <PopoverTrigger
                 render={
@@ -169,9 +169,9 @@ export function MyWishes({ currentUserId }: { currentUserId: string }) {
 
         <div className="flex flex-wrap items-center justify-center gap-2.5 px-3 py-2 pb-3" style={emerge(2)}>
           {atLimit ? (
-            <div className="max-w-sm rounded-lg border border-amber-300 bg-amber-50/60 px-6 py-5 text-left text-sm dark:border-amber-700 dark:bg-amber-950/20">
-              <p className="font-medium text-amber-900 dark:text-amber-200">Your tree is full for now.</p>
-              <p className="mt-1 text-amber-800 dark:text-amber-300">
+            <div className="max-w-sm rounded-lg border border-wt-notice/40 bg-wt-notice/10 px-6 py-5 text-left text-sm text-wt-notice">
+              <p className="font-medium">Your tree is full for now.</p>
+              <p className="mt-1">
                 Tend to what&apos;s already here — fulfil a wish, let one go, or simply sit with what you&apos;re
                 carrying before adding more.
               </p>
@@ -190,7 +190,7 @@ export function MyWishes({ currentUserId }: { currentUserId: string }) {
         </div>
 
         {nearLimit && (
-          <p className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50/80 px-3 py-1 text-xs font-medium text-amber-800 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-300">
+          <p className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-wt-notice/40 bg-wt-notice/10 px-3 py-1 text-xs font-medium text-wt-notice">
             ✦ Room for {plural(WISH_ACTIVE_LIMIT - activeCount, "more wish", "more wishes")}
           </p>
         )}
