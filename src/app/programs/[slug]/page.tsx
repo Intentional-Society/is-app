@@ -2,7 +2,7 @@ import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query
 import type { Metadata } from "next";
 import { cache } from "react";
 
-import { PageHeader } from "@/components/page-header";
+import { Page } from "@/components/page";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import type { ProgramDetail } from "@/lib/api-types";
 
@@ -48,13 +48,12 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   const program = "program" in result ? result.program : null;
 
   return (
-    <main className="flex min-h-screen flex-col items-center gap-6 px-8 pb-8 pt-3">
-      <PageHeader title="Program" fallback="/programs" />
+    <Page title="Program" fallback="/programs">
       <HydrationBoundary state={dehydrate(queryClient)}>
         <ProgramSlugDetail slug={slug}>
           {program && <FeatureSections programId={program.id} features={program.features} />}
         </ProgramSlugDetail>
       </HydrationBoundary>
-    </main>
+    </Page>
   );
 }

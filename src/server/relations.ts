@@ -1,12 +1,14 @@
 import { and, asc, desc, eq, type InferSelectModel, inArray, isNotNull, ne, type SQLWrapper, sql } from "drizzle-orm";
 import type { PgTransaction } from "drizzle-orm/pg-core";
 
+import { isUuid } from "@/lib/guards";
 import { HINTS_PER_INVITE_LIMIT } from "@/lib/invite-limits";
 import { isRelationValue, type RelationValue } from "@/lib/relation-value";
 
-import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
+import { isListed } from "./conditions";
 import { db } from "./db";
+import { pgError } from "./pg-error";
 import { inviteHints, profiles, relations } from "./schema";
 
 const personColumns = { id: profiles.id, displayName: profiles.displayName, slug: profiles.slug };
@@ -42,8 +44,6 @@ const noRelationFromUserTo = (userId: string, relateeRef: SQLWrapper) =>
 // `suggestions`; source 5, the rest of the directory, fills `otherMembers`.
 // Hidden and deactivated profiles are excluded, even for admins.
 export const getRelationSuggestions = async (userId: string) => {
-  const notHidden = sql`${profiles.hidden} = false AND ${profiles.deactivatedAt} IS NULL`;
-
   // First wave: every query that doesn't depend on another, in parallel.
   const [addedMe, hintRows, [me], everyoneElse] = await Promise.all([
     // Source 1 — people who rated me (with a value) and whom I haven't
@@ -57,7 +57,7 @@ export const getRelationSuggestions = async (userId: string) => {
           eq(relations.relateeId, userId),
           isNotNull(relations.value),
           noRelationFromUserTo(userId, relations.relatorId),
-          notHidden,
+          isListed,
         ),
       )
       .orderBy(desc(relations.updatedAt)),
@@ -67,7 +67,7 @@ export const getRelationSuggestions = async (userId: string) => {
       .select({ ...cardColumns, hintedBy: relations.hintedBy })
       .from(relations)
       .innerJoin(profiles, eq(profiles.id, relations.relateeId))
-      .where(and(eq(relations.relatorId, userId), eq(relations.isHint, true), notHidden))
+      .where(and(eq(relations.relatorId, userId), eq(relations.isHint, true), isListed))
       .orderBy(desc(relations.updatedAt)),
     db
       .select({ referredBy: profiles.referredBy, lastUpdatedWeb: profiles.lastUpdatedWeb })
@@ -78,7 +78,7 @@ export const getRelationSuggestions = async (userId: string) => {
     db
       .select(cardColumns)
       .from(profiles)
-      .where(and(ne(profiles.id, userId), noRelationFromUserTo(userId, profiles.id), notHidden))
+      .where(and(ne(profiles.id, userId), noRelationFromUserTo(userId, profiles.id), isListed))
       .orderBy(sql`${profiles.lastUpdatedWeb} DESC NULLS LAST`, asc(profiles.displayName)),
   ]);
 
@@ -89,7 +89,12 @@ export const getRelationSuggestions = async (userId: string) => {
   const personIds = [...hintRows.flatMap((r) => (r.hintedBy ? [r.hintedBy] : [])), ...(inviterId ? [inviterId] : [])];
 
   const [people, inviterConnections, recentlyActive] = await Promise.all([
-    personIds.length > 0 ? db.select(personColumns).from(profiles).where(inArray(profiles.id, personIds)) : [],
+    personIds.length > 0
+      ? db
+          .select(personColumns)
+          .from(profiles)
+          .where(and(inArray(profiles.id, personIds), isListed))
+      : [],
     // Source 3 — my inviter's higher-rated connections.
     inviterId
       ? db
@@ -102,7 +107,7 @@ export const getRelationSuggestions = async (userId: string) => {
               sql`${relations.value} >= 3`,
               ne(relations.relateeId, userId),
               noRelationFromUserTo(userId, relations.relateeId),
-              notHidden,
+              isListed,
             ),
           )
           .orderBy(desc(relations.value), desc(relations.updatedAt))
@@ -118,7 +123,7 @@ export const getRelationSuggestions = async (userId: string) => {
           ne(profiles.id, userId),
           noRelationFromUserTo(userId, profiles.id),
           myLastUpdated ? sql`${profiles.lastUpdatedWeb} > ${myLastUpdated.toISOString()}` : sql`true`,
-          notHidden,
+          isListed,
         ),
       )
       .orderBy(desc(profiles.lastUpdatedWeb)),
@@ -141,7 +146,7 @@ export const getRelationSuggestions = async (userId: string) => {
       ...row,
       reason: { type: "hint", hintedBy: hintedBy ? (personById.get(hintedBy) ?? null) : null },
     })),
-    // If the inviter row is missing (the FK says it isn't), source 3 is dropped.
+    // A hidden or deactivated inviter isn't in personById, so source 3 is dropped.
     ...(inviter ? collect(inviterConnections, (row) => ({ ...row, reason: { type: "viaInviter", inviter } })) : []),
     ...collect(recentlyActive, (row) => ({ ...row, reason: { type: "recentlyActive" } })),
   ];
@@ -186,7 +191,7 @@ export const updateRelationValue = async (params: {
   } catch (err) {
     // 23503 = foreign_key_violation. The only FK that can fail here is
     // relations.ratee_id → profiles.id.
-    if ((err as { cause?: { code?: string } })?.cause?.code === "23503") return { error: "relatee_not_found" };
+    if (pgError(err)?.code === "23503") return { error: "relatee_not_found" };
     throw err;
   }
   return { ok: true };

@@ -11,12 +11,15 @@ import {
 } from "@/app/programs/[slug]/message-box-actions";
 import { messageBoxArchivedQueryKey } from "@/app/programs/[slug]/query-keys";
 import { Avatar } from "@/components/avatar";
+import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { UndoNotices } from "@/components/undo-notices";
 import { apiClient } from "@/lib/api";
 import type { ArchivedMessageBoxMessage } from "@/lib/api-types";
+import { useIdSet } from "@/lib/use-id-set";
 import { useUndoQueue } from "@/lib/use-undo-queue";
 
 // Thrown for a 404: the viewer isn't allowed the archive (the seeded e2e admin
@@ -47,14 +50,7 @@ export function ArchivedMessages({ programId }: { programId: string }) {
   // Rows that were deleted from the screen but not yet on the server: waiting
   // out the Undo window, then until the real delete and the refetch finish, so a
   // row never flickers back in between.
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const setIsHidden = (id: string, value: boolean) =>
-    setHidden((current) => {
-      const next = new Set(current);
-      if (value) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  const [hidden, setIsHidden] = useIdSet();
   const visible = query.data?.filter((m) => !hidden.has(m.id));
   const count = visible?.length;
 
@@ -90,16 +86,16 @@ export function ArchivedMessages({ programId }: { programId: string }) {
           Archived messages{count !== undefined ? ` (${count})` : ""}
         </summary>
         <div className="mt-2 flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground">
+          <HelperText size="xs">
             Hidden from the program page for everyone. Restore puts a message back in the box at its original date (the
             box shows the newest 100); Delete removes it permanently after 30 seconds, unless you undo.
-          </p>
+          </HelperText>
           {query.isPending ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
+            <HelperText>Loading…</HelperText>
           ) : query.isError ? (
             <ErrorText>Couldn't load archived messages.</ErrorText>
           ) : visible && visible.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No archived messages.</p>
+            <HelperText>No archived messages.</HelperText>
           ) : (
             <ul className="flex flex-col gap-2">
               {visible?.map((m) => (
@@ -132,7 +128,6 @@ function ArchivedItem({
   onRestoreResult: (error: string | null) => void;
 }) {
   const queryClient = useQueryClient();
-  const [confirming, setConfirming] = useState(false);
 
   const restoreMutation = useMutation({
     mutationFn: () => {
@@ -151,47 +146,31 @@ function ArchivedItem({
   return (
     <li className="flex flex-col gap-1 rounded bg-background p-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Avatar
-          name={message.author.displayName}
-          url={message.author.avatarUrl}
-          className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-        />
+        <Avatar name={message.author.displayName} url={message.author.avatarUrl} size="6" />
         <span className="font-medium">{message.author.displayName ?? "Member"}</span>
-        <span className="whitespace-nowrap text-xs text-muted-foreground">
+        <HelperText as="span" size="xs" className="whitespace-nowrap">
           sent <LocalTime iso={message.createdAt} withTime /> · archived <LocalTime iso={message.archivedAt} withTime />
-        </span>
+        </HelperText>
         <span className="ml-auto flex items-center gap-2">
-          {confirming ? (
-            <>
-              <Button type="button" variant="destructive" size="xs" onClick={onDelete}>
-                Confirm delete
-              </Button>
-              <Button type="button" variant="ghost" size="xs" onClick={() => setConfirming(false)}>
-                Cancel
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="primary"
-                size="xs"
-                disabled={restoreMutation.isPending}
-                onClick={() => restoreMutation.mutate()}
-              >
-                {restoreMutation.isPending ? "Restoring…" : "Restore"}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="xs"
-                disabled={restoreMutation.isPending}
-                onClick={() => setConfirming(true)}
-              >
-                Delete
-              </Button>
-            </>
-          )}
+          <Button
+            type="button"
+            variant="primary"
+            size="xs"
+            disabled={restoreMutation.isPending}
+            onClick={() => restoreMutation.mutate()}
+          >
+            {restoreMutation.isPending ? "Restoring…" : "Restore"}
+          </Button>
+          <ConfirmButton
+            label="Delete"
+            confirmLabel="Confirm delete"
+            pendingLabel="Deleting…"
+            pending={restoreMutation.isPending}
+            onConfirm={onDelete}
+            size="xs"
+            triggerVariant="destructive"
+            cancelVariant="ghost"
+          />
         </span>
       </div>
       <p className="whitespace-pre-wrap break-words">{message.body}</p>

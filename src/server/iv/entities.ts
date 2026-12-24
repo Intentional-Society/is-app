@@ -1,11 +1,9 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
+import type { AccessInput } from "@/lib/access";
+import { isOneOf } from "@/lib/guards";
 import {
-  IV_AFFILIATIONS,
-  IV_ENTITY_STAGES,
-  IV_MEMBER_ROLES,
-  IV_RELATION_STATUSES,
-  IV_RELATION_TYPES,
   type IVAffiliation,
   type IVEntityDetail,
   type IVEntityMetadata,
@@ -18,13 +16,7 @@ import {
   type IVRelationType,
   isIVActivitySource,
 } from "@/lib/iv/types";
-import {
-  defaultFundWidgets,
-  defaultVentureWidgets,
-  IV_WIDGET_TYPES,
-  type IVWidgetInstance,
-  type IVWidgetType,
-} from "@/lib/iv/widgets";
+import { defaultWidgets, IV_WIDGET_TYPES, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
 import { toSlug } from "@/lib/slug";
 
 import { db } from "../db";
@@ -37,9 +29,9 @@ import {
   ivVisibleToFromInput,
   type ResolvedIVViewer,
 } from "./access";
-import { computeEntityFinancials } from "./balances";
-import { mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
-import { ivDecisions, ivEntities, ivEntityMembers, ivEntityRelations, ivEntityVersions, ivEvents } from "./schema";
+import { type ComputedEntityFinancialsMap, computeEntityFinancials } from "./balances";
+import { listDecisions, mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
+import { ivEntities, ivEntityMembers, ivEntityRelations, ivEntityVersions, ivEvents } from "./schema";
 
 export type ListEntitiesFilter = {
   viewer: ResolvedIVViewer;
@@ -56,15 +48,12 @@ export type CreateIVEntityInput = {
   stage?: IVEntityStage;
   affiliation?: IVAffiliation;
   // An authoring preset ({ audience, entityIds }); defaults to the program.
-  access?: unknown;
+  access?: AccessInput;
   themeColor?: string | null;
   widgets?: IVWidgetInstance[];
   metadata?: IVEntityMetadata;
   coHostIds?: string[];
 };
-
-const isOneOf = <T extends string>(allowed: readonly T[], value: unknown): value is T =>
-  typeof value === "string" && (allowed as readonly string[]).includes(value);
 
 export function sanitizeWidgets(raw: unknown): IVWidgetInstance[] | null {
   if (!Array.isArray(raw)) return null;
@@ -94,6 +83,62 @@ export function sanitizeWidgets(raw: unknown): IVWidgetInstance[] | null {
   return out;
 }
 
+export function toEntitySummary(
+  viewer: ResolvedIVViewer,
+  row: typeof ivEntities.$inferSelect,
+  { funds, ventures }: ComputedEntityFinancialsMap,
+  memberCount: number,
+): IVEntitySummary {
+  return {
+    id: row.id,
+    entityType: row.entityType,
+    slug: row.slug,
+    title: row.title,
+    subtitleOrThesis: row.subtitleOrThesis,
+    coverImageUrl: row.coverImageUrl,
+    themeColor: row.themeColor,
+    stage: row.stage,
+    affiliation: row.affiliation,
+    access: ivAccessOf(viewer, row.visibleTo),
+    metadata: row.metadata,
+    ...(row.entityType === "fund"
+      ? { financials: funds.get(row.id) }
+      : {
+          approvedFunding: ventures.get(row.id)?.approvedFunding ?? 0,
+          disbursedFunding: ventures.get(row.id)?.disbursedFunding ?? 0,
+        }),
+    memberCount,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+// People in each space, not counting the groups that belong to it.
+export async function countMembersByEntityIds(entityIds: string[]): Promise<Map<string, number>> {
+  if (entityIds.length === 0) return new Map();
+  const rows = await db
+    .select({ entityId: ivEntityMembers.entityId, total: count() })
+    .from(ivEntityMembers)
+    .where(and(inArray(ivEntityMembers.entityId, entityIds), isNotNull(ivEntityMembers.profileId)))
+    .groupBy(ivEntityMembers.entityId);
+  return new Map(rows.map((r) => [r.entityId, r.total]));
+}
+
+// A space in the program that isn't archived, whether or not the viewer may see it.
+async function findEntity(programId: string, by: { slug: string } | { id: string }) {
+  const [row] = await db
+    .select()
+    .from(ivEntities)
+    .where(
+      and(
+        eq(ivEntities.programId, programId),
+        "slug" in by ? eq(ivEntities.slug, by.slug) : eq(ivEntities.id, by.id),
+        isNull(ivEntities.archivedAt),
+      ),
+    );
+  return row;
+}
+
 async function allocateUniqueEntitySlug(programId: string, title: string): Promise<string> {
   const base = toSlug(title) || "iv-space";
   const existing = await db
@@ -113,22 +158,18 @@ export async function createIVEntity(
 ): Promise<{ entity: IVEntitySummary } | { error: "forbidden" | "not_configured" | "invalid_input" }> {
   if (!viewer.programId) return { error: "not_configured" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
-  if (!viewer.userId) return { error: "forbidden" };
 
-  const title = input.title.trim();
-  if (!title || title.length > 140) return { error: "invalid_input" };
+  const coHosts = [...new Set(input.coHostIds)].filter((id) => id !== viewer.userId);
+  if ((await db.$count(profiles, inArray(profiles.id, coHosts))) < coHosts.length) return { error: "invalid_input" };
 
-  const slug = await allocateUniqueEntitySlug(viewer.programId, title);
+  const slug = await allocateUniqueEntitySlug(viewer.programId, input.title);
   const widgets =
     input.widgets && input.widgets.length > 0
       ? input.widgets
       : input.entityType === "fund"
-        ? defaultFundWidgets()
-        : defaultVentureWidgets();
+        ? defaultWidgets("fund")
+        : defaultWidgets("venture");
 
-  const stage: IVEntityStage = input.stage && isOneOf(IV_ENTITY_STAGES, input.stage) ? input.stage : "idea";
-  const affiliation: IVAffiliation =
-    input.affiliation && isOneOf(IV_AFFILIATIONS, input.affiliation) ? input.affiliation : "internal_iv";
   const id = crypto.randomUUID();
   const visibleTo = await ivVisibleToFromInput(viewer, input.access ?? { audience: "program" }, { selfEntityId: id });
   if (!visibleTo) return { error: "invalid_input" };
@@ -141,12 +182,12 @@ export async function createIVEntity(
       programId: viewer.programId,
       entityType: input.entityType,
       slug,
-      title,
+      title: input.title,
       subtitleOrThesis: input.subtitleOrThesis?.trim() || null,
       bodyMarkdown,
       themeColor: input.themeColor?.trim() || null,
-      stage,
-      affiliation,
+      stage: input.stage,
+      affiliation: input.affiliation,
       visibleTo,
       widgets,
       metadata: input.metadata ?? {},
@@ -154,7 +195,6 @@ export async function createIVEntity(
     })
     .returning();
 
-  const coHosts = [...new Set((input.coHostIds ?? []).filter((id) => id !== viewer.userId))];
   const memberRows: Array<{ entityId: string; profileId: string; role: IVMemberRole }> = [
     { entityId: created.id, profileId: viewer.userId, role: "owner" },
     ...coHosts.map((profileId) => ({ entityId: created.id, profileId, role: "co_host" as const })),
@@ -169,32 +209,7 @@ export async function createIVEntity(
   });
 
   const financials = await computeEntityFinancials(viewer.programId);
-  const ventureFin = financials.ventures.get(created.id);
-
-  return {
-    entity: {
-      id: created.id,
-      entityType: created.entityType as IVEntityType,
-      slug: created.slug,
-      title: created.title,
-      subtitleOrThesis: created.subtitleOrThesis,
-      coverImageUrl: created.coverImageUrl,
-      themeColor: created.themeColor,
-      stage: created.stage as IVEntityStage,
-      affiliation: created.affiliation as IVAffiliation,
-      access: ivAccessOf(viewer, created.visibleTo),
-      metadata: created.metadata ?? {},
-      ...(created.entityType === "fund"
-        ? { financials: financials.funds.get(created.id) }
-        : {
-            approvedFunding: ventureFin?.approvedFunding ?? 0,
-            disbursedFunding: ventureFin?.disbursedFunding ?? 0,
-          }),
-      memberCount: memberRows.length,
-      createdAt: created.createdAt.toISOString(),
-      updatedAt: created.updatedAt.toISOString(),
-    },
-  };
+  return { entity: toEntitySummary(viewer, created, financials, memberRows.length) };
 }
 
 export async function listIVEntities(filter: ListEntitiesFilter): Promise<IVEntitySummary[]> {
@@ -216,49 +231,11 @@ export async function listIVEntities(filter: ListEntitiesFilter): Promise<IVEnti
 
   if (visible.length === 0) return [];
 
-  const [countRows, financials] = await Promise.all([
-    db
-      .select({ entityId: ivEntityMembers.entityId, total: count() })
-      .from(ivEntityMembers)
-      .where(
-        and(
-          inArray(
-            ivEntityMembers.entityId,
-            visible.map((r) => r.id),
-          ),
-          isNotNull(ivEntityMembers.profileId),
-        ),
-      )
-      .groupBy(ivEntityMembers.entityId),
+  const [counts, financials] = await Promise.all([
+    countMembersByEntityIds(visible.map((e) => e.id)),
     computeEntityFinancials(viewer.programId),
   ]);
-  const counts = new Map(countRows.map((c) => [c.entityId, Number(c.total)]));
-
-  return visible.map((e) => {
-    const ventureFin = financials.ventures.get(e.id);
-    return {
-      id: e.id,
-      entityType: e.entityType as IVEntityType,
-      slug: e.slug,
-      title: e.title,
-      subtitleOrThesis: e.subtitleOrThesis,
-      coverImageUrl: e.coverImageUrl,
-      themeColor: e.themeColor,
-      stage: e.stage as IVEntityStage,
-      affiliation: e.affiliation as IVAffiliation,
-      access: ivAccessOf(viewer, e.visibleTo),
-      metadata: e.metadata ?? {},
-      ...(e.entityType === "fund"
-        ? { financials: financials.funds.get(e.id) }
-        : {
-            approvedFunding: ventureFin?.approvedFunding ?? 0,
-            disbursedFunding: ventureFin?.disbursedFunding ?? 0,
-          }),
-      memberCount: counts.get(e.id) ?? 0,
-      createdAt: e.createdAt.toISOString(),
-      updatedAt: e.updatedAt.toISOString(),
-    };
-  });
+  return visible.map((e) => toEntitySummary(viewer, e, financials, counts.get(e.id) ?? 0));
 }
 
 export async function getIVEntityBySlug(
@@ -267,14 +244,11 @@ export async function getIVEntityBySlug(
 ): Promise<{ entity: IVEntityDetail } | { error: "not_found" }> {
   if (!viewer.programId) return { error: "not_found" };
 
-  const [row] = await db
-    .select()
-    .from(ivEntities)
-    .where(and(eq(ivEntities.programId, viewer.programId), eq(ivEntities.slug, slug), isNull(ivEntities.archivedAt)));
+  const row = await findEntity(viewer.programId, { slug });
 
   if (!row || !canSeeIV(viewer, row)) return { error: "not_found" };
 
-  const [memberRows, relationRows, decisionRows, eventRows, financials] = await Promise.all([
+  const [memberRows, relationRows, decisions, eventRows, financials] = await Promise.all([
     db
       .select({
         id: profiles.id,
@@ -290,23 +264,7 @@ export async function getIVEntityBySlug(
       .select()
       .from(ivEntityRelations)
       .where(or(eq(ivEntityRelations.sourceEntityId, row.id), eq(ivEntityRelations.targetEntityId, row.id))),
-    db
-      .select({
-        decision: ivDecisions,
-        authorDisplayName: profiles.displayName,
-        authorSlug: profiles.slug,
-      })
-      .from(ivDecisions)
-      .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
-      .where(
-        and(
-          eq(ivDecisions.programId, viewer.programId),
-          sql`${row.id}::uuid = ANY(${ivDecisions.taggedEntityIds})`,
-          ivVisibleTo(viewer, ivDecisions),
-        ),
-      )
-      .orderBy(desc(ivDecisions.decidedAt))
-      .limit(20),
+    listDecisions(viewer, viewer.programId, { limit: 20, entityId: row.id }),
     selectIVEvents()
       .where(and(visibleIVEvents(viewer, viewer.programId), sql`${row.id}::uuid = ANY(${ivEvents.taggedEntityIds})`))
       .orderBy(desc(events.startsAt))
@@ -314,51 +272,33 @@ export async function getIVEntityBySlug(
     computeEntityFinancials(viewer.programId),
   ]);
 
-  const callerMember = viewer.userId ? memberRows.find((m) => m.id === viewer.userId) : undefined;
+  const callerMember = memberRows.find((m) => m.id === viewer.userId);
 
   const otherIds = Array.from(
     new Set(relationRows.map((r) => (r.sourceEntityId === row.id ? r.targetEntityId : r.sourceEntityId))),
   );
 
-  const otherMap = new Map<
-    string,
-    {
-      id: string;
-      entityType: IVEntityType;
-      slug: string;
-      title: string;
-      stage: IVEntityStage;
-    }
-  >();
-
-  if (otherIds.length > 0) {
-    const others = await db
-      .select()
-      .from(ivEntities)
-      .where(and(inArray(ivEntities.id, otherIds), isNull(ivEntities.archivedAt), ivVisibleTo(viewer, ivEntities)));
-    for (const o of others) {
-      otherMap.set(o.id, {
-        id: o.id,
-        entityType: o.entityType as IVEntityType,
-        slug: o.slug,
-        title: o.title,
-        stage: o.stage as IVEntityStage,
-      });
-    }
-  }
+  const others =
+    otherIds.length === 0
+      ? []
+      : await db
+          .select()
+          .from(ivEntities)
+          .where(and(inArray(ivEntities.id, otherIds), isNull(ivEntities.archivedAt), ivVisibleTo(viewer, ivEntities)));
+  const otherById = new Map(others.map((other) => [other.id, other]));
 
   const relations = relationRows.flatMap((rel) => {
-    const direction = rel.sourceEntityId === row.id ? ("outgoing" as const) : ("incoming" as const);
-    const otherId = direction === "outgoing" ? rel.targetEntityId : rel.sourceEntityId;
-    const other = otherMap.get(otherId);
+    const isOutgoing = rel.sourceEntityId === row.id;
+    const other = otherById.get(isOutgoing ? rel.targetEntityId : rel.sourceEntityId);
     if (!other) return [];
     return [
       {
         id: rel.id,
-        direction,
-        relationType: rel.relationType as IVEntityDetail["relations"][number]["relationType"],
-        status: rel.status as IVEntityDetail["relations"][number]["status"],
+        direction: isOutgoing ? ("outgoing" as const) : ("incoming" as const),
+        relationType: rel.relationType,
+        status: rel.status,
         amount: rel.amount,
+        currency: (isOutgoing ? other : row).metadata?.currency ?? "USD",
         notes: rel.notes,
         otherEntity: {
           id: other.id,
@@ -371,58 +311,26 @@ export async function getIVEntityBySlug(
     ];
   });
 
-  const ventureFin = financials.ventures.get(row.id);
-
   return {
     entity: {
-      id: row.id,
-      entityType: row.entityType as IVEntityType,
-      slug: row.slug,
-      title: row.title,
-      subtitleOrThesis: row.subtitleOrThesis,
+      ...toEntitySummary(viewer, row, financials, memberRows.length),
       bodyMarkdown: row.bodyMarkdown,
-      coverImageUrl: row.coverImageUrl,
-      themeColor: row.themeColor,
-      stage: row.stage as IVEntityStage,
-      affiliation: row.affiliation as IVAffiliation,
-      access: ivAccessOf(viewer, row.visibleTo),
-      metadata: row.metadata ?? {},
-      ...(row.entityType === "fund"
-        ? { financials: financials.funds.get(row.id) }
-        : {
-            approvedFunding: ventureFin?.approvedFunding ?? 0,
-            disbursedFunding: ventureFin?.disbursedFunding ?? 0,
-          }),
-      widgets: row.widgets ?? [],
-      memberCount: memberRows.length,
+      widgets: row.widgets,
       members: memberRows.map((m) => ({
         id: m.id,
         displayName: m.displayName,
         slug: m.slug,
-        role: m.role as IVEntityDetail["members"][number]["role"],
+        role: m.role,
         joinedAt: m.joinedAt.toISOString(),
       })),
       relations,
-      decisions: decisionRows.map(({ decision, authorDisplayName, authorSlug }) => ({
-        id: decision.id,
-        summary: decision.summary,
-        rationale: decision.rationale,
-        decidedAt: decision.decidedAt.toISOString(),
-        eventId: decision.eventId,
-        taggedEntityIds: decision.taggedEntityIds,
-        access: ivAccessOf(viewer, decision.visibleTo),
-        createdBy: decision.createdBy
-          ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug }
-          : null,
-      })),
+      decisions,
       events: eventRows.map(mapIVEvent),
       canEdit: canEditEntity({
         role: callerMember?.role ?? null,
         createdBy: row.createdBy,
         viewer,
       }),
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
     },
   };
 }
@@ -433,33 +341,29 @@ export type UpdateIVEntityInput = {
   bodyMarkdown?: string;
   stage?: IVEntityStage;
   affiliation?: IVAffiliation;
-  access?: unknown;
+  access?: AccessInput;
   themeColor?: string | null;
   widgets?: IVWidgetInstance[];
   metadata?: IVEntityMetadata;
 };
+
+async function canEdit(viewer: ResolvedIVViewer, entity: { id: string; createdBy: string | null }): Promise<boolean> {
+  const [member] = await db
+    .select({ role: ivEntityMembers.role })
+    .from(ivEntityMembers)
+    .where(and(eq(ivEntityMembers.entityId, entity.id), eq(ivEntityMembers.profileId, viewer.userId)));
+  return canEditEntity({ role: member?.role ?? null, createdBy: entity.createdBy, viewer });
+}
 
 async function loadEntityWithEditCheck(
   viewer: ResolvedIVViewer,
   slug: string,
 ): Promise<{ ok: true; row: typeof ivEntities.$inferSelect } | { ok: false; error: "not_found" | "forbidden" }> {
   if (!viewer.programId) return { ok: false, error: "not_found" };
-  const [row] = await db
-    .select()
-    .from(ivEntities)
-    .where(and(eq(ivEntities.programId, viewer.programId), eq(ivEntities.slug, slug), isNull(ivEntities.archivedAt)));
+  const row = await findEntity(viewer.programId, { slug });
   if (!row) return { ok: false, error: "not_found" };
 
-  let role: string | null = null;
-  if (viewer.userId) {
-    const [member] = await db
-      .select({ role: ivEntityMembers.role })
-      .from(ivEntityMembers)
-      .where(and(eq(ivEntityMembers.entityId, row.id), eq(ivEntityMembers.profileId, viewer.userId)));
-    role = member?.role ?? null;
-  }
-
-  if (!canEditEntity({ role, createdBy: row.createdBy, viewer })) {
+  if (!(await canEdit(viewer, row))) {
     return { ok: false, error: canSeeIV(viewer, row) ? "forbidden" : "not_found" };
   }
 
@@ -476,23 +380,13 @@ export async function updateIVEntityBySlug(
   const { row } = check;
 
   const updates: Partial<typeof ivEntities.$inferInsert> = {};
-  if (input.title !== undefined) {
-    const t = input.title.trim();
-    if (!t || t.length > 140) return { error: "invalid_input" };
-    updates.title = t;
-  }
+  if (input.title !== undefined) updates.title = input.title;
   if (input.subtitleOrThesis !== undefined) {
     updates.subtitleOrThesis = input.subtitleOrThesis ? input.subtitleOrThesis.trim() : null;
   }
   if (input.bodyMarkdown !== undefined) updates.bodyMarkdown = input.bodyMarkdown;
-  if (input.stage !== undefined) {
-    if (!isOneOf(IV_ENTITY_STAGES, input.stage)) return { error: "invalid_input" };
-    updates.stage = input.stage;
-  }
-  if (input.affiliation !== undefined) {
-    if (!isOneOf(IV_AFFILIATIONS, input.affiliation)) return { error: "invalid_input" };
-    updates.affiliation = input.affiliation;
-  }
+  if (input.stage !== undefined) updates.stage = input.stage;
+  if (input.affiliation !== undefined) updates.affiliation = input.affiliation;
   if (input.access !== undefined) {
     const visibleTo = await ivVisibleToFromInput(viewer, input.access, { selfEntityId: row.id });
     if (!visibleTo) return { error: "invalid_input" };
@@ -500,10 +394,10 @@ export async function updateIVEntityBySlug(
   }
   if (input.themeColor !== undefined) updates.themeColor = input.themeColor;
   if (input.widgets !== undefined) updates.widgets = input.widgets;
-  if (input.metadata !== undefined) updates.metadata = { ...(row.metadata ?? {}), ...input.metadata };
+  if (input.metadata !== undefined) updates.metadata = { ...row.metadata, ...input.metadata };
 
   const bodyChanged = input.bodyMarkdown !== undefined && input.bodyMarkdown !== row.bodyMarkdown;
-  const widgetsChanged = input.widgets !== undefined;
+  const widgetsChanged = input.widgets !== undefined && !isDeepStrictEqual(input.widgets, row.widgets);
 
   if (Object.keys(updates).length > 0) {
     await db.update(ivEntities).set(updates).where(eq(ivEntities.id, row.id));
@@ -512,7 +406,7 @@ export async function updateIVEntityBySlug(
         entityId: row.id,
         editedBy: viewer.userId,
         bodyMarkdown: input.bodyMarkdown ?? row.bodyMarkdown,
-        widgets: input.widgets ?? row.widgets ?? [],
+        widgets: input.widgets ?? row.widgets,
       });
     }
   }
@@ -525,10 +419,7 @@ export async function listIVEntityVersions(
   slug: string,
 ): Promise<{ versions: IVEntityVersionSummary[] } | { error: "not_found" }> {
   if (!viewer.programId) return { error: "not_found" };
-  const [row] = await db
-    .select()
-    .from(ivEntities)
-    .where(and(eq(ivEntities.programId, viewer.programId), eq(ivEntities.slug, slug), isNull(ivEntities.archivedAt)));
+  const row = await findEntity(viewer.programId, { slug });
   if (!row || !canSeeIV(viewer, row)) return { error: "not_found" };
 
   const versions = await db
@@ -547,7 +438,7 @@ export async function listIVEntityVersions(
     versions: versions.map(({ v, editorDisplayName, editorSlug }) => ({
       id: v.id,
       bodyMarkdown: v.bodyMarkdown,
-      widgets: v.widgets ?? [],
+      widgets: v.widgets,
       createdAt: v.createdAt.toISOString(),
       editedBy: v.editedBy ? { id: v.editedBy, displayName: editorDisplayName, slug: editorSlug } : null,
     })),
@@ -573,7 +464,7 @@ export async function restoreIVEntityVersion(
     .update(ivEntities)
     .set({
       bodyMarkdown: version.bodyMarkdown,
-      widgets: version.widgets ?? [],
+      widgets: version.widgets,
     })
     .where(eq(ivEntities.id, row.id));
 
@@ -581,23 +472,32 @@ export async function restoreIVEntityVersion(
     entityId: row.id,
     editedBy: viewer.userId,
     bodyMarkdown: version.bodyMarkdown,
-    widgets: version.widgets ?? [],
+    widgets: version.widgets,
   });
 
   return getIVEntityBySlug(viewer, slug);
+}
+
+// Whether the space would be left without an owner if this person stopped being one.
+async function isLastOwner(entityId: string, profileId: string): Promise<boolean> {
+  const owners = await db
+    .select({ profileId: ivEntityMembers.profileId })
+    .from(ivEntityMembers)
+    .where(and(eq(ivEntityMembers.entityId, entityId), eq(ivEntityMembers.role, "owner")));
+  return owners.length === 1 && owners[0].profileId === profileId;
 }
 
 export async function upsertIVEntityMember(
   viewer: ResolvedIVViewer,
   slug: string,
   input: { profileId: string; role: IVMemberRole },
-): Promise<{ ok: true } | { error: "not_found" | "forbidden" | "invalid_input" }> {
-  if (!isOneOf(IV_MEMBER_ROLES, input.role)) return { error: "invalid_input" };
+): Promise<{ ok: true } | { error: "not_found" | "forbidden" | "last_owner" }> {
   const check = await loadEntityWithEditCheck(viewer, slug);
   if (!check.ok) return { error: check.error };
 
   const [targetProfile] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, input.profileId));
   if (!targetProfile) return { error: "not_found" };
+  if (input.role !== "owner" && (await isLastOwner(check.row.id, input.profileId))) return { error: "last_owner" };
 
   await db
     .insert(ivEntityMembers)
@@ -622,23 +522,13 @@ export async function removeIVEntityMember(
   const check = await loadEntityWithEditCheck(viewer, slug);
   if (!check.ok) return { error: check.error };
 
-  const currentMembers = await db
-    .select({ profileId: ivEntityMembers.profileId, role: ivEntityMembers.role })
-    .from(ivEntityMembers)
-    .where(eq(ivEntityMembers.entityId, check.row.id));
+  if (await isLastOwner(check.row.id, profileId)) return { error: "last_owner" };
 
-  const target = currentMembers.find((m) => m.profileId === profileId);
-  if (!target) return { error: "not_found" };
-
-  const owners = currentMembers.filter((m) => m.role === "owner");
-  if (target.role === "owner" && owners.length <= 1) {
-    return { error: "last_owner" };
-  }
-
-  await db
+  const removed = await db
     .delete(ivEntityMembers)
-    .where(and(eq(ivEntityMembers.entityId, check.row.id), eq(ivEntityMembers.profileId, profileId)));
-  return { ok: true };
+    .where(and(eq(ivEntityMembers.entityId, check.row.id), eq(ivEntityMembers.profileId, profileId)))
+    .returning({ id: ivEntityMembers.id });
+  return removed.length > 0 ? { ok: true } : { error: "not_found" };
 }
 
 export async function createIVEntityRelation(
@@ -648,63 +538,23 @@ export async function createIVEntityRelation(
     targetEntityId: string;
     relationType: IVRelationType;
     amount?: string | null;
-    status?: IVRelationStatus;
     notes?: string | null;
   },
 ): Promise<{ id: string } | { error: "not_found" | "forbidden" | "invalid_input" }> {
   if (!viewer.programId) return { error: "not_found" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
-  if (!isOneOf(IV_RELATION_TYPES, input.relationType)) return { error: "invalid_input" };
 
-  const [source] = await db
-    .select()
-    .from(ivEntities)
-    .where(
-      and(eq(ivEntities.programId, viewer.programId), eq(ivEntities.slug, sourceSlug), isNull(ivEntities.archivedAt)),
-    );
-  const [target] = await db
-    .select()
-    .from(ivEntities)
-    .where(
-      and(
-        eq(ivEntities.programId, viewer.programId),
-        eq(ivEntities.id, input.targetEntityId),
-        isNull(ivEntities.archivedAt),
-      ),
-    );
+  const source = await findEntity(viewer.programId, { slug: sourceSlug });
+  const target = await findEntity(viewer.programId, { id: input.targetEntityId });
   if (!source || !target) return { error: "not_found" };
   if (source.id === target.id) return { error: "invalid_input" };
 
-  let sourceRole: string | null = null;
-  let targetRole: string | null = null;
-  if (viewer.userId) {
-    const memberships = await db
-      .select({ entityId: ivEntityMembers.entityId, role: ivEntityMembers.role })
-      .from(ivEntityMembers)
-      .where(
-        and(eq(ivEntityMembers.profileId, viewer.userId), inArray(ivEntityMembers.entityId, [source.id, target.id])),
-      );
-    sourceRole = memberships.find((m) => m.entityId === source.id)?.role ?? null;
-    targetRole = memberships.find((m) => m.entityId === target.id)?.role ?? null;
-  }
+  // Funding is the fund's to grant; either side may record any other relation.
+  const allowed =
+    (await canEdit(viewer, target)) || (input.relationType !== "funded_by" && (await canEdit(viewer, source)));
+  if (!allowed) return { error: "forbidden" };
 
-  const canEditSource = canEditEntity({ role: sourceRole, createdBy: source.createdBy, viewer });
-  const canEditTarget = canEditEntity({ role: targetRole, createdBy: target.createdBy, viewer });
-
-  if (input.relationType === "funded_by") {
-    if (!canEditTarget) return { error: "forbidden" };
-  } else if (!canEditSource && !canEditTarget) {
-    return { error: "forbidden" };
-  }
-
-  const desiredStatus: IVRelationStatus =
-    input.status && isOneOf(IV_RELATION_STATUSES, input.status)
-      ? input.status
-      : input.relationType === "funded_by"
-        ? "approved"
-        : "pending";
-
-  const cleanAmount = input.amount && /^\d+(\.\d{1,2})?$/.test(input.amount.trim()) ? input.amount.trim() : null;
+  const status: IVRelationStatus = input.relationType === "funded_by" ? "approved" : "pending";
 
   const [created] = await db
     .insert(ivEntityRelations)
@@ -712,8 +562,8 @@ export async function createIVEntityRelation(
       sourceEntityId: source.id,
       targetEntityId: target.id,
       relationType: input.relationType,
-      amount: cleanAmount,
-      status: desiredStatus,
+      amount: input.amount,
+      status,
       notes: input.notes?.trim() || null,
     })
     .returning({ id: ivEntityRelations.id });
@@ -731,14 +581,9 @@ export async function updateIVEntityRelation(
     amount?: string | null;
     notes?: string | null;
   },
-): Promise<{ ok: true } | { error: "not_found" | "forbidden" | "invalid_input" }> {
+): Promise<{ ok: true } | { error: "not_found" | "forbidden" }> {
   if (!viewer.programId) return { error: "not_found" };
-  const [entity] = await db
-    .select()
-    .from(ivEntities)
-    .where(
-      and(eq(ivEntities.programId, viewer.programId), eq(ivEntities.slug, entitySlug), isNull(ivEntities.archivedAt)),
-    );
+  const entity = await findEntity(viewer.programId, { slug: entitySlug });
   if (!entity) return { error: "not_found" };
 
   const [rel] = await db
@@ -755,31 +600,12 @@ export async function updateIVEntityRelation(
   const [target] = await db.select().from(ivEntities).where(eq(ivEntities.id, rel.targetEntityId));
   if (!target) return { error: "not_found" };
 
-  let targetRole: string | null = null;
-  if (viewer.userId) {
-    const [m] = await db
-      .select({ role: ivEntityMembers.role })
-      .from(ivEntityMembers)
-      .where(and(eq(ivEntityMembers.entityId, target.id), eq(ivEntityMembers.profileId, viewer.userId)));
-    targetRole = m?.role ?? null;
-  }
-
-  if (!canEditEntity({ role: targetRole, createdBy: target.createdBy, viewer })) {
-    return { error: "forbidden" };
-  }
+  if (!(await canEdit(viewer, target))) return { error: "forbidden" };
 
   const updates: Partial<typeof ivEntityRelations.$inferInsert> = {};
-  if (input.relationType !== undefined) {
-    if (!isOneOf(IV_RELATION_TYPES, input.relationType)) return { error: "invalid_input" };
-    updates.relationType = input.relationType;
-  }
-  if (input.status !== undefined) {
-    if (!isOneOf(IV_RELATION_STATUSES, input.status)) return { error: "invalid_input" };
-    updates.status = input.status;
-  }
-  if (input.amount !== undefined) {
-    updates.amount = input.amount && /^\d+(\.\d{1,2})?$/.test(input.amount.trim()) ? input.amount.trim() : null;
-  }
+  if (input.relationType !== undefined) updates.relationType = input.relationType;
+  if (input.status !== undefined) updates.status = input.status;
+  if (input.amount !== undefined) updates.amount = input.amount;
   if (input.notes !== undefined) {
     updates.notes = input.notes ? input.notes.trim() : null;
   }

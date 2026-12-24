@@ -1,6 +1,5 @@
 "use client";
 
-import type { UrlObject } from "node:url";
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -8,15 +7,22 @@ import type { ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Markdown, MarkdownInline } from "@/components/markdown";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { cardVariants } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
 import type { ProgramDetail } from "@/lib/api-types";
+import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
+import { memberHref } from "@/lib/member-href";
+import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
+import { cn } from "@/lib/utils";
 
 import { joinProgram, leaveProgram } from "../membership";
-import { HYDRATED_STALE_TIME, messageBoxQueryKey, programQueryKey } from "./query-keys";
+import { programFeaturesQueryKey, programQueryKey } from "./query-keys";
 
 // A 404 (archived or unknown) throws "not_found": a final answer, not a
 // transient failure.
@@ -42,7 +48,7 @@ export function ProgramSlugDetail({ slug, children }: { slug: string; children?:
   // still counting down inside them). Keep showing the last good data.
   if (!query.data) {
     if (query.isPending) {
-      return <p className="w-full max-w-3xl text-sm text-muted-foreground">Loading…</p>;
+      return <HelperText className="w-full max-w-3xl">Loading…</HelperText>;
     }
     return (
       <ErrorText className="w-full max-w-3xl">
@@ -56,7 +62,7 @@ export function ProgramSlugDetail({ slug, children }: { slug: string; children?:
 
 function ProgramBody({ program, children }: { program: ProgramDetail; children?: ReactNode }) {
   const queryClient = useQueryClient();
-  // Joining changes who can post to a feature's box. Runs after a failure too,
+  // Joining changes what a feature lets the member do. Runs after a failure too,
   // which usually means the page is stale. A success waits for the refetch, so
   // the old `joined` state never shows with live buttons; a failure doesn't
   // wait, so its error shows at once.
@@ -67,7 +73,7 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
   const invalidate = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: programQueryKey(program.slug) }),
-      queryClient.invalidateQueries({ queryKey: messageBoxQueryKey(program.id) }),
+      queryClient.invalidateQueries({ queryKey: programFeaturesQueryKey(program.id) }),
     ]);
 
   const joinMutation = useMutation({
@@ -101,15 +107,15 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
         {program.blurb && (
           <MarkdownInline className="font-serif text-base text-muted-foreground">{program.blurb}</MarkdownInline>
         )}
-        <p className="text-xs text-muted-foreground">
-          {program.memberCount} {program.memberCount === 1 ? "member" : "members"}
+        <HelperText size="xs">
+          {plural(program.memberCount, "member")}
           {program.joined && program.joinedAt && (
             <>
               {" "}
               · Joined <LocalTime iso={program.joinedAt} />
             </>
           )}
-        </p>
+        </HelperText>
       </header>
 
       {program.description && <Markdown>{program.description}</Markdown>}
@@ -139,26 +145,19 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
       {children}
 
       <section className="flex flex-col gap-3">
-        <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
+        <SectionHeading as="h3" variant="label">
           Members ({program.members.length})
-        </h3>
+        </SectionHeading>
         {program.members.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No one's joined yet.</p>
+          <HelperText>No one's joined yet.</HelperText>
         ) : (
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {program.members.map((m) => {
-              const href: UrlObject = { pathname: `/members/${m.slug ?? m.id}` };
+              const href = memberHref(m);
               return (
                 <li key={m.id}>
-                  <Link
-                    href={href}
-                    className="flex items-center gap-3 rounded border border-border p-2 text-sm hover:bg-muted/50"
-                  >
-                    <Avatar
-                      name={m.displayName}
-                      url={m.avatarUrl}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground"
-                    />
+                  <Link href={href} className={cn(cardVariants({ tone: "row" }), "hover:bg-muted/50")}>
+                    <Avatar name={m.displayName} url={m.avatarUrl} size="8" className="text-xs" />
                     <span>{m.displayName ?? "—"}</span>
                   </Link>
                 </li>

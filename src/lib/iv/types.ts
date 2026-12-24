@@ -4,6 +4,7 @@
 
 import type { Access } from "@/lib/access";
 import type { EventVisibility } from "@/lib/events";
+import { isOneOf } from "@/lib/guards";
 
 import type { IVWidgetInstance } from "./widgets";
 
@@ -51,20 +52,17 @@ export type IVRole = (typeof IV_ROLES)[number];
 export const IV_COMMENT_TARGETS = ["entity", "event", "document", "decision"] as const;
 export type IVCommentTargetType = (typeof IV_COMMENT_TARGETS)[number];
 
-export type IVViewerTier = "visitor" | "is_member" | "iv_participant" | "iv_admin";
+export type IVViewerTier = "is_member" | "iv_participant" | "iv_admin";
 
 export type IVFundMetadata = {
   currency?: string;
-  totalCommitted?: number;
-  totalAllocated?: number;
-  totalDisbursed?: number;
+  totalCommitted?: number | null;
   applicationLink?: string | null;
   applicationInstructions?: string | null;
 };
 
 export type IVVentureMetadata = {
   fundingGoal?: number | null;
-  currentFundingReceived?: number;
   revenueGenerating?: boolean;
   externalLinks?: Array<{ label: string; url: string }>;
 };
@@ -142,6 +140,8 @@ export type IVEntityRelationDetail = {
   relationType: IVRelationType;
   status: IVRelationStatus;
   amount: string | null;
+  // The one `amount` is in: that of the space the relation points to.
+  currency: string;
   notes: string | null;
   otherEntity: {
     id: string;
@@ -228,6 +228,40 @@ export type IVTreasurySummary = {
   totalReturned: number;
   physicalBalance: number;
   transactions: IVTransactionSummary[];
+};
+
+export type IVCustodialAccountSummary = {
+  label: string;
+  inflows: number;
+  disbursements: number;
+  returned: number;
+  transfers: number;
+  netBalance: number;
+  currency: string;
+  transactionCount: number;
+};
+
+export type IVVentureFlowSummary = {
+  ventureId: string;
+  slug: string;
+  title: string;
+  allocated: number;
+  disbursed: number;
+};
+
+export type IVFundFlowSummary = {
+  fundId: string;
+  slug: string;
+  title: string;
+  currency: string;
+  inflows: number;
+  conceptualAllocated: number;
+  totalPool: number;
+  allocatedToVentures: number;
+  disbursed: number;
+  returned: number;
+  remaining: number;
+  ventureFlows: IVVentureFlowSummary[];
 };
 
 export type IVPortalOverview = {
@@ -317,8 +351,7 @@ export const IV_ACTIVITY_SOURCE_LABELS: Record<IVActivitySource, string> = {
   money_moved: "Money movements",
 };
 
-export const isIVActivitySource = (value: unknown): value is IVActivitySource =>
-  typeof value === "string" && (IV_ACTIVITY_SOURCES as readonly string[]).includes(value);
+export const isIVActivitySource = (value: unknown): value is IVActivitySource => isOneOf(IV_ACTIVITY_SOURCES, value);
 
 // Rendered as: <actor> <verb> <target> <detail>, then the date.
 export type IVActivityItem = {

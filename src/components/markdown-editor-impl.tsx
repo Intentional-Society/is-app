@@ -18,11 +18,11 @@ import {
   toolbarPlugin,
   UndoRedo,
 } from "@mdxeditor/editor";
-import { useEffect, useState } from "react";
 
 import "@mdxeditor/editor/style.css";
 
 import { PROSE_CLASSNAME } from "@/lib/markdown";
+import { useIsDark } from "@/lib/use-is-dark";
 import { cn } from "@/lib/utils";
 
 export type MarkdownEditorVariant = "full" | "inline";
@@ -40,22 +40,6 @@ export type MarkdownEditorProps = {
   disabled?: boolean;
   placeholder?: string;
 };
-
-// Watches the <html> `dark` class (applied imperatively by lib/theme.ts) so we
-// can flip MDXEditor onto its own `dark-theme` palette. An observer keeps it in
-// sync with the live theme toggle on /me.
-function useIsDark(): boolean {
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    const html = document.documentElement;
-    const update = () => setDark(html.classList.contains("dark"));
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(html, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-  return dark;
-}
 
 const FULL_TOOLBAR = (
   <>

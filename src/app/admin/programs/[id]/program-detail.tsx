@@ -7,11 +7,15 @@ import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { Panel } from "@/components/panel";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
 import type { AdminProgramDetail, AdminProgramUpdate } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
@@ -35,19 +39,25 @@ export function ProgramDetail({ programId }: { programId: string }) {
   });
 
   if (query.isPending) {
-    return <p className="w-full max-w-xl text-sm text-muted-foreground">Loading…</p>;
+    return <HelperText className="w-full max-w-xl">Loading…</HelperText>;
   }
-  if (query.isError) {
+  // A failed refetch keeps the editor, and any unsaved edits in it.
+  if (!query.data) {
     return (
       <ErrorText className="w-full max-w-xl">
-        {query.error.message === "not_found" ? "Program not found." : "Couldn't load this program."}
+        {query.error?.message === "not_found" ? "Program not found." : "Couldn't load this program."}
       </ErrorText>
     );
   }
 
   // Remount the editor when the program identity changes so its local
   // form state re-seeds from the freshly loaded values.
-  return <ProgramEditor key={query.data.id} program={query.data} />;
+  return (
+    <>
+      <ErrorText>{query.isError && "Couldn't refresh this program; what you see may be out of date."}</ErrorText>
+      <ProgramEditor key={query.data.id} program={query.data} />
+    </>
+  );
 }
 
 function ProgramEditor({ program }: { program: AdminProgramDetail }) {
@@ -58,9 +68,6 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
   const [blurb, setBlurb] = useState(program.blurb ?? "");
   const [description, setDescription] = useState(program.description ?? "");
   const [buttondownTag, setButtondownTag] = useState(program.buttondownTag ?? "");
-  const [editError, setEditError] = useState<string | null>(null);
-  const [participantError, setParticipantError] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: programQueryKey(program.id) });
   const param = { id: program.id };
@@ -70,11 +77,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
       readJson(await apiClient.api.admin.programs[":id"].$patch({ param, json }), "Failed to save program.", {
         slug_conflict: "A program with a similar name already exists.",
       }),
-    onSuccess: () => {
-      setEditError(null);
-      invalidate();
-    },
-    onError: (err) => setEditError(err.message),
+    onSuccess: () => void invalidate(),
   });
 
   const participantMutation = useMutation({
@@ -91,11 +94,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             "Failed to add participant.",
             { already_member: "That member is already a participant." },
           ),
-    onSuccess: () => {
-      setParticipantError(null);
-      invalidate();
-    },
-    onError: (err) => setParticipantError(err.message),
+    onSuccess: () => void invalidate(),
   });
 
   const deleteMutation = useMutation({
@@ -109,7 +108,6 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
       queryClient.invalidateQueries({ queryKey: ["admin", "programs"] });
       router.push("/admin/programs");
     },
-    onError: (err) => setDeleteError(err.message),
   });
 
   const trimmedName = name.trim();
@@ -122,15 +120,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
     description.trim() !== (program.description ?? "") ||
     trimmedButtondownTag !== (program.buttondownTag ?? "");
 
-  const save = () => {
-    if (!trimmedName) {
-      setEditError("Name is required.");
-      return;
-    }
-    if (!trimmedSlug) {
-      setEditError("Slug is required.");
-      return;
-    }
+  const save = () =>
     updateMutation.mutate({
       name: trimmedName,
       slug: trimmedSlug,
@@ -138,38 +128,30 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
       description: description.trim() || null,
       buttondownTag: trimmedButtondownTag || null,
     });
-  };
 
   const participantIds = program.participants.map((p) => p.id);
   const hasParticipants = program.participants.length > 0;
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
-      <section className="flex flex-col gap-3 rounded border border-border p-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Details</h2>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="program-name">Name</Label>
+      <Panel title="Details">
+        <Field label="Name" htmlFor="program-name">
           <Input
             id="program-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={updateMutation.isPending}
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="program-slug">Slug</Label>
+        </Field>
+        <Field label="Slug" htmlFor="program-slug" hint="Used in URLs — lowercase letters, numbers, and hyphens.">
           <Input
             id="program-slug"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             disabled={updateMutation.isPending}
           />
-          <p className="text-xs text-muted-foreground">Used in URLs — lowercase letters, numbers, and hyphens.</p>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          {/* Editor renders a contenteditable div (no labelable control), so the
-              field name rides on the editor's ariaLabel rather than htmlFor. */}
-          <Label>Blurb</Label>
+        </Field>
+        <Field label="Blurb" hint="Short tagline shown on the programs list. Max 200 characters.">
           <MarkdownEditor
             variant="inline"
             ariaLabel="Blurb"
@@ -178,10 +160,8 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             disabled={updateMutation.isPending}
             placeholder="One sentence shown on the program card"
           />
-          <p className="text-xs text-muted-foreground">Short tagline shown on the programs list. Max 200 characters.</p>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label>Full description</Label>
+        </Field>
+        <Field label="Full description">
           <MarkdownEditor
             variant="full"
             ariaLabel="Full description"
@@ -190,9 +170,12 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             disabled={updateMutation.isPending}
             placeholder="Shown on the program detail page"
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="program-buttondown-tag">Buttondown tag</Label>
+        </Field>
+        <Field
+          label="Buttondown tag"
+          htmlFor="program-buttondown-tag"
+          hint="When set, members joining this program get tagged with this exact string in Buttondown. Leave blank to opt out entirely."
+        >
           <Input
             id="program-buttondown-tag"
             value={buttondownTag}
@@ -200,11 +183,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             disabled={updateMutation.isPending}
             placeholder="(leave blank to opt out of Buttondown sync)"
           />
-          <p className="text-xs text-muted-foreground">
-            When set, members joining this program get tagged with this exact string in Buttondown. Leave blank to opt
-            out entirely.
-          </p>
-        </div>
+        </Field>
         <Button
           type="button"
           variant="secondary"
@@ -214,11 +193,10 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
         >
           {updateMutation.isPending ? "Saving…" : "Save changes"}
         </Button>
-        <ErrorText>{editError}</ErrorText>
-      </section>
+        <ErrorText>{updateMutation.error?.message}</ErrorText>
+      </Panel>
 
-      <section className="flex flex-col gap-3 rounded border border-border p-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Visibility</h2>
+      <Panel title="Visibility">
         <div className="flex flex-col gap-2 text-sm">
           <div className="flex items-center justify-between gap-3">
             <span>
@@ -257,14 +235,12 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             </Button>
           </div>
         </div>
-      </section>
+      </Panel>
 
       <ProgramFeaturesPanel programId={program.id} />
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
-          Participants ({program.participants.length})
-        </h2>
+        <SectionHeading variant="label">Participants ({program.participants.length})</SectionHeading>
         <MemberTypeahead
           label="Add a participant"
           triggerLabel="Pick a member…"
@@ -272,18 +248,14 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
           onSelect={(m) => participantMutation.mutate({ profileId: m.id })}
           disabled={participantMutation.isPending}
         />
-        <ErrorText>{participantError}</ErrorText>
+        <ErrorText>{participantMutation.error?.message}</ErrorText>
         {program.participants.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No participants yet.</p>
+          <HelperText>No participants yet.</HelperText>
         ) : (
           <ul className="flex flex-col gap-2">
             {program.participants.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 rounded border border-border p-2 text-sm">
-                <Avatar
-                  name={p.displayName}
-                  url={p.avatarUrl}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-                />
+              <Card as="li" tone="row" key={p.id}>
+                <Avatar name={p.displayName} url={p.avatarUrl} size="6" />
                 <span>{p.displayName ?? "—"}</span>
                 <Button
                   type="button"
@@ -295,7 +267,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
                 >
                   Remove
                 </Button>
-              </li>
+              </Card>
             ))}
           </ul>
         )}
@@ -307,13 +279,12 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
         )}
       </section>
 
-      <section className="flex flex-col gap-3 rounded border border-destructive/40 p-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Delete program</h2>
-        <p className="text-sm text-muted-foreground">
+      <Panel title="Delete program" tone="danger">
+        <HelperText>
           {hasParticipants
             ? "Remove every participant before deleting. Programs in real use will get a dedicated retire flow later."
             : "Permanently deletes this empty program. This can't be undone."}
-        </p>
+        </HelperText>
         <div className="flex items-center gap-2 self-start">
           <ConfirmButton
             label="Delete program"
@@ -322,15 +293,12 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             // Locked after success too, through the navigation away.
             pending={deleteMutation.isSuccess}
             disabled={hasParticipants}
-            onConfirm={() => {
-              setDeleteError(null);
-              return deleteMutation.mutateAsync();
-            }}
+            onConfirm={() => deleteMutation.mutateAsync()}
             triggerVariant="destructive"
           />
         </div>
-        <ErrorText>{deleteError}</ErrorText>
-      </section>
+        <ErrorText>{deleteMutation.error?.message}</ErrorText>
+      </Panel>
     </div>
   );
 }

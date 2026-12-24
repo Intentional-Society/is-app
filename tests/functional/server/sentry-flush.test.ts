@@ -10,12 +10,6 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(),
 }));
 
-vi.mock("@sentry/nextjs", () => ({
-  captureException: vi.fn(),
-  captureMessage: vi.fn(),
-  flush: vi.fn().mockResolvedValue(true),
-}));
-
 // Real waitUntil no-ops outside Vercel; the spy records the promises a
 // serverless instance would be kept alive for.
 vi.mock(import("@vercel/functions"), async (importOriginal) => ({

@@ -1,28 +1,40 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Controls } from "@xyflow/react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { ivPortalKey } from "@/app/iv/query-keys";
-import { WebGraphCanvas, type WebGraphCanvasSubgraph } from "@/app/myweb/web-graph-canvas";
-import { computeNeighborNormalization, NEIGHBOR_GAP_BASE, type Normalize } from "@/app/myweb/web-graph-layout";
-import { edgeId } from "@/app/myweb/web-graph-selection";
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
+import { IVPage } from "@/components/iv/iv-page";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
+import { exploreFraming } from "@/components/web-graph/framing";
+import { CANVAS_SURFACE } from "@/components/web-graph/look";
+import { edgeId } from "@/components/web-graph/traversal";
+import {
+  type Highlight,
+  NO_HIGHLIGHT,
+  WebGraphCanvas,
+  type WebGraphSubgraph,
+} from "@/components/web-graph/web-graph-canvas";
 import { apiClient } from "@/lib/api";
+import { ivEntityHref } from "@/lib/iv/entities";
 import type { IVNetworkGraph } from "@/lib/iv/types";
+import { memberHref } from "@/lib/member-href";
+import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
 
-const networkNormalize: Normalize = (points) => computeNeighborNormalization(points, 0.9 * NEIGHBOR_GAP_BASE);
+const FRAMING = exploreFraming();
 
-function entityHref(entityType: string, slug: string): `/iv/funds/${string}` | `/iv/ventures/${string}` {
-  return entityType === "fund" ? `/iv/funds/${slug}` : `/iv/ventures/${slug}`;
-}
+// Past this many members, only the focused ones keep their names.
+const MAX_NODES_ALL_LABELED = 30;
 
 export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }) {
   const router = useRouter();
@@ -40,18 +52,19 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
         "iv/portal/network",
       ),
     initialData: selectedEntityId === null ? initialData : undefined,
-    placeholderData: keepPreviousData,
   });
 
-  const graph = data ?? initialData;
+  // The scopes to choose from don't depend on the one chosen.
+  const { entities } = initialData;
+  const graph = data ?? { ...initialData, nodes: [], edges: [] };
   const focusNodeId = hoveredNodeId ?? selectedNodeId;
 
   const selectedEntity = useMemo(
-    () => (selectedEntityId ? (graph.entities.find((e) => e.id === selectedEntityId) ?? null) : null),
-    [graph.entities, selectedEntityId],
+    () => (selectedEntityId ? (entities.find((e) => e.id === selectedEntityId) ?? null) : null),
+    [entities, selectedEntityId],
   );
 
-  const subgraph = useMemo<WebGraphCanvasSubgraph | null>(() => {
+  const subgraph = useMemo<WebGraphSubgraph | null>(() => {
     if (graph.nodes.length === 0) return null;
     const viewerInGraph = graph.nodes.some((n) => n.id === graph.viewerId);
     const rootId = graph.nodes.some((n) => n.id === graph.rootId) ? graph.rootId : graph.nodes[0].id;
@@ -65,32 +78,26 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
     };
   }, [graph]);
 
-  const { litNodeIds, litEdgeIds } = useMemo(() => {
-    const nodes = new Set<string>();
-    const edges = new Set<string>();
-    if (!focusNodeId) return { litNodeIds: nodes, litEdgeIds: edges };
-    nodes.add(focusNodeId);
-    for (const e of graph.edges) {
-      if (e.relatorId === focusNodeId || e.relateeId === focusNodeId) {
-        nodes.add(e.relatorId);
-        nodes.add(e.relateeId);
-        edges.add(edgeId(e.relatorId, e.relateeId));
-      }
-    }
-    return { litNodeIds: nodes, litEdgeIds: edges };
-  }, [focusNodeId, graph.edges]);
-
-  const labeledNodeIds = useMemo(() => {
-    if (graph.nodes.length <= 30) {
-      return new Set(graph.nodes.map((n) => n.id));
-    }
-    const labels = new Set<string>(litNodeIds);
-    if (subgraph) {
-      labels.add(subgraph.rootId);
-      if (subgraph.emphasizedNodeId) labels.add(subgraph.emphasizedNodeId);
-    }
-    return labels;
-  }, [graph.nodes, litNodeIds, subgraph]);
+  // The focused member and everyone they are related to stand out.
+  const highlight = useMemo<Highlight>(() => {
+    const related = focusNodeId
+      ? graph.edges.filter((e) => e.relatorId === focusNodeId || e.relateeId === focusNodeId)
+      : [];
+    const litNodeIds = new Set([
+      ...(focusNodeId ? [focusNodeId] : []),
+      ...related.flatMap((e) => [e.relatorId, e.relateeId]),
+    ]);
+    const alwaysLabeled = [subgraph?.rootId, subgraph?.emphasizedNodeId].filter((id) => id != null);
+    return {
+      ...NO_HIGHLIGHT,
+      litNodeIds,
+      litEdgeIds: new Set(related.map((e) => edgeId(e.relatorId, e.relateeId))),
+      dimUnlit: focusNodeId !== null,
+      labeledNodeIds: graph.nodes.length <= MAX_NODES_ALL_LABELED ? "all" : new Set([...litNodeIds, ...alwaysLabeled]),
+      selectedNodeId,
+      hoverNodeIds: new Set(focusNodeId ? [focusNodeId] : []),
+    };
+  }, [focusNodeId, selectedNodeId, graph, subgraph]);
 
   const selectedMember = useMemo(
     () => (selectedNodeId ? (graph.nodes.find((n) => n.id === selectedNodeId) ?? null) : null),
@@ -99,13 +106,8 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
 
   const memberSpaces = useMemo(() => {
     if (!selectedNodeId) return [];
-    return graph.entities.filter((e) => e.memberIds.includes(selectedNodeId));
-  }, [graph.entities, selectedNodeId]);
-
-  const viewerCueNodeId = useMemo(
-    () => (graph.nodes.some((n) => n.id === graph.viewerId) ? graph.viewerId : null),
-    [graph.nodes, graph.viewerId],
-  );
+    return entities.filter((e) => e.memberIds.includes(selectedNodeId));
+  }, [entities, selectedNodeId]);
 
   function handleSelectEntity(nextEntityId: string | null) {
     setSelectedEntityId(nextEntityId);
@@ -114,69 +116,58 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
   }
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">IV Network Map</h1>
-          <p className="text-sm text-muted-foreground">
-            Confirmed IS Web relationships across Intentional Ventures members, Funds, and Ventures.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+    <IVPage
+      title="IV Network Map"
+      subtitle="Confirmed IS Web relationships across Intentional Ventures members, Funds, and Ventures."
+      actions={
+        <>
           <label htmlFor="iv-network-filter" className="text-xs font-medium text-muted-foreground">
             Scope
           </label>
-          <select
+          <Select
             id="iv-network-filter"
             value={selectedEntityId ?? ""}
-            onChange={(e) => handleSelectEntity(e.target.value || null)}
-            className="h-8 rounded-md border border-input bg-card px-2.5 text-sm outline-none focus:border-ring"
+            onValueChange={(value) => handleSelectEntity(value || null)}
           >
             <option value="">All IV Members</option>
-            {graph.entities.map((entity) => (
+            {entities.map((entity) => (
               <option key={entity.id} value={entity.id}>
                 {entity.title} ({entity.entityType} · {entity.memberCount})
               </option>
             ))}
-          </select>
-        </div>
-      </div>
-
+          </Select>
+        </>
+      }
+    >
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <section className="flex flex-col gap-2">
-          {isError ? (
+          {isError && !data ? (
             <div className="flex h-[520px] items-center justify-center rounded-xl border border-border bg-canvas p-6">
               <ErrorText>Couldn&apos;t load the IV network graph.</ErrorText>
             </div>
-          ) : isPending && !subgraph ? (
+          ) : isPending ? (
             <div className="flex h-[520px] items-center justify-center rounded-xl border border-border bg-canvas p-6">
-              <p className="text-sm text-muted-foreground">Loading network map…</p>
+              <HelperText>Loading network map…</HelperText>
             </div>
           ) : !subgraph ? (
             <div className="flex h-[520px] items-center justify-center rounded-xl border border-border bg-canvas p-6">
-              <p className="text-sm text-muted-foreground">
+              <HelperText>
                 {selectedEntity
                   ? `No members in ${selectedEntity.title} yet.`
                   : "No active IV members found to display yet."}
-              </p>
+              </HelperText>
             </div>
           ) : (
             <section
-              className="h-[520px] w-full overflow-hidden rounded-xl border border-border bg-canvas [--xy-background-color:var(--color-canvas)]"
+              className={cn("h-[520px] w-full rounded-xl", CANVAS_SURFACE)}
               aria-label={selectedEntity ? `${selectedEntity.title} network graph` : "All IV members network graph"}
             >
               <WebGraphCanvas
                 key={selectedEntityId ?? "all"}
                 subgraph={subgraph}
-                litNodeIds={litNodeIds}
-                litEdgeIds={litEdgeIds}
-                dimUnlit={focusNodeId !== null}
-                labeledNodeIds={labeledNodeIds}
-                selectedNodeId={selectedNodeId}
-                hoverNodeIds={focusNodeId ? new Set([focusNodeId]) : undefined}
-                viewerCueNodeId={viewerCueNodeId}
-                normalize={networkNormalize}
+                framing={FRAMING}
+                highlight={highlight}
+                viewerAsYou
                 onPaneClick={() => setSelectedNodeId(null)}
                 onNodeMouseEnter={(_event, node) => setHoveredNodeId(node.id)}
                 onNodeMouseLeave={() => setHoveredNodeId(null)}
@@ -184,33 +175,31 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                   setSelectedNodeId((cur) => (cur === node.id ? null : node.id));
                 }}
                 onNodeDoubleClick={(_event, node) => {
-                  const slug = node.data.slug ?? node.data.id;
-                  router.push(`/members/${slug}`);
+                  router.push(memberHref(node.data));
                 }}
-              >
-                <Controls showInteractive={false} />
-              </WebGraphCanvas>
+              />
             </section>
           )}
 
-          <p className="text-xs text-muted-foreground">
+          <HelperText size="xs">
             Click a member to inspect their connections and spaces, or double-click to open their IS Web profile.
-          </p>
+          </HelperText>
         </section>
 
         <aside className="flex flex-col gap-4">
-          <div className="rounded-xl border border-border bg-card p-4">
-            <h2 className="text-sm font-semibold">
+          <Card className="p-4">
+            <SectionHeading variant="small">
               {selectedEntity ? selectedEntity.title : "All IV Participants & Spaces"}
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {graph.nodes.length} {graph.nodes.length === 1 ? "member" : "members"} · {graph.edges.length} confirmed{" "}
-              {graph.edges.length === 1 ? "relation" : "relations"}
-            </p>
+            </SectionHeading>
+            {data && (
+              <HelperText size="xs" className="mt-1">
+                {plural(graph.nodes.length, "member")} · {plural(graph.edges.length, "confirmed relation")}
+              </HelperText>
+            )}
             {selectedEntity ? (
               <div className="mt-3 flex items-center gap-2">
                 <Link
-                  href={entityHref(selectedEntity.entityType, selectedEntity.slug)}
+                  href={ivEntityHref(selectedEntity)}
                   className="text-xs font-medium text-primary underline underline-offset-4 hover:opacity-80"
                 >
                   Open {selectedEntity.entityType} workspace →
@@ -220,7 +209,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 </Button>
               </div>
             ) : null}
-          </div>
+          </Card>
 
           {selectedMember ? (
             <div className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-card p-4">
@@ -228,12 +217,13 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 <Avatar
                   name={selectedMember.displayName}
                   url={selectedMember.avatarUrl}
-                  className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-sm font-semibold text-muted-foreground"
+                  size="10"
+                  className="border border-border"
                 />
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{selectedMember.displayName ?? "IS Member"}</p>
                   <Link
-                    href={`/members/${selectedMember.slug ?? selectedMember.id}`}
+                    href={memberHref(selectedMember)}
                     className="text-xs text-primary underline underline-offset-4 hover:opacity-80"
                   >
                     Open IS Web profile →
@@ -248,7 +238,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                     {memberSpaces.map((space) => (
                       <li key={space.id}>
                         <Link
-                          href={entityHref(space.entityType, space.slug)}
+                          href={ivEntityHref(space)}
                           className="inline-block rounded-full border border-border bg-background px-2.5 py-0.5 text-xs hover:bg-accent"
                         >
                           {space.title}
@@ -261,13 +251,13 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
-            <h2 className="text-sm font-semibold">Funds &amp; Ventures ({graph.entities.length})</h2>
-            {graph.entities.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No visible Funds or Ventures yet.</p>
+          <Card className="flex flex-col gap-2 p-4">
+            <SectionHeading variant="small">Funds &amp; Ventures ({entities.length})</SectionHeading>
+            {entities.length === 0 ? (
+              <HelperText size="xs">No visible Funds or Ventures yet.</HelperText>
             ) : (
               <ul className="flex max-h-60 flex-col gap-1.5 overflow-y-auto pr-1">
-                {graph.entities.map((entity) => {
+                {entities.map((entity) => {
                   const active = selectedEntityId === entity.id;
                   return (
                     <li key={entity.id} className="flex items-center justify-between gap-2">
@@ -287,12 +277,12 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 })}
               </ul>
             )}
-          </div>
+          </Card>
 
-          <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
-            <h2 className="text-sm font-semibold">Members in View ({graph.nodes.length})</h2>
+          <Card className="flex flex-col gap-2 p-4">
+            <SectionHeading variant="small">Members in View ({graph.nodes.length})</SectionHeading>
             {graph.nodes.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No members in current filter.</p>
+              <HelperText size="xs">No members in current filter.</HelperText>
             ) : (
               <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto pr-1">
                 {graph.nodes.map((member) => {
@@ -312,7 +302,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                         {member.displayName ?? "IS Member"}
                       </button>
                       <Link
-                        href={`/members/${member.slug ?? member.id}`}
+                        href={memberHref(member)}
                         className="shrink-0 text-[11px] text-muted-foreground underline hover:text-foreground"
                       >
                         Profile
@@ -322,9 +312,9 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 })}
               </ul>
             )}
-          </div>
+          </Card>
         </aside>
       </div>
-    </main>
+    </IVPage>
   );
 }

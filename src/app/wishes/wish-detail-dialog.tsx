@@ -6,11 +6,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useState } from "react";
 
+import { ConfirmButton } from "@/components/confirm-button";
+import { ErrorText } from "@/components/error-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
+import { memberHref } from "@/lib/member-href";
 import { WISH_REACTIONS, type WishReactionKey } from "@/lib/wishes";
 
 import { wishCommentsQueryKey, wishReactionsQueryKey } from "./query-keys";
@@ -85,11 +88,7 @@ export function WishReactions({
           );
         })}
       </div>
-      {toggleMutation.isError && (
-        <p role="alert" className="text-xs text-destructive">
-          {toggleMutation.error.message}
-        </p>
-      )}
+      <ErrorText className="text-xs">{toggleMutation.error?.message}</ErrorText>
     </div>
   );
 }
@@ -118,8 +117,8 @@ export function WishComments({
   });
 
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: wishCommentsQueryKey(wishId) });
     onMutate?.();
+    return queryClient.invalidateQueries({ queryKey: wishCommentsQueryKey(wishId) });
   };
 
   const addMutation = useMutation({
@@ -129,7 +128,7 @@ export function WishComments({
     },
     onSuccess: () => {
       setDraft("");
-      refresh();
+      void refresh();
     },
   });
 
@@ -146,40 +145,38 @@ export function WishComments({
   return (
     <div className="flex flex-col gap-3">
       {query.isPending && <p className="text-xs text-foreground/50">Loading…</p>}
-      {query.isError && (
-        <p role="alert" className="text-xs text-destructive">
-          {query.error.message}
-        </p>
-      )}
+      <ErrorText className="text-xs">{query.error?.message}</ErrorText>
       {query.data?.comments.map((c) => (
         <div key={c.id} className="flex flex-col gap-0.5">
           <div className="flex items-baseline gap-2">
-            <Link href={`/members/${c.authorSlug ?? c.authorId}`} className="text-xs font-medium hover:underline">
+            <Link
+              href={memberHref({ id: c.authorId, slug: c.authorSlug })}
+              className="text-xs font-medium hover:underline"
+            >
               {c.authorDisplayName ?? "Member"}
             </Link>
             <span className="text-xs text-foreground/50">
               <LocalTime iso={c.createdAt} />
             </span>
             {c.authorId === currentUserId && (
-              <button
-                type="button"
-                onClick={() => deleteMutation.mutate(c.id)}
-                disabled={deleteMutation.isPending}
-                aria-label="Delete comment"
-                className="ml-auto text-xs text-foreground/50 hover:text-destructive"
-              >
-                Delete
-              </button>
+              <span className="ml-auto flex gap-1">
+                <ConfirmButton
+                  label="Delete comment"
+                  confirmLabel="Yes, delete comment"
+                  pendingLabel="Deleting…"
+                  pending={deleteMutation.isPending}
+                  onConfirm={() => deleteMutation.mutateAsync(c.id)}
+                  size="xs"
+                  triggerVariant="ghost"
+                  cancelVariant="ghost"
+                />
+              </span>
             )}
           </div>
           <p className="whitespace-pre-line text-sm">{c.body}</p>
         </div>
       ))}
-      {deleteMutation.isError && (
-        <p role="alert" className="text-xs text-destructive">
-          {deleteMutation.error.message}
-        </p>
-      )}
+      <ErrorText className="text-xs">{deleteMutation.error?.message}</ErrorText>
       {!readOnly && (
         <form
           className="flex flex-col gap-2"
@@ -201,11 +198,7 @@ export function WishComments({
               {addMutation.isPending ? "Posting…" : "Post"}
             </Button>
           </div>
-          {addMutation.isError && (
-            <p role="alert" className="text-xs text-destructive">
-              {addMutation.error.message}
-            </p>
-          )}
+          <ErrorText className="text-xs">{addMutation.error?.message}</ErrorText>
         </form>
       )}
     </div>

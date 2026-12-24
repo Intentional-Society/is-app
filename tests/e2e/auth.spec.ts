@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
+import { storageStatePath } from "./helpers/accounts";
 import { expect, test } from "./helpers/fixtures";
 
 // What a signed-out visitor gets: the public landing page, a 401 from the
@@ -10,8 +11,8 @@ test("unauthenticated visit to / shows logged-out home page", async ({ page }) =
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "The IS Web App" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Join with an invite code" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Join with an invite code" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Join a Connection Call" })).toBeVisible();
 });
 
@@ -68,4 +69,24 @@ test("every members-only page sends a signed-out visitor to /signin", async ({ r
   );
 
   expect(served).toEqual(membersOnly.map((route) => ({ route, status: 307, to: "/signin" })));
+});
+
+test.describe("signed in as a member who isn't an admin", () => {
+  // Not `user: "member"`, which on one worker is e2e-admin. This only reads, so
+  // it can share the account with the other worker.
+  test.use({ storageState: storageStatePath("regular") });
+
+  // An admin page is one by calling requireAdminUser(), so this too reads the
+  // routes from disk.
+  test("every admin page is a 404", async ({ request }) => {
+    const adminPages = pageRoutes().filter((route) => /^\/admin(\/|$)/.test(route));
+    expect(adminPages.length).toBeGreaterThan(3);
+    // Signed in, or every page would redirect to /signin.
+    expect((await request.get("/api/hello")).status()).toBe(200);
+
+    const served = await Promise.all(
+      adminPages.map(async (route) => ({ route, status: (await request.get(route)).status() })),
+    );
+    expect(served).toEqual(adminPages.map((route) => ({ route, status: 404 })));
+  });
 });

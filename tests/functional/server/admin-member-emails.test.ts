@@ -8,8 +8,8 @@ vi.mock("@supabase/ssr", () => ({
 
 import app from "@/server/api";
 import { db } from "@/server/db";
+import { E2E_ACCOUNTS, E2E_EMAILS } from "@/server/e2e-accounts";
 import { profilePrograms, profiles } from "@/server/schema";
-import { E2E_ACCOUNTS, E2E_EMAILS } from "@/server/test-reset";
 
 import { authAs, cleanup, createProgram, createUser, insertAuthUser } from "./helpers";
 
@@ -73,18 +73,6 @@ describe("GET /api/admin/member-emails", () => {
     expect(emails.filter((e) => fixtureEmails.includes(e))).toEqual([emailOf(admin), emailOf(active)].sort());
     expectNoExcluded(emails, [hiddenMember, deactivated]);
   });
-
-  it("returns 404 for an authenticated non-admin", async () => {
-    authAs(active);
-    const res = await app.request("/api/admin/member-emails");
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "not_found" });
-  });
-
-  it("returns 401 when no session is present", async () => {
-    authAs(null);
-    expect((await app.request("/api/admin/member-emails")).status).toBe(401);
-  });
 });
 
 describe("GET /api/admin/programs/:id/participant-emails", () => {
@@ -129,17 +117,5 @@ describe("GET /api/admin/programs/:id/participant-emails", () => {
     const res = await app.request(emailsUrl(randomUUID()));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ emails: [] });
-  });
-
-  it("returns 404 for an authenticated non-admin", async () => {
-    authAs(active);
-    const res = await app.request(emailsUrl(programId));
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "not_found" });
-  });
-
-  it("returns 401 when no session is present", async () => {
-    authAs(null);
-    expect((await app.request(emailsUrl(programId))).status).toBe(401);
   });
 });

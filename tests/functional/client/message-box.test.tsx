@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -31,6 +30,8 @@ import { MessageBox } from "@/app/programs/[slug]/message-box";
 import { apiClient } from "@/lib/api";
 import type { MessageBoxResponse } from "@/lib/api-types";
 
+import { renderWithQuery, reply } from "./helpers";
+
 const $get = vi.mocked(apiClient.api.programs[":id"]["message-box"].$get);
 const $post = vi.mocked(apiClient.api.programs[":id"]["message-box"].$post);
 const $patch = vi.mocked(apiClient.api.programs[":id"]["message-box"].messages[":messageId"].$patch);
@@ -56,17 +57,10 @@ const box = (overrides: Partial<MessageBoxResponse> = {}): MessageBoxResponse =>
 });
 
 const mockBox = (value: MessageBoxResponse) => {
-  $get.mockResolvedValue({ ok: true, json: async () => value } as never);
+  $get.mockResolvedValue(reply(value));
 };
 
-const renderBox = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MessageBox programId="p1" />
-    </QueryClientProvider>,
-  );
-};
+const renderBox = () => renderWithQuery(<MessageBox programId="p1" />);
 
 describe("MessageBox", () => {
   beforeEach(() => {
@@ -119,7 +113,7 @@ describe("MessageBox", () => {
 
   it("keeps Send disabled until there is text, then posts the trimmed message and clears the field", async () => {
     mockBox(box());
-    $post.mockResolvedValue({ ok: true, json: async () => ({ id: "m2" }) } as never);
+    $post.mockResolvedValue(reply({ id: "m2" }));
     renderBox();
     const textarea = await screen.findByLabelText("Leave a message");
     const send = screen.getByRole("button", { name: "Send" });
@@ -138,7 +132,7 @@ describe("MessageBox", () => {
 
   it("shows the server's error and keeps the text when posting fails", async () => {
     mockBox(box());
-    $post.mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: "not_participant" }) } as never);
+    $post.mockResolvedValue(reply({ error: "not_participant" }, 403));
     renderBox();
     const textarea = await screen.findByLabelText("Leave a message");
     fireEvent.change(textarea, { target: { value: "hello" } });
@@ -151,7 +145,7 @@ describe("MessageBox", () => {
 
   describe("moderation (Archive and Delete, each with Undo)", () => {
     const moderator = () => mockBox(box({ canModerate: true }));
-    const ok = () => ({ ok: true, json: async () => ({ ok: true }) }) as never;
+    const ok = () => reply({ ok: true });
 
     beforeEach(() => {
       $archive.mockResolvedValue(ok());
@@ -177,6 +171,7 @@ describe("MessageBox", () => {
       expect(screen.getByRole("button", { name: "Confirm archive" })).toBeVisible();
       expect($archive).not.toHaveBeenCalled();
 
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       expect(screen.getByRole("button", { name: "Archive" })).toBeVisible();
       expect($archive).not.toHaveBeenCalled();
@@ -202,7 +197,7 @@ describe("MessageBox", () => {
 
     it("offers no Undo when someone else had already archived the message", async () => {
       moderator();
-      $archive.mockResolvedValue({ ok: true, json: async () => ({ ok: true, changed: false }) } as never);
+      $archive.mockResolvedValue(reply({ ok: true, changed: false }));
       renderBox();
       fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
       fireEvent.click(screen.getByRole("button", { name: "Confirm archive" }));
@@ -236,7 +231,7 @@ describe("MessageBox", () => {
 
     it("shows the error and no Undo notice when archiving fails", async () => {
       moderator();
-      $archive.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+      $archive.mockResolvedValue(reply({}, 500));
       renderBox();
       fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
       fireEvent.click(screen.getByRole("button", { name: "Confirm archive" }));
@@ -247,7 +242,7 @@ describe("MessageBox", () => {
 
     it("refreshes the list when archiving fails because the message is already gone", async () => {
       moderator();
-      $archive.mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: "not_found" }) } as never);
+      $archive.mockResolvedValue(reply({ error: "not_found" }, 404));
       renderBox();
       fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
       mockBox(box({ canModerate: true, messages: [] }));
@@ -264,7 +259,7 @@ describe("MessageBox", () => {
       renderBox();
       fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
       // The refetch after the archive fails; the last good list must stay on screen.
-      $get.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+      $get.mockResolvedValue(reply({}, 500));
       fireEvent.click(screen.getByRole("button", { name: "Confirm archive" }));
       expect(await screen.findByText("Archived Ada Lovelace's message.")).toBeVisible();
       await waitFor(() => expect($get).toHaveBeenCalledTimes(2));
@@ -282,7 +277,7 @@ describe("MessageBox", () => {
       await screen.findByText("Archived Ada Lovelace's message.");
 
       // Undo fails: the restore request is rejected.
-      $archive.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) } as never);
+      $archive.mockResolvedValueOnce(reply({}, 500));
       fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
       expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't restore the message.");
 
@@ -396,7 +391,7 @@ describe("MessageBox", () => {
 
     it("saves the trimmed text and closes the editor", async () => {
       mockBox(box({ messages: [mine()] }));
-      $patch.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) } as never);
+      $patch.mockResolvedValue(reply({ ok: true }));
       renderBox();
       fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
 
@@ -420,7 +415,7 @@ describe("MessageBox", () => {
 
     it("explains a save that fails because the message was archived meanwhile, and refreshes the box", async () => {
       mockBox(box({ messages: [mine()] }));
-      $patch.mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: "not_found" }) } as never);
+      $patch.mockResolvedValue(reply({ error: "not_found" }, 404));
       renderBox();
       fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
       fireEvent.change(screen.getByLabelText("Edit your message"), { target: { value: "too late" } });
@@ -443,7 +438,7 @@ describe("MessageBox", () => {
 
     it("keeps the editor open and shows the error when saving fails", async () => {
       mockBox(box({ messages: [mine()] }));
-      $patch.mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: "not_participant" }) } as never);
+      $patch.mockResolvedValue(reply({ error: "not_participant" }, 403));
       renderBox();
       fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
       fireEvent.change(screen.getByLabelText("Edit your message"), { target: { value: "new text" } });
@@ -456,7 +451,7 @@ describe("MessageBox", () => {
   });
 
   it("surfaces a load error", async () => {
-    $get.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+    $get.mockResolvedValue(reply({}, 500));
     renderBox();
     expect(await screen.findByText("Couldn't load the message box.")).toBeVisible();
   });

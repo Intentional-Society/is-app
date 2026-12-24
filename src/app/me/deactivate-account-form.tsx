@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
@@ -29,8 +30,7 @@ export function DeactivateAccountForm({ isDeactivated }: Props) {
       await readJson(await apiClient.api.me[action].$post({}), `Failed to ${action} account.`);
       router.refresh();
     } catch (err) {
-      // fetch rejects with a TypeError when the request got no response.
-      setError(err instanceof TypeError ? "Unexpected error. Please try again." : (err as Error).message);
+      setError((err as Error).message);
       setBusy(false);
     }
   };
@@ -38,7 +38,7 @@ export function DeactivateAccountForm({ isDeactivated }: Props) {
   if (isDeactivated) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-muted-foreground">Your account is currently deactivated.</p>
+        <HelperText>Your account is currently deactivated.</HelperText>
         <ErrorText>{error}</ErrorText>
         <Button variant="secondary" disabled={busy} onClick={() => submit("reactivate")}>
           {busy ? "Reactivating…" : "Reactivate account"}
@@ -57,7 +57,7 @@ export function DeactivateAccountForm({ isDeactivated }: Props) {
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">Are you sure? You can reactivate your account here at any time.</p>
+      <HelperText>Are you sure? You can reactivate your account here at any time.</HelperText>
       <div className="flex flex-col gap-1.5">
         <label htmlFor="deactivate-confirm" className="text-sm text-muted-foreground">
           Type <span className="font-mono font-semibold text-foreground">{CONFIRM_WORD}</span> to confirm

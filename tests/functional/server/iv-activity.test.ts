@@ -33,7 +33,7 @@ import {
   programFeatures,
 } from "@/server/schema";
 
-import { authAs, cleanup, createProgram, createUser } from "./helpers";
+import { authAs, cleanup, createProgram, createUser, uniqueSlug } from "./helpers";
 
 // The IV activity feed (docs/design-iv-activity-feed.md): GET /api/iv/activity.
 describe("IV activity feed API", () => {
@@ -45,8 +45,6 @@ describe("IV activity feed API", () => {
   let programId: string;
 
   const at = (iso: string) => new Date(iso);
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
-
   const getFeed = async (query = "") => {
     const res = await app.request(`/api/iv/activity${query}`);
     return { status: res.status, body: (await res.json()) as IVActivityPage & { error?: string } };
@@ -258,7 +256,7 @@ describe("IV activity feed API", () => {
     await db.insert(ivEntities).values(
       Array.from({ length: 7 }, (_, n) => ({
         programId,
-        entityType: "fund",
+        entityType: "fund" as const,
         slug: uniqueSlug(`fund-${n}`),
         title: `Fund ${n}`,
         visibleTo: [`program:${programId}`],

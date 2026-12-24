@@ -1,28 +1,33 @@
 "use client";
 
-import type { UrlObject } from "node:url";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
+import { QueryView } from "@/components/query-view";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { UndoNotices } from "@/components/undo-notices";
 import { apiClient } from "@/lib/api";
 import type { MessageBoxMessage, MessageBoxResponse } from "@/lib/api-types";
+import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
+import { memberHref } from "@/lib/member-href";
+import { MESSAGE_BOX_MAX_LENGTH } from "@/lib/message-box";
 import { MESSAGE_UNAVAILABLE, messageBoxErrors } from "@/lib/message-box-errors";
-import { MESSAGE_BOX_MAX_LENGTH } from "@/lib/program-features";
 import { readJson } from "@/lib/read-json";
 import { useUndoQueue } from "@/lib/use-undo-queue";
 
 import { deleteForever, patchArchived, refreshArchive, refreshMessageBox } from "./message-box-actions";
-import { MESSAGE_BOX_CARD_CLASSNAME } from "./message-box-card";
-import { HYDRATED_STALE_TIME, messageBoxQueryKey } from "./query-keys";
+import { messageBoxQueryKey } from "./query-keys";
 
 const fetchMessageBox = async (programId: string): Promise<MessageBoxResponse> =>
   readJson(
@@ -45,23 +50,20 @@ export function MessageBox({ programId }: { programId: string }) {
   });
 
   return (
-    <section className={MESSAGE_BOX_CARD_CLASSNAME} aria-labelledby="message-box-heading">
-      <h3 id="message-box-heading" className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
+    <Card as="section" className="flex flex-col gap-4" aria-labelledby="message-box-heading">
+      <SectionHeading as="h3" variant="label" id="message-box-heading">
         Message box
-      </h3>
-      {/* When a refetch fails, keep showing the last good data (so an Undo that is
-          still counting down never disappears from under the admin) and say so. */}
-      <ErrorText>
-        {query.data && query.isError && "Couldn't refresh the message box. What you see may be out of date."}
-      </ErrorText>
-      {query.data ? (
-        <MessageBoxBody programId={programId} data={query.data} undoQueue={undoQueue} />
-      ) : query.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : (
-        <ErrorText>Couldn't load the message box.</ErrorText>
-      )}
-    </section>
+      </SectionHeading>
+      {/* The last good data stays up through a failed refetch, so an Undo that is
+          still counting down never disappears from under the admin. */}
+      <QueryView
+        query={query}
+        error="Couldn't load the message box."
+        staleError="Couldn't refresh the message box. What you see may be out of date."
+      >
+        {(data) => <MessageBoxBody programId={programId} data={data} undoQueue={undoQueue} />}
+      </QueryView>
+    </Card>
   );
 }
 
@@ -80,14 +82,14 @@ function MessageBoxBody({
       {data.canPost ? (
         <MessageForm programId={programId} />
       ) : (
-        <p className="text-sm text-muted-foreground">Join this program to leave a message.</p>
+        <HelperText>Join this program to leave a message.</HelperText>
       )}
       <UndoNotices entries={undoQueue.entries} onUndo={(id) => void undoQueue.undo(id)} />
       <ErrorText>{undoQueue.error}</ErrorText>
       {!data.canRead ? (
-        <p className="text-sm text-muted-foreground">Messages sent here are read by the program's admins.</p>
+        <HelperText>Messages sent here are read by the program's admins.</HelperText>
       ) : data.messages.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No messages yet.</p>
+        <HelperText>No messages yet.</HelperText>
       ) : (
         <ul className="flex flex-col gap-3">
           {data.messages.map((m) => (
@@ -150,13 +152,13 @@ function MessageForm({ programId }: { programId: string }) {
         <Button type="submit" variant="secondary" disabled={!trimmed || sendMutation.isPending}>
           {sendMutation.isPending ? "Sending…" : "Send"}
         </Button>
-        <span className="text-xs text-muted-foreground">
+        <HelperText as="span" size="xs">
           {text.length}/{MESSAGE_BOX_MAX_LENGTH}
-        </span>
+        </HelperText>
         {sendMutation.isSuccess && (
-          <span role="status" className="text-sm text-muted-foreground">
+          <HelperText as="span" role="status">
             Message sent.
-          </span>
+          </HelperText>
         )}
       </div>
       <ErrorText>{sendMutation.error?.message}</ErrorText>
@@ -178,8 +180,6 @@ function MessageItem({
   undoQueue: UndoQueue;
 }) {
   const queryClient = useQueryClient();
-  // Archive and Delete both ask for a second click first.
-  const [confirming, setConfirming] = useState<"archive" | "delete" | null>(null);
   const [editing, setEditing] = useState(false);
 
   // Both actions hide the message first. Archive is then finished (the message
@@ -225,71 +225,49 @@ function MessageItem({
       undoQueue.reportError(error.message);
       return refreshMessageBox(queryClient, programId);
     },
-    onSettled: () => setConfirming(null),
   });
 
-  const href: UrlObject = { pathname: `/members/${message.author.slug ?? message.author.id}` };
+  const href = memberHref(message.author);
 
   return (
     <li className="flex flex-col gap-1 rounded bg-background p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <Avatar
-          name={message.author.displayName}
-          url={message.author.avatarUrl}
-          className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-        />
+        <Avatar name={message.author.displayName} url={message.author.avatarUrl} size="6" />
         <Link href={href} className="whitespace-nowrap font-medium hover:underline">
           {message.author.displayName ?? "Member"}
         </Link>
-        <span className="whitespace-nowrap text-xs text-muted-foreground">
+        <HelperText as="span" size="xs" className="whitespace-nowrap">
           <LocalTime iso={message.createdAt} withTime />
-        </span>
+        </HelperText>
         {!editing && (canEdit || canModerate) && (
           <span className="ml-auto flex items-center gap-2">
-            {confirming ? (
+            {canEdit && (
+              <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            )}
+            {canModerate && (
               <>
-                <Button
-                  type="button"
-                  variant="destructive"
+                <ConfirmButton
+                  label="Archive"
+                  confirmLabel="Confirm archive"
+                  pendingLabel="Archiving…"
+                  pending={moderateMutation.isPending}
+                  onConfirm={() => moderateMutation.mutateAsync("archive")}
                   size="xs"
-                  disabled={moderateMutation.isPending}
-                  onClick={() => moderateMutation.mutate(confirming)}
-                >
-                  {moderateMutation.isPending
-                    ? confirming === "archive"
-                      ? "Archiving…"
-                      : "Deleting…"
-                    : confirming === "archive"
-                      ? "Confirm archive"
-                      : "Confirm delete"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
+                  triggerVariant="ghost"
+                  cancelVariant="ghost"
+                />
+                <ConfirmButton
+                  label="Delete"
+                  confirmLabel="Confirm delete"
+                  pendingLabel="Deleting…"
+                  pending={moderateMutation.isPending}
+                  onConfirm={() => moderateMutation.mutateAsync("delete")}
                   size="xs"
-                  disabled={moderateMutation.isPending}
-                  onClick={() => setConfirming(null)}
-                >
-                  Cancel
-                </Button>
-              </>
-            ) : (
-              <>
-                {canEdit && (
-                  <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
-                    Edit
-                  </Button>
-                )}
-                {canModerate && (
-                  <>
-                    <Button type="button" variant="ghost" size="xs" onClick={() => setConfirming("archive")}>
-                      Archive
-                    </Button>
-                    <Button type="button" variant="destructive" size="xs" onClick={() => setConfirming("delete")}>
-                      Delete
-                    </Button>
-                  </>
-                )}
+                  triggerVariant="destructive"
+                  cancelVariant="ghost"
+                />
               </>
             )}
           </span>
@@ -368,9 +346,9 @@ function EditForm({
         <Button type="button" variant="ghost" size="xs" disabled={saveMutation.isPending} onClick={onDone}>
           Cancel
         </Button>
-        <span className="text-xs text-muted-foreground">
+        <HelperText as="span" size="xs">
           {text.length}/{MESSAGE_BOX_MAX_LENGTH}
-        </span>
+        </HelperText>
       </div>
       <ErrorText>{saveMutation.error?.message}</ErrorText>
     </form>

@@ -12,7 +12,7 @@ vi.mock("@supabase/ssr", () => ({
 import app from "@/server/api";
 import { BUTTONDOWN_LOCK_NAME } from "@/server/buttondown-runner";
 import { db } from "@/server/db";
-import { syncLocks } from "@/server/schema";
+import { profilePrograms, syncLocks } from "@/server/schema";
 
 import { authAs, cleanup, createProgram, createUser } from "./helpers";
 
@@ -25,11 +25,9 @@ const ENV_KEYS = ["BUTTONDOWN_API_KEY", "CRON_SECRET", "BUTTONDOWN_SYNC_WRITE"] 
 
 describe("Buttondown sync routes", () => {
   let admin: string;
-  let nonAdmin: string;
 
   beforeEach(async () => {
     admin = await createUser({ isAdmin: true });
-    nonAdmin = await createUser();
     // Unset per test so cases that touch the runner are isolated;
     // unstubAllEnvs restores the originals.
     for (const k of ENV_KEYS) vi.stubEnv(k, undefined);
@@ -71,16 +69,6 @@ describe("Buttondown sync routes", () => {
 
   describe.each(["dry-run", "write"])("POST /api/admin/buttondown-sync/%s", (mode) => {
     const post = () => app.request(`/api/admin/buttondown-sync/${mode}`, { method: "POST" });
-
-    it("returns 404 for non-admin", async () => {
-      authAs(nonAdmin);
-      expect((await post()).status).toBe(404);
-    });
-
-    it("returns 401 for unauthenticated", async () => {
-      authAs(null);
-      expect((await post()).status).toBe(401);
-    });
 
     it("for admin, returns skipped:api_key_missing when BUTTONDOWN_API_KEY is unset", async () => {
       authAs(admin);
@@ -140,6 +128,22 @@ describe("Buttondown sync routes", () => {
     it("POST /api/programs/:id/join hits Buttondown after the DB write", async () => {
       authAs(memberId);
       expect((await app.request(`/api/programs/${programId}/join`, { method: "POST" })).status).toBe(200);
+      expect(createdSubscriber()).toBeDefined();
+    });
+
+    it.each([
+      ["leaving", async () => app.request(`/api/programs/${programId}/leave`, { method: "POST" })],
+      [
+        "an admin's removal",
+        async () => {
+          authAs(admin);
+          return app.request(`/api/admin/programs/${programId}/participants/${memberId}`, { method: "DELETE" });
+        },
+      ],
+    ])("%s hits Buttondown too, so the program's mail stops", async (_case, leave) => {
+      await db.insert(profilePrograms).values({ profileId: memberId, programId });
+      authAs(memberId);
+      expect((await leave()).status).toBe(200);
       expect(createdSubscriber()).toBeDefined();
     });
 

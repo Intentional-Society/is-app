@@ -1,6 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -23,11 +21,14 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import { MemberWishesList } from "@/app/members/[id]/member-wishes";
+import { DiscoverWishes } from "@/app/wishes/discover-wishes";
+import { MyWishes } from "@/app/wishes/my-wishes";
 import { WishDetailDialog } from "@/app/wishes/wish-detail-dialog";
-import { DiscoverContent, WishesContent } from "@/app/wishes/wishes-page";
 import { apiClient } from "@/lib/api";
 import type { DiscoverWish, Wish } from "@/lib/api-types";
 import { WISH_ACTIVE_LIMIT } from "@/lib/wishes";
+
+import { renderWithQuery, reply, testQueryClient } from "./helpers";
 
 const api = apiClient.api;
 const wishesGet = vi.mocked(api.wishes.$get);
@@ -38,12 +39,11 @@ const reactionsGet = vi.mocked(api.wishes[":id"].reactions.$get);
 const reactionsPost = vi.mocked(api.wishes[":id"].reactions.$post);
 const commentsGet = vi.mocked(api.wishes[":id"].comments.$get);
 const commentsPost = vi.mocked(api.wishes[":id"].comments.$post);
+const commentDelete = vi.mocked(api.wishes[":id"].comments[":commentId"].$delete);
 const memberWishesGet = vi.mocked(api.members[":id"].wishes.$get);
 
 const ME = "11111111-1111-1111-1111-111111111111";
 const FRIEND = "22222222-2222-2222-2222-222222222222";
-
-const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body }) as never;
 
 const wish = (overrides: Partial<Wish> = {}): Wish => ({
   id: crypto.randomUUID(),
@@ -75,11 +75,6 @@ const discoverWish = (overrides: Partial<DiscoverWish> = {}): DiscoverWish => ({
 });
 
 const NO_REACTIONS = { counts: { love: 0, me_too: 0, supportive: 0, help: 0 }, mine: [] };
-
-const renderWithQuery = (ui: ReactNode) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
-};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -157,12 +152,41 @@ describe("WishDetailDialog", () => {
     expect(screen.getByRole("link", { name: "Fern Friend" })).toHaveAttribute("href", "/members/fern");
     expect(screen.getByRole("link", { name: "Me" })).toHaveAttribute("href", `/members/${ME}`);
     expect(screen.getAllByRole("button", { name: "Delete comment" })).toHaveLength(1);
+    // Asks first.
+    fireEvent.click(screen.getByRole("button", { name: "Delete comment" }));
+    expect(screen.getByRole("button", { name: "Yes, delete comment" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     const box = screen.getByRole("textbox", { name: "Comment" });
     fireEvent.change(box, { target: { value: "  Me too  " } });
     fireEvent.click(screen.getByRole("button", { name: "Post" }));
     await waitFor(() => expect(box).toHaveValue(""));
     expect(commentsPost).toHaveBeenCalledWith({ param: { id: "w1" }, json: { body: "Me too" } });
+  });
+
+  it("offers no second delete while a deleted comment is still listed", async () => {
+    const mine = {
+      id: "c1",
+      body: "Mine",
+      createdAt: "2026-12-02T00:00:00.000Z",
+      authorId: ME,
+      authorDisplayName: "Me",
+    };
+    commentsGet.mockResolvedValueOnce(reply({ comments: [mine] }));
+    renderDialog();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete comment" }));
+
+    let refreshed = (_: never) => {};
+    commentsGet.mockReturnValueOnce(new Promise<never>((resolve) => (refreshed = resolve)));
+    commentDelete.mockResolvedValue(reply({ ok: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete comment" }));
+    await waitFor(() => expect(commentsGet).toHaveBeenCalledTimes(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(screen.getByText("Mine")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Delete comment" })).toBeNull();
+
+    refreshed(reply({ comments: [] }));
+    await waitFor(() => expect(screen.queryByText("Mine")).toBeNull());
   });
 
   it("shows an error when a comment fails to post, and keeps the draft", async () => {
@@ -183,10 +207,10 @@ describe("WishDetailDialog", () => {
   });
 });
 
-describe("WishesContent", () => {
+describe("MyWishes", () => {
   const renderMine = (wishes: Wish[]) => {
     wishesGet.mockResolvedValue(reply({ wishes }));
-    return renderWithQuery(<WishesContent currentUserId={ME} />);
+    return renderWithQuery(<MyWishes currentUserId={ME} />);
   };
   const showList = async () => fireEvent.click(await screen.findByRole("button", { name: "List view" }));
 
@@ -203,6 +227,20 @@ describe("WishesContent", () => {
       "Archived",
     );
     expect(screen.getByText("1 wish · growing together")).toBeVisible();
+  });
+
+  it("keeps an open wish open when refreshing the list fails", async () => {
+    const client = testQueryClient();
+    wishesGet.mockResolvedValue(reply({ wishes: [wish({ title: "Hanging" })] }));
+    renderWithQuery(<MyWishes currentUserId={ME} />, client);
+    fireEvent.click(await screen.findByRole("button", { name: "Hanging" }));
+    wishesGet.mockResolvedValue(reply({}, 500));
+    await act(async () => {
+      await client.invalidateQueries();
+      // The cache tells its components in a later task.
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(screen.getByRole("heading", { name: "Hanging" })).toBeVisible();
   });
 
   it("opens a wish from the tree", async () => {
@@ -284,7 +322,7 @@ describe("WishesContent", () => {
       .mockResolvedValueOnce(reply({ wishes: [archived] }))
       .mockResolvedValue(reply({ wishes: [{ ...archived, status: "fulfilled" }] }));
     wishPatch.mockResolvedValue(reply({ wish: { ...archived, status: "fulfilled" } }));
-    renderWithQuery(<WishesContent currentUserId={ME} />);
+    renderWithQuery(<MyWishes currentUserId={ME} />);
 
     const card = await screen.findByRole("button", { name: "Old dream — open details" });
     fireEvent.click(card);
@@ -349,10 +387,10 @@ describe("MemberWishesList", () => {
   });
 });
 
-describe("DiscoverContent", () => {
+describe("DiscoverWishes", () => {
   const renderDiscover = (wishes: DiscoverWish[], total = wishes.length) => {
     discoverGet.mockResolvedValue(reply({ wishes, total }));
-    return renderWithQuery(<DiscoverContent currentUserId={ME} />);
+    return renderWithQuery(<DiscoverWishes currentUserId={ME} />);
   };
 
   it("shows the community total and links each wish to its author's profile", async () => {

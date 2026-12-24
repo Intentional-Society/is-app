@@ -5,9 +5,11 @@ import type { ComponentType } from "react";
 
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
+import { Panel } from "@/components/panel";
 import { apiClient } from "@/lib/api";
 import type { AdminProgramFeature } from "@/lib/api-types";
-import { MESSAGE_BOX_FEATURE } from "@/lib/program-features";
+import { MESSAGE_BOX_FEATURE, type ProgramFeatureKey } from "@/lib/program-features";
 import { readJson } from "@/lib/read-json";
 
 import { MessageBoxAdmin } from "./message-box-admin";
@@ -24,7 +26,7 @@ const fetchFeatures = async (programId: string): Promise<AdminProgramFeature[]> 
 
 // Per-feature admin controls shown under a feature's toggle once it is attached.
 // A feature with nothing to manage has no entry.
-const FEATURE_SETTINGS: Record<string, ComponentType<{ programId: string }>> = {
+const FEATURE_SETTINGS: Partial<Record<ProgramFeatureKey, ComponentType<{ programId: string }>>> = {
   [MESSAGE_BOX_FEATURE]: MessageBoxAdmin,
 };
 
@@ -35,7 +37,7 @@ export function ProgramFeaturesPanel({ programId }: { programId: string }) {
   const query = useQuery({ queryKey: featuresQueryKey(programId), queryFn: () => fetchFeatures(programId) });
 
   const toggleMutation = useMutation({
-    mutationFn: async (vars: { key: string; attach: boolean }) => {
+    mutationFn: async (vars: { key: ProgramFeatureKey; attach: boolean }) => {
       const param = { id: programId, key: vars.key };
       const res = vars.attach
         ? await apiClient.api.admin.programs[":id"].features[":key"].$put({ param })
@@ -53,13 +55,12 @@ export function ProgramFeaturesPanel({ programId }: { programId: string }) {
   });
 
   return (
-    <section className="flex flex-col gap-3 rounded border border-border p-3">
-      <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Features</h2>
+    <Panel title="Features">
       {/* Keep the last good list when a refetch fails, so the per-feature controls (and
           any Undo still counting down in them) are not unmounted. */}
       {!query.data ? (
         query.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <HelperText>Loading…</HelperText>
         ) : (
           <ErrorText>Couldn't load features.</ErrorText>
         )
@@ -93,6 +94,6 @@ export function ProgramFeaturesPanel({ programId }: { programId: string }) {
         </ul>
       )}
       <ErrorText>{toggleMutation.error?.message}</ErrorText>
-    </section>
+    </Panel>
   );
 }

@@ -3,19 +3,19 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { ErrorText } from "@/components/error-text";
+import { FormStatusLine } from "@/components/form-status-line";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
 import { readJson } from "@/lib/read-json";
 import { toSlug } from "@/lib/slug";
-
-type Status = { kind: "idle" } | { kind: "submitting" } | { kind: "success" } | { kind: "error"; message: string };
+import { useFormStatus } from "@/lib/use-form-status";
 
 export function SlugForm({ initialSlug }: { initialSlug: string | null }) {
   const router = useRouter();
   const [value, setValue] = useState(initialSlug ?? "");
-  const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const { status, submitting: disabled, run, fail } = useFormStatus();
 
   // Adopts a slug changed elsewhere, or by our own save's refresh. An effect,
   // not a keyed remount, so the status line survives.
@@ -27,22 +27,17 @@ export function SlugForm({ initialSlug }: { initialSlug: string | null }) {
   // shows as /members/aria-chen before saving.
   const normalized = toSlug(value);
   const unchanged = normalized === (initialSlug ?? "");
-  const disabled = status.kind === "submitting";
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (normalized === "") {
-      setStatus({ kind: "error", message: "The URL must contain at least one letter or number." });
+      fail("The URL must contain at least one letter or number.");
       return;
     }
-    setStatus({ kind: "submitting" });
-    try {
-      await readJson(await apiClient.api.me.$put({ json: { slug: normalized } }), "Failed to update your profile URL.");
-      setStatus({ kind: "success" });
-      router.refresh();
-    } catch (err) {
-      setStatus({ kind: "error", message: err instanceof Error ? err.message : "Unexpected error while saving." });
-    }
+    const saved = await run(async () =>
+      readJson(await apiClient.api.me.$put({ json: { slug: normalized } }), "Failed to update your profile URL."),
+    );
+    if (saved) router.refresh();
   };
 
   return (
@@ -57,22 +52,17 @@ export function SlugForm({ initialSlug }: { initialSlug: string | null }) {
         placeholder="your-name"
         autoComplete="off"
       />
-      <p className="text-sm text-muted-foreground">
+      <HelperText>
         {normalized
           ? `Your profile will live at /members/${normalized}`
           : "Pick the address your profile lives at, e.g. /members/your-name"}
-      </p>
+      </HelperText>
 
       <Button type="submit" disabled={disabled || unchanged} className="self-start">
         {disabled ? "Saving…" : "Update URL"}
       </Button>
 
-      {status.kind === "success" && (
-        <p role="status" className="text-sm text-success">
-          Profile URL updated. Links to the old address no longer work.
-        </p>
-      )}
-      <ErrorText>{status.kind === "error" && status.message}</ErrorText>
+      <FormStatusLine status={status} success="Profile URL updated. Links to the old address no longer work." />
     </form>
   );
 }

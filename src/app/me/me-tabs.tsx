@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { AvatarUploader } from "@/components/avatar-uploader";
 import { Tab, TabBar } from "@/components/tabs";
 import type { Me } from "@/lib/api-types";
+import { memberHref } from "@/lib/member-href";
 import { cn } from "@/lib/utils";
 
 import { ProfileForm } from "./profile-form";
@@ -44,7 +45,7 @@ export function MeTabs({ profile }: { profile: NonNullable<Me["profile"]> }) {
         className={cn("w-full max-w-md flex-col items-center gap-6", tab === "profile" ? "flex" : "hidden")}
       >
         <Link
-          href={`/members/${profile.slug ?? profile.id}`}
+          href={memberHref(profile)}
           className="self-end text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           View your profile as others see it →

@@ -11,9 +11,6 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { trackedFetch } from "@/lib/pending-writes";
 import { readJson } from "@/lib/read-json";
 
-const AVATAR_CLASS =
-  "flex h-32 w-32 items-center justify-center overflow-hidden rounded-full bg-muted text-3xl font-semibold text-muted-foreground";
-
 // Bounding the source once keeps the full-resolution image out of the crop UI
 // and canvas, guarding mobile memory (docs/design-profile-pictures.md).
 const MAX_SOURCE_DIMENSION = 1600;
@@ -152,7 +149,7 @@ export function AvatarUploader({ name, initialUrl }: { name: string | null; init
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <Avatar name={name} url={url} sizes="128px" priority className={AVATAR_CLASS} />
+      <Avatar name={name} url={url} size="32" sizes="128px" priority />
 
       <div className="flex gap-2">
         <Button type="button" onClick={() => fileInputRef.current?.click()} disabled={busy}>

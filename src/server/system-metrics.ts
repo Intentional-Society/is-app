@@ -1,5 +1,6 @@
 import { and, count, countDistinct, desc, eq, isNotNull, isNull, lte, ne, type SQL, sql } from "drizzle-orm";
 
+import { isCurrentMembership, isListed } from "./conditions";
 import { db } from "./db";
 import { isActiveInvite } from "./invites";
 import { invites, profilePrograms, profiles, programs, relations } from "./schema";
@@ -39,9 +40,8 @@ export type SystemMetrics = {
   };
 };
 
-// Together, the base population of Total Members and every funnel row.
+// Everyone but accounts an admin hid; the deactivated count needs the rest.
 const visible = eq(profiles.hidden, false);
-const notDeactivated = isNull(profiles.deactivatedAt);
 
 // Weekly Web Updates is the default newsletter, not a chosen cohort, so a
 // member who belongs to nothing else doesn't count as "in a program".
@@ -83,7 +83,7 @@ export const getSystemMetrics = async (): Promise<SystemMetrics> => {
         .select({ c: countDistinct(relations.relatorId) })
         .from(relations)
         .innerJoin(profiles, eq(profiles.id, relations.relatorId))
-        .where(and(visible, notDeactivated, isNotNull(relations.value)))
+        .where(and(isListed, isNotNull(relations.value)))
         .then((rows) => rows[0]?.c ?? 0),
       // joinedProgram: active members currently in a program besides Weekly Web
       // Updates.
@@ -92,7 +92,7 @@ export const getSystemMetrics = async (): Promise<SystemMetrics> => {
         .from(profilePrograms)
         .innerJoin(profiles, eq(profiles.id, profilePrograms.profileId))
         .innerJoin(programs, eq(programs.id, profilePrograms.programId))
-        .where(and(visible, notDeactivated, isNull(profilePrograms.leftAt), ne(programs.slug, WEEKLY_WEB_SLUG)))
+        .where(and(isListed, isCurrentMembership, ne(programs.slug, WEEKLY_WEB_SLUG)))
         .then((rows) => rows[0]?.c ?? 0),
       // Raw SQL, since schema.ts maps only auth.users' id and email. ::int
       // keeps postgres.js from returning the int8 count as a string.
@@ -109,7 +109,7 @@ export const getSystemMetrics = async (): Promise<SystemMetrics> => {
       db
         .select({ id: profiles.id, name: profiles.displayName })
         .from(profiles)
-        .where(and(isNotNull(profiles.referredByInvite), visible))
+        .where(and(isNotNull(profiles.referredByInvite), isListed))
         .orderBy(desc(profiles.createdAt)),
       inviteCount(),
       // The un-redeemed invites; counts only.

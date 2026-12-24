@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Avatar } from "@/components/avatar";
+import { HelperText } from "@/components/helper-text";
 
 type Rect = { left: number; top: number; width: number; height: number };
 
@@ -58,13 +59,13 @@ export function FlyCard({
         willChange: "transform, opacity",
       }}
     >
-      <Avatar
-        name={card.displayName}
-        url={card.avatarUrl}
-        className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-base font-semibold text-muted-foreground"
-      />
+      <Avatar name={card.displayName} url={card.avatarUrl} size="12" />
       <span className="line-clamp-1 text-sm font-semibold">{card.displayName ?? "—"}</span>
-      {card.location && <span className="line-clamp-1 text-xs text-muted-foreground">{card.location}</span>}
+      {card.location && (
+        <HelperText as="span" size="xs" className="line-clamp-1">
+          {card.location}
+        </HelperText>
+      )}
     </div>,
     document.body,
   );

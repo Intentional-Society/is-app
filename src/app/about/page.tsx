@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 
-import { PageHeader } from "@/components/page-header";
+import { HelperText } from "@/components/helper-text";
+import { Page } from "@/components/page";
+import { SectionHeading } from "@/components/section-heading";
+import { TextLink } from "@/components/text-link";
 import { requireUser } from "@/lib/api-server";
 import { appVersion, changelog, formatChangelogDate } from "@/lib/changelog";
 import { titleFor } from "@/lib/page-titles";
@@ -14,9 +17,7 @@ export default async function AboutPage() {
   await requireUser();
 
   return (
-    <main className="flex min-h-screen flex-col items-center gap-8 px-8 pb-8 pt-3">
-      <PageHeader title="About" />
-
+    <Page className="gap-8" title="About">
       <CollapsibleSection title="System Metrics">
         <SystemMetrics />
       </CollapsibleSection>
@@ -29,9 +30,9 @@ export default async function AboutPage() {
           </span>
         }
       >
-        <p className="mb-4 text-sm text-muted-foreground">
+        <HelperText className="mb-4">
           This is a running list, newest first, of significant updates made to this app.
-        </p>
+        </HelperText>
         <ol className="flex flex-col">
           {changelog.map((entry) => (
             <li
@@ -43,7 +44,7 @@ export default async function AboutPage() {
               </time>
               <div className="flex flex-col gap-0.5">
                 <h3 className="text-sm font-semibold text-card-foreground">{entry.title}</h3>
-                <p className="text-sm text-muted-foreground">{entry.description}</p>
+                <HelperText>{entry.description}</HelperText>
               </div>
             </li>
           ))}
@@ -51,44 +52,30 @@ export default async function AboutPage() {
       </CollapsibleSection>
 
       <section className="w-full max-w-2xl">
-        <h2 className="text-lg font-semibold">The team</h2>
-        <p className="mt-2 text-base text-muted-foreground">
+        <SectionHeading>The team</SectionHeading>
+        <HelperText size="base" className="mt-2">
           This app is built by the IS Dev Team: James, Benji, Ola, Alexis, and Blake. The code is open — read it at{" "}
-          <a
-            href="https://github.com/Intentional-Society/is-app"
-            rel="noopener noreferrer"
-            className="underline text-muted-foreground hover:text-foreground"
-          >
+          <TextLink href="https://github.com/Intentional-Society/is-app" rel="noopener noreferrer">
             github.com/Intentional-Society/is-app
-          </a>
+          </TextLink>
           . Want to help build it? Email{" "}
-          <a
-            href="mailto:devteam@mail.intentionalsociety.org"
-            className="underline text-muted-foreground hover:text-foreground"
-          >
-            devteam@mail.intentionalsociety.org
-          </a>
-          .
-        </p>
+          <TextLink href="mailto:devteam@mail.intentionalsociety.org">devteam@mail.intentionalsociety.org</TextLink>.
+        </HelperText>
       </section>
 
       <section className="w-full max-w-2xl">
-        <h2 className="text-lg font-semibold">Browser support</h2>
-        <p className="mt-2 text-base text-muted-foreground">
+        <SectionHeading>Browser support</SectionHeading>
+        <HelperText size="base" className="mt-2">
           This app is built to the{" "}
-          <a
-            href="https://web.dev/baseline"
-            rel="noopener noreferrer"
-            className="underline text-muted-foreground hover:text-foreground"
-          >
+          <TextLink href="https://web.dev/baseline" rel="noopener noreferrer">
             Web Platform Baseline
-          </a>{" "}
+          </TextLink>{" "}
           "Widely Available" standard: we rely on a web feature only when every major browser (Chrome, Edge, Firefox,
           Safari) has supported it for at least 30 months. Older browsers are supported on a best-effort basis,
           prioritizing functionality over visuals. Browsers too old to run the app at all (roughly pre-2020) see an
           update notice instead.
-        </p>
+        </HelperText>
       </section>
-    </main>
+    </Page>
   );
 }

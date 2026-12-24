@@ -3,14 +3,12 @@ import type { ReactNode } from "react";
 import { BreadcrumbLink } from "@/components/breadcrumb-link";
 import { cn } from "@/lib/utils";
 
-// The title shares a band with the fixed home icon and menu, the breadcrumb at
-// the right. Render it first in a `main` with `pt-3`, which levels the title
-// with the icons; px-6 keeps it clear of them.
+// The title shares a band with the site header's fixed home icon and menu, the
+// breadcrumb at the right; px-6 keeps it clear of them. <Page title> renders it.
 export function PageHeader({
   title,
   hint,
   subtitle,
-  right,
   fallback = "/",
   className,
 }: {
@@ -19,8 +17,6 @@ export function PageHeader({
   hint?: ReactNode;
   /** Hangs under the h1 inside the band (e.g. "Member since 2026"). */
   subtitle?: ReactNode;
-  /** Replaces the default breadcrumb (e.g. the admin "← Admin" link). */
-  right?: ReactNode;
   /** Breadcrumb fallback route when no nav history exists. */
   fallback?: string;
   className?: string;
@@ -34,7 +30,7 @@ export function PageHeader({
         </div>
         {subtitle}
       </div>
-      {right ?? <BreadcrumbLink fallback={fallback} />}
+      <BreadcrumbLink fallback={fallback} />
     </div>
   );
 }

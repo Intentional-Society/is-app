@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
+import { HelperText } from "@/components/helper-text";
+import { CenteredPage } from "@/components/page";
+import { TextLink } from "@/components/text-link";
 import { titleFor } from "@/lib/page-titles";
 import { getServerUser } from "@/lib/supabase/server-user";
 
@@ -16,7 +18,7 @@ export const metadata: Metadata = { title: titleFor("/signin"), robots: { index:
 const ERROR_MESSAGES: Record<string, string> = {
   missing_token: "That sign-in link was incomplete. Please request a new one.",
   verify_failed:
-    "That sign-in link couldn't be verified. It must be opened in the same browser where you requested it, and before it expires. Please request a new one.",
+    "That sign-in link couldn't be verified. It may have expired or been used already. Please request a new one.",
   profile_error: "We signed you in but couldn't finish setting up your profile. Please try again.",
   invite_invalid:
     "That invite code was already used, revoked, or expired by the time you clicked the link. Ask the member who invited you for a new one.",
@@ -43,11 +45,11 @@ export default async function SigninPage({ searchParams }: SigninPageProps) {
   const errorMessage = error ? ERROR_MESSAGES[error] : undefined;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-8">
+    <CenteredPage>
       <AppWordmark asLink />
-      <p className="max-w-sm text-center text-base text-muted-foreground">
+      <HelperText size="base" className="max-w-sm text-center">
         Enter your email and we'll send you a sign-in link.
-      </p>
+      </HelperText>
       {process.env.NODE_ENV === "development" && (
         <p className="max-w-sm rounded border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-400">
           <strong>Local dev:</strong> this database is separate from production. Use a seeded email (e.g.{" "}
@@ -67,12 +69,9 @@ export default async function SigninPage({ searchParams }: SigninPageProps) {
         </p>
       )}
       <SigninForm />
-      <p className="text-base text-muted-foreground">
-        Have an invite code?{" "}
-        <Link href="/signup" className="underline text-muted-foreground hover:text-foreground">
-          Sign up
-        </Link>
-      </p>
-    </main>
+      <HelperText size="base">
+        Have an invite code? <TextLink href="/signup">Sign up</TextLink>
+      </HelperText>
+    </CenteredPage>
   );
 }

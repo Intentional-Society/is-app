@@ -1,15 +1,17 @@
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, sql } from "drizzle-orm";
 
 import { accessKey } from "@/lib/access";
 import type { IVAtAGlanceStats, IVPortalOverview } from "@/lib/iv/types";
-import { defaultDashboardWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
+import { defaultWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
 
+import { isListed, isParticipantOf } from "../conditions";
 import { db } from "../db";
 import { events, profilePrograms, profiles } from "../schema";
-import { ivAccessOf, ivVisibleTo, type ResolvedIVViewer } from "./access";
+import { ivVisibleTo, type ResolvedIVViewer } from "./access";
 import { type ComputedEntityFinancialsMap, computeEntityFinancials } from "./balances";
-import { mapDecision, mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
-import { ivDecisions, ivEntities, ivEntityMembers, ivProfileExtensions } from "./schema";
+import { countMembersByEntityIds, toEntitySummary } from "./entities";
+import { listDecisions, mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
+import { ivEntities, ivProfileExtensions } from "./schema";
 
 async function computeAtAGlanceWithFinancials(
   programId: string,
@@ -19,14 +21,7 @@ async function computeAtAGlanceWithFinancials(
       .select({ value: count() })
       .from(profilePrograms)
       .innerJoin(profiles, eq(profiles.id, profilePrograms.profileId))
-      .where(
-        and(
-          eq(profilePrograms.programId, programId),
-          isNull(profilePrograms.leftAt),
-          eq(profiles.hidden, false),
-          isNull(profiles.deactivatedAt),
-        ),
-      ),
+      .where(and(isParticipantOf(programId), isListed)),
     db
       .select({
         id: ivEntities.id,
@@ -84,21 +79,10 @@ async function computeAtAGlanceWithFinancials(
   };
 }
 
-async function countMembersByEntityIds(entityIds: string[]): Promise<Map<string, number>> {
-  if (entityIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      entityId: ivEntityMembers.entityId,
-      total: count(),
-    })
-    .from(ivEntityMembers)
-    .where(and(inArray(ivEntityMembers.entityId, entityIds), isNotNull(ivEntityMembers.profileId)))
-    .groupBy(ivEntityMembers.entityId);
-  return new Map(rows.map((r) => [r.entityId, Number(r.total)]));
-}
-
+// The dashboard, for participants and IV admins (docs/architecture-iv.md, "Viewer
+// Tiers"). Anyone else gets it empty, with who they are and which program it is.
 export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVPortalOverview> {
-  if (!viewer.programId) {
+  if (!viewer.programId || (!viewer.isParticipant && !viewer.isIVAdmin)) {
     return {
       viewer: {
         programId: viewer.programId,
@@ -119,7 +103,7 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
         totalAllocated: 0,
         totalDisbursed: 0,
       },
-      dashboardWidgets: defaultDashboardWidgets(),
+      dashboardWidgets: defaultWidgets("dashboard"),
       myEntities: [],
       recentDecisions: [],
       upcomingEvents: [],
@@ -137,24 +121,12 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
 
   // Spaces the viewer belongs to, directly or through a group, or created.
   const myEntitiesRows = visibleEntities.filter(
-    (e) =>
-      viewer.accessKeys.includes(accessKey("entity", e.id)) ||
-      (viewer.userId !== null && e.createdBy === viewer.userId),
+    (e) => viewer.accessKeys.includes(accessKey("entity", e.id)) || e.createdBy === viewer.userId,
   );
   const displayEntities = (myEntitiesRows.length > 0 ? myEntitiesRows : visibleEntities).slice(0, 6);
   const memberCounts = await countMembersByEntityIds(displayEntities.map((e) => e.id));
 
-  const decisionRows = await db
-    .select({
-      decision: ivDecisions,
-      authorDisplayName: profiles.displayName,
-      authorSlug: profiles.slug,
-    })
-    .from(ivDecisions)
-    .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
-    .where(and(eq(ivDecisions.programId, viewer.programId), ivVisibleTo(viewer, ivDecisions)))
-    .orderBy(desc(ivDecisions.decidedAt))
-    .limit(5);
+  const recentDecisions = await listDecisions(viewer, viewer.programId, { limit: 5 });
 
   const eventRows = await selectIVEvents()
     .where(and(visibleIVEvents(viewer, viewer.programId), gte(events.startsAt, sql`now()`)))
@@ -163,7 +135,7 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
 
   const configuredWidgets = viewer.dashboardConfig?.widgets;
   const dashboardWidgets =
-    configuredWidgets && configuredWidgets.length > 0 ? configuredWidgets : defaultDashboardWidgets();
+    configuredWidgets && configuredWidgets.length > 0 ? configuredWidgets : defaultWidgets("dashboard");
 
   return {
     viewer: {
@@ -175,38 +147,8 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
     },
     stats,
     dashboardWidgets,
-    myEntities: displayEntities.map((e) => {
-      const ventureFin = financials.ventures.get(e.id);
-      return {
-        id: e.id,
-        entityType: e.entityType as IVPortalOverview["myEntities"][number]["entityType"],
-        slug: e.slug,
-        title: e.title,
-        subtitleOrThesis: e.subtitleOrThesis,
-        coverImageUrl: e.coverImageUrl,
-        themeColor: e.themeColor,
-        stage: e.stage as IVPortalOverview["myEntities"][number]["stage"],
-        affiliation: e.affiliation as IVPortalOverview["myEntities"][number]["affiliation"],
-        access: ivAccessOf(viewer, e.visibleTo),
-        metadata: e.metadata ?? {},
-        ...(e.entityType === "fund"
-          ? { financials: financials.funds.get(e.id) }
-          : {
-              approvedFunding: ventureFin?.approvedFunding ?? 0,
-              disbursedFunding: ventureFin?.disbursedFunding ?? 0,
-            }),
-        memberCount: memberCounts.get(e.id) ?? 0,
-        createdAt: e.createdAt.toISOString(),
-        updatedAt: e.updatedAt.toISOString(),
-      };
-    }),
-    recentDecisions: decisionRows.map(({ decision, authorDisplayName, authorSlug }) =>
-      mapDecision(
-        viewer,
-        decision,
-        decision.createdBy ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug } : null,
-      ),
-    ),
+    myEntities: displayEntities.map((e) => toEntitySummary(viewer, e, financials, memberCounts.get(e.id) ?? 0)),
+    recentDecisions,
     upcomingEvents: eventRows.map(mapIVEvent),
   };
 }
@@ -215,7 +157,7 @@ export async function updateIVDashboardWidgets(
   viewer: ResolvedIVViewer,
   widgets: IVWidgetInstance[],
 ): Promise<{ widgets: IVWidgetInstance[] } | { error: "forbidden" | "not_configured" }> {
-  if (!viewer.userId || (!viewer.isParticipant && !viewer.isIVAdmin)) {
+  if (!viewer.isParticipant && !viewer.isIVAdmin) {
     return { error: "forbidden" };
   }
   if (!viewer.programId) {

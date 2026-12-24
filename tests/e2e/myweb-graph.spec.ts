@@ -85,24 +85,21 @@ const fitMargin = (page: Page) =>
     return Math.round(Math.min(x, y) * 1000) / 1000;
   });
 
-// FIT_VIEW_PADDING is 4.5% a side; xyflow floors it to whole pixels.
-test("fitView leaves the padding around the settled web", async ({ page }) => {
-  await openStubbedWeb(page);
-  await waitForSettledLayout(page);
-
-  const margin = await fitMargin(page);
-  expect(margin).toBeGreaterThanOrEqual(0.035);
-  expect(margin).toBeLessThanOrEqual(0.06);
-});
-
-// Covers dragging end to end. The node moves through two paths, onNodesChange
+// One test for both, since each needs the settled layout and that wait is most
+// of its time. Covers dragging end to end. The node moves through two paths, onNodesChange
 // applying xyflow's position changes and the simulation pinning it under the
 // pointer, and either alone carries it, so this fails only when dragging
 // breaks outright.
-test("a dragged node follows the pointer", async ({ page }) => {
+test("the settled web is framed with padding, a dragged node follows the pointer, and a zoom stays", async ({
+  page,
+}) => {
   await openStubbedWeb(page);
-  // The viewport holds still under the drag once the layout has settled.
   await waitForSettledLayout(page);
+
+  // exploreFraming pads 4.5% a side; xyflow floors it to whole pixels.
+  const margin = await fitMargin(page);
+  expect(margin).toBeGreaterThanOrEqual(0.035);
+  expect(margin).toBeLessThanOrEqual(0.06);
 
   const start = await nodeBox(page, "Stub 3");
   const from = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
@@ -123,6 +120,21 @@ test("a dragged node follows the pointer", async ({ page }) => {
     })
     .toBeLessThanOrEqual(2);
   await page.mouse.up();
+  await waitForSettledLayout(page);
+
+  // Once someone has zoomed, with the buttons too, a drag leaves the zoom alone.
+  const zoom = () =>
+    page.locator(".react-flow__viewport").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+  const fitted = await zoom();
+  await page.getByRole("button", { name: "Zoom In" }).click();
+  await expect.poll(zoom).toBeGreaterThan(fitted * 1.15);
+  const node = await drawnNodeBox(page, "Stub 3");
+  await page.mouse.move(node.x + node.width / 2, node.y + node.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(node.x + 30, node.y + 30, { steps: 5 });
+  await page.mouse.up();
+  await waitForSettledLayout(page);
+  expect(await zoom()).toBeGreaterThan(fitted * 1.15);
 });
 
 // xyflow follows the OS colour scheme unless told otherwise, and its

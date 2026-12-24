@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import type { IVViewerTier } from "@/lib/iv/types";
 import { cn } from "@/lib/utils";
 
@@ -54,36 +57,27 @@ export function IVShell({
   return (
     <div className="min-h-screen w-full pt-12">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-12 sm:px-8">
-        <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+        <Card className="flex flex-col gap-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <Link href="/iv" className="text-lg font-bold tracking-tight hover:underline">
                 Intentional Ventures
               </Link>
-              <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs text-muted-foreground">
+              <Badge variant="pill" className="bg-background px-2.5 text-muted-foreground">
                 {tierBadge(tier)}
-              </span>
+              </Badge>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Link
-                href="/myweb"
-                className="rounded-md border border-border px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
+              <Link href="/myweb" className={buttonVariants({ size: "sm" })}>
                 IS Web Map
               </Link>
               {programSlug ? (
-                <Link
-                  href={`/programs/${programSlug}`}
-                  className="rounded-md border border-border px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
+                <Link href={`/programs/${programSlug}`} className={buttonVariants({ size: "sm" })}>
                   Program Page
                 </Link>
               ) : null}
-              <Link
-                href="/"
-                className="rounded-md bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:opacity-90"
-              >
+              <Link href="/" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 ← IS Web Home
               </Link>
             </div>
@@ -99,6 +93,7 @@ export function IVShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-md px-2.5 py-1 text-sm transition-colors",
                     active
@@ -111,7 +106,7 @@ export function IVShell({
               );
             })}
           </nav>
-        </div>
+        </Card>
 
         {children}
       </div>

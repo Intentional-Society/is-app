@@ -9,12 +9,12 @@ vi.mock("@supabase/ssr", () => ({
 vi.mock(import("@/server/iv/access"), { spy: true });
 
 import type { IVEntityDetail, IVEntitySummary, IVEntityVersionSummary } from "@/lib/iv/types";
-import { defaultVentureWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
+import { defaultWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
 import app from "@/server/api";
 import { db } from "@/server/db";
 import { ivEntities, ivEntityMembers, ivEntityVersions, profilePrograms } from "@/server/schema";
 
-import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("IV ventures & Kanban API", () => {
@@ -24,8 +24,6 @@ describe("IV ventures & Kanban API", () => {
   let ivOtherUser: string;
   let nonParticipantUser: string;
   let ivProgramId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "IV Admin" });
@@ -71,7 +69,7 @@ describe("IV ventures & Kanban API", () => {
 
     // Create internal_iv venture with co-hosts, metadata, and widgets.
     const internalTitle = `Internal Venture ${randomUUID().slice(0, 8)}`;
-    const widgets = defaultVentureWidgets();
+    const widgets = defaultWidgets("venture");
     const internalRes = await app.request(
       "/api/iv/ventures",
       jsonInit("POST", {
@@ -143,7 +141,7 @@ describe("IV ventures & Kanban API", () => {
         bodyMarkdown: "Version 1 body",
         stage: "active",
         affiliation: "internal_iv",
-        widgets: defaultVentureWidgets(),
+        widgets: defaultWidgets("venture"),
       }),
     );
     expect(createRes.status).toBe(201);
@@ -232,6 +230,18 @@ describe("IV ventures & Kanban API", () => {
       .from(ivEntityVersions)
       .where(eq(ivEntityVersions.entityId, created.id));
     expect(versionsAfterRestore).toHaveLength(3);
+
+    // An editor sends every field each time. Only new content makes a version.
+    const { entity: current } = (await (await app.request(`/api/iv/entities/${created.slug}`)).json()) as {
+      entity: IVEntityDetail;
+    };
+    const { bodyMarkdown, widgets } = current;
+    const save = await app.request(
+      `/api/iv/entities/${created.slug}`,
+      jsonInit("PATCH", { stage: "closed", bodyMarkdown, widgets }),
+    );
+    expect(save.status).toBe(200);
+    expect(await db.$count(ivEntityVersions, eq(ivEntityVersions.entityId, created.id))).toBe(3);
   });
 
   it("manages venture team members via POST/DELETE .../members and allows proposing to a Fund", async () => {
@@ -245,7 +255,7 @@ describe("IV ventures & Kanban API", () => {
         stage: "active",
         visibleTo: [`program:${ivProgramId}`],
       })
-      .returning({ id: ivEntities.id });
+      .returning({ id: ivEntities.id, slug: ivEntities.slug });
 
     authAs(ivOwnerUser);
     const createRes = await app.request(
@@ -286,7 +296,24 @@ describe("IV ventures & Kanban API", () => {
     );
     expect(proposeRes.status).toBe(201);
 
+    // An amount it can't read is refused, never saved as none.
+    const { id: relationId } = (await proposeRes.json()) as { id: string };
+    authAs(ivAdminUser);
+    const badAmount = await app.request(
+      `/api/iv/entities/${fund.slug}/relations/${relationId}`,
+      jsonInit("PATCH", { status: "approved", amount: "12,000" }),
+    );
+    expect(badAmount.status).toBe(400);
+    authAs(ivOtherUser);
+
     // Cannot remove the last owner.
+    const demoteLastOwnerRes = await app.request(
+      `/api/iv/entities/${venture.slug}/members`,
+      jsonInit("POST", { profileId: ivOwnerUser, role: "member" }),
+    );
+    expect(demoteLastOwnerRes.status).toBe(409);
+    expect(await demoteLastOwnerRes.json()).toEqual({ error: "last_owner" });
+
     const removeLastOwnerRes = await app.request(`/api/iv/entities/${venture.slug}/members/${ivOwnerUser}`, {
       method: "DELETE",
     });

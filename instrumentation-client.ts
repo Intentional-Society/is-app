@@ -45,6 +45,7 @@ Sentry_init({
       ]
     : [],
   beforeSend: scrubClientEvent,
+  beforeSendTransaction: scrubClientEvent,
 });
 
 export const onRouterTransitionStart = Sentry_captureRouterTransitionStart;

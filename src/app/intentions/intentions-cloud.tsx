@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { HelperText } from "@/components/helper-text";
 import { Input } from "@/components/ui/input";
 import type { Intention } from "@/lib/api-types";
+import { memberHref } from "@/lib/member-href";
 
 // A sunflower scatter: each point spirals out by the golden angle, spreading
 // evenly over a disk. Intentions arrive freshest first, so the freshest sits in
@@ -55,14 +57,14 @@ export function IntentionsCloud({ intentions }: { intentions: Intention[] }) {
   if (intentions.length === 0) {
     return (
       <div className="flex w-full max-w-2xl flex-col items-center gap-2 rounded-lg border border-border bg-canvas p-12 text-center">
-        <p className="text-base text-muted-foreground">No current intentions yet.</p>
-        <p className="text-sm text-muted-foreground">
+        <HelperText size="base">No current intentions yet.</HelperText>
+        <HelperText>
           Set yours on{" "}
           <Link href="/me" className="underline hover:text-foreground">
             your profile
           </Link>{" "}
           and it&apos;ll show up here.
-        </p>
+        </HelperText>
       </div>
     );
   }
@@ -81,7 +83,7 @@ export function IntentionsCloud({ intentions }: { intentions: Intention[] }) {
           return (
             <Link
               key={item.id}
-              href={`/members/${item.slug ?? item.id}`}
+              href={memberHref(item)}
               aria-label={`${item.displayName ?? "A member"}: ${item.currentIntention}`}
               onMouseEnter={() => setHoveredId(item.id)}
               onMouseLeave={() => setHoveredId((id) => (id === item.id ? null : id))}
@@ -106,7 +108,8 @@ export function IntentionsCloud({ intentions }: { intentions: Intention[] }) {
                 name={item.displayName}
                 url={item.avatarUrl}
                 sizes="24px"
-                className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-[0.65rem] font-semibold text-muted-foreground [clip-path:circle()]"
+                size="6"
+                className="border border-border text-[0.65rem] [clip-path:circle()]"
               />
               <span className="flex min-w-0 flex-col leading-tight">
                 <span className={isHovered ? "max-w-[16rem] whitespace-normal" : "max-w-[9rem] truncate"}>
@@ -129,9 +132,9 @@ export function IntentionsCloud({ intentions }: { intentions: Intention[] }) {
           onChange={(e) => setQuery(e.target.value)}
           className="max-w-xs"
         />
-        <p className="shrink-0 text-sm text-muted-foreground">
+        <HelperText className="shrink-0">
           {q ? `${matchCount} of ${placed.length}` : `${placed.length} intentions`}
-        </p>
+        </HelperText>
       </div>
     </div>
   );

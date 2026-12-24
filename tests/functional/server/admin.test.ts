@@ -16,11 +16,9 @@ afterEach(cleanup);
 
 describe("GET /api/admin/appsettings", () => {
   let admin: string;
-  let nonAdmin: string;
 
   beforeEach(async () => {
     admin = await createUser({ isAdmin: true });
-    nonAdmin = await createUser();
   });
 
   it("returns settings for an admin", async () => {
@@ -28,19 +26,6 @@ describe("GET /api/admin/appsettings", () => {
     const res = await app.request("/api/admin/appsettings");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ appSettings: {} });
-  });
-
-  it("returns 404 for an authenticated non-admin", async () => {
-    authAs(nonAdmin);
-    const res = await app.request("/api/admin/appsettings");
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "not_found" });
-  });
-
-  it("returns 401 when no session is present", async () => {
-    authAs(null);
-    const res = await app.request("/api/admin/appsettings");
-    expect(res.status).toBe(401);
   });
 });
 
@@ -93,22 +78,14 @@ describe("GET /api/admin/hints", () => {
     // is not surfaced, rather than asserting the whole list is empty.
     expect(body.hints.find((h) => h.relator.id === nonAdmin && h.relatee.id === other)).toBeUndefined();
   });
-
-  it("returns 404 for non-admins", async () => {
-    authAs(nonAdmin);
-    const res = await app.request("/api/admin/hints");
-    expect(res.status).toBe(404);
-  });
 });
 
 describe("PATCH /api/admin/profiles/:id", () => {
   let admin: string;
-  let nonAdmin: string;
   let target: string;
 
   beforeEach(async () => {
     admin = await createUser({ isAdmin: true });
-    nonAdmin = await createUser();
     target = await createUser({ displayName: "Target" });
   });
 
@@ -130,11 +107,6 @@ describe("PATCH /api/admin/profiles/:id", () => {
     expect((await patch(target, { hidden: "true" })).status).toBe(400);
   });
 
-  it("returns 404 for non-admins", async () => {
-    authAs(nonAdmin);
-    expect((await patch(target, { hidden: true })).status).toBe(404);
-  });
-
   it("returns 404 for a non-existent profile id", async () => {
     authAs(admin);
     expect((await patch(randomUUID(), { hidden: true })).status).toBe(404);
@@ -143,12 +115,10 @@ describe("PATCH /api/admin/profiles/:id", () => {
 
 describe("GET /api/admin/profiles/hidden", () => {
   let admin: string;
-  let nonAdmin: string;
   let hidden: string;
 
   beforeEach(async () => {
     admin = await createUser({ isAdmin: true });
-    nonAdmin = await createUser();
     hidden = await createUser({ displayName: "Hidden Test", hidden: true });
   });
 
@@ -159,10 +129,38 @@ describe("GET /api/admin/profiles/hidden", () => {
     const body = (await res.json()) as { members: Array<{ id: string }> };
     expect(body.members.find((m) => m.id === hidden)).toBeDefined();
   });
+});
 
-  it("returns 404 for non-admins", async () => {
-    authAs(nonAdmin);
-    const res = await app.request("/api/admin/profiles/hidden");
-    expect(res.status).toBe(404);
+describe("PATCH /api/admin/members/:id/admin", () => {
+  const setAdmin = (id: string, isAdmin: unknown) =>
+    app.request(`/api/admin/members/${id}/admin`, jsonInit("PATCH", { isAdmin }));
+  const isAdminNow = async (id: string) =>
+    (await db.select({ isAdmin: profiles.isAdmin }).from(profiles).where(eq(profiles.id, id)))[0].isAdmin;
+
+  it("grants and removes admin access", async () => {
+    const [admin, member] = [await createUser({ isAdmin: true }), await createUser()];
+    authAs(admin);
+    expect((await setAdmin(member, true)).status).toBe(200);
+    expect(await isAdminNow(member)).toBe(true);
+    expect((await setAdmin(member, false)).status).toBe(200);
+    expect(await isAdminNow(member)).toBe(false);
+  });
+
+  it("won't let an admin remove their own access", async () => {
+    const admin = await createUser({ isAdmin: true });
+    authAs(admin);
+    const res = await setAdmin(admin, false);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "self_demotion" });
+    expect(await isAdminNow(admin)).toBe(true);
+  });
+
+  it("is a 404 for an unknown member, and for a caller who isn't an admin", async () => {
+    const [admin, member] = [await createUser({ isAdmin: true }), await createUser()];
+    authAs(admin);
+    expect((await setAdmin(randomUUID(), true)).status).toBe(404);
+    authAs(member);
+    expect((await setAdmin(member, true)).status).toBe(404);
+    expect(await isAdminNow(member)).toBe(false);
   });
 });

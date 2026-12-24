@@ -3,8 +3,7 @@
 // a key with the viewer's own. An empty list means the creator only.
 
 import type { EventVisibility } from "@/lib/events";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isOneOf, isUuid } from "@/lib/guards";
 
 export const PUBLIC_KEY = "public";
 export const WEB_KEY = "web";
@@ -19,7 +18,7 @@ export const isAccessKey = (value: unknown): value is string => {
   if (typeof value !== "string") return false;
   const sep = value.indexOf(":");
   if (sep < 0) return false;
-  return (ACCESS_KEY_KINDS as readonly string[]).includes(value.slice(0, sep)) && UUID.test(value.slice(sep + 1));
+  return isOneOf(ACCESS_KEY_KINDS, value.slice(0, sep)) && isUuid(value.slice(sep + 1));
 };
 
 // The ids of one kind named in a key list.
@@ -40,8 +39,7 @@ export const ACCESS_AUDIENCE_LABELS: Record<AccessAudience | "custom", string> =
   custom: "Custom",
 };
 
-export const isAccessAudience = (value: unknown): value is AccessAudience =>
-  typeof value === "string" && (ACCESS_AUDIENCES as readonly string[]).includes(value);
+export const isAccessAudience = (value: unknown): value is AccessAudience => isOneOf(ACCESS_AUDIENCES, value);
 
 export type Access = {
   audience: AccessAudience | "custom";

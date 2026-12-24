@@ -5,24 +5,24 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
+import { Panel } from "@/components/panel";
+import { QueryView } from "@/components/query-view";
+import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
 import type { AdminProgram } from "@/lib/api-types";
+import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 
 const PROGRAMS_QUERY_KEY = ["admin", "programs"] as const;
 
 const fetchPrograms = async (): Promise<AdminProgram[]> =>
   (await readJson(await apiClient.api.admin.programs.$get(), "admin/programs")).programs;
-
-const Badge = ({ children }: { children: string }) => (
-  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-    {children}
-  </span>
-);
 
 export function ProgramsAdmin() {
   const queryClient = useQueryClient();
@@ -68,10 +68,8 @@ export function ProgramsAdmin() {
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
-      <section className="flex flex-col gap-3 rounded border border-border p-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">New program</h2>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="program-name">Name</Label>
+      <Panel title="New program">
+        <Field label="Name" htmlFor="program-name">
           <Input
             id="program-name"
             value={name}
@@ -79,9 +77,8 @@ export function ProgramsAdmin() {
             placeholder="Program name"
             disabled={createMutation.isPending}
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="program-slug">Slug</Label>
+        </Field>
+        <Field label="Slug" htmlFor="program-slug" hint="Used in URLs — lowercase letters, numbers, and hyphens.">
           <Input
             id="program-slug"
             value={slug}
@@ -89,12 +86,8 @@ export function ProgramsAdmin() {
             placeholder="program-slug"
             disabled={createMutation.isPending}
           />
-          <p className="text-xs text-muted-foreground">Used in URLs — lowercase letters, numbers, and hyphens.</p>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          {/* Editor renders a contenteditable div (no labelable control), so the
-              field name rides on the editor's ariaLabel rather than htmlFor. */}
-          <Label>Description</Label>
+        </Field>
+        <Field label="Description">
           <MarkdownEditor
             variant="full"
             ariaLabel="Description"
@@ -103,7 +96,7 @@ export function ProgramsAdmin() {
             placeholder="What is this program about?"
             disabled={createMutation.isPending}
           />
-        </div>
+        </Field>
         <Button
           type="button"
           variant="secondary"
@@ -114,43 +107,39 @@ export function ProgramsAdmin() {
           {createMutation.isPending ? "Creating…" : "Create program"}
         </Button>
         <ErrorText>{errorMessage}</ErrorText>
-      </section>
+      </Panel>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">All programs</h2>
-        {programsQuery.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : programsQuery.isError ? (
-          <ErrorText>Couldn't load programs.</ErrorText>
-        ) : programsQuery.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No programs yet.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {programsQuery.data.map((p) => (
-              <li key={p.id}>
-                <Link
-                  href={`/admin/programs/${p.id}`}
-                  className="flex items-center gap-3 rounded border border-border p-3 hover:bg-muted/50"
-                >
-                  <span className="flex flex-col">
-                    <span className="flex items-center gap-2 text-sm font-semibold">
-                      {p.name}
-                      {p.archivedAt && <Badge>Archived</Badge>}
-                      {!p.archivedAt && !p.signupsOpen && <Badge>Signups closed</Badge>}
-                      {p.buttondownTag && <Badge>Buttondown:Linked</Badge>}
+        <SectionHeading variant="label">All programs</SectionHeading>
+        <QueryView query={programsQuery} error="Couldn't load programs." empty="No programs yet.">
+          {(programs) => (
+            <ul className="flex flex-col gap-2">
+              {programs.map((p) => (
+                <li key={p.id}>
+                  <Link
+                    href={`/admin/programs/${p.id}`}
+                    className="flex items-center gap-3 rounded border border-border p-3 hover:bg-muted/50"
+                  >
+                    <span className="flex flex-col">
+                      <span className="flex items-center gap-2 text-sm font-semibold">
+                        {p.name}
+                        {p.archivedAt && <Badge>Archived</Badge>}
+                        {!p.archivedAt && !p.signupsOpen && <Badge>Signups closed</Badge>}
+                        {p.buttondownTag && <Badge>Buttondown:Linked</Badge>}
+                      </span>
+                      <HelperText as="span" size="xs">
+                        {plural(p.memberCount, "participant")}
+                      </HelperText>
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      {p.memberCount} {p.memberCount === 1 ? "participant" : "participants"}
+                    <span aria-hidden="true" className="ml-auto text-muted-foreground">
+                      →
                     </span>
-                  </span>
-                  <span aria-hidden="true" className="ml-auto text-muted-foreground">
-                    →
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QueryView>
       </section>
     </div>
   );

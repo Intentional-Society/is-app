@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { HelperText } from "@/components/helper-text";
+import { SectionHeading } from "@/components/section-heading";
 import { titleFor } from "@/lib/page-titles";
 
 export const metadata: Metadata = { title: titleFor("/colors") };
@@ -12,9 +14,9 @@ export default function ColorsPage() {
     <main className="mx-auto max-w-6xl space-y-8 p-8">
       <header>
         <h1 className="text-2xl font-semibold">Theme palette</h1>
-        <p className="mt-1 text-base text-muted-foreground">
+        <HelperText size="base" className="mt-1">
           Tokens defined in <code className="font-mono">src/app/globals.css</code>. Dev-only.
-        </p>
+        </HelperText>
       </header>
 
       <Palette label="Light" />
@@ -28,7 +30,7 @@ export default function ColorsPage() {
 function Palette({ label }: { label: string }) {
   return (
     <section className="rounded-lg border border-border bg-background p-6 text-foreground">
-      <h2 className="mb-6 text-lg font-semibold">{label}</h2>
+      <SectionHeading className="mb-6">{label}</SectionHeading>
 
       <Group title="Surfaces">
         <Pair name="background" fgName="foreground" />
@@ -58,7 +60,9 @@ function Palette({ label }: { label: string }) {
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-6 last:mb-0">
-      <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+      <SectionHeading as="h3" variant="label" className="mb-3 text-sm">
+        {title}
+      </SectionHeading>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">{children}</div>
     </div>
   );
@@ -67,7 +71,9 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 function BlockGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-6 last:mb-0">
-      <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+      <SectionHeading as="h3" variant="label" className="mb-3 text-sm">
+        {title}
+      </SectionHeading>
       {children}
     </div>
   );
@@ -105,19 +111,19 @@ function ChromeRow() {
           className="flex h-20 items-center justify-center rounded border-2"
           style={{ borderColor: "var(--border)" }}
         >
-          <span className="text-sm text-muted-foreground">2px border</span>
+          <HelperText as="span">2px border</HelperText>
         </div>
         <div className="mt-2 font-mono text-sm">--border</div>
       </div>
       <div className="flex flex-col">
         <div className="flex h-20 items-center justify-center rounded border-2" style={{ borderColor: "var(--input)" }}>
-          <span className="text-sm text-muted-foreground">input border</span>
+          <HelperText as="span">input border</HelperText>
         </div>
         <div className="mt-2 font-mono text-sm">--input</div>
       </div>
       <div className="flex flex-col">
         <div className="flex h-20 items-center justify-center rounded" style={{ boxShadow: "0 0 0 3px var(--ring)" }}>
-          <span className="text-sm text-muted-foreground">focus ring</span>
+          <HelperText as="span">focus ring</HelperText>
         </div>
         <div className="mt-2 font-mono text-sm">--ring</div>
       </div>

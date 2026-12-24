@@ -74,12 +74,11 @@ try {
 
     const after = await appliedCount();
     if (after === before && after < total) {
-      log(
-        `WARNING: migrate() reported success but applied count is still ${after} — ${total - after} migration(s) did NOT persist.`,
+      throw new Error(
+        `migrate() reported success, but the applied count is still ${after}: ${total - after} migration(s) did not persist.`,
       );
-    } else {
-      log(`applied ${after - before} migration(s); ${after}/${total} now recorded.`);
     }
+    log(`applied ${after - before} migration(s); ${after}/${total} now recorded.`);
   } else {
     await migrate(db, { migrationsFolder: "./drizzle" });
   }

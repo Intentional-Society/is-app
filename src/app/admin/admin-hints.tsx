@@ -5,8 +5,13 @@ import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { Panel } from "@/components/panel";
+import { QueryView } from "@/components/query-view";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { readJson } from "@/lib/read-json";
@@ -69,11 +74,11 @@ export function AdminHints() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 rounded border border-border p-3">
-        <p className="text-sm text-muted-foreground">
+      <Panel>
+        <HelperText>
           Seed a hint that <em>relator</em> might know <em>target</em>. The hint surfaces on the relator's suggestion
           feed; they convert it by relating, or it stays pending.
-        </p>
+        </HelperText>
         <MemberTypeahead
           label="Relator (whose feed gets the hint)"
           triggerLabel="Pick a relator…"
@@ -95,46 +100,41 @@ export function AdminHints() {
         <Button type="button" variant="secondary" disabled={submitDisabled} onClick={submit} className="self-start">
           {createMutation.isPending ? "Creating…" : "Create hint"}
         </Button>
-        {noOpMessage && <p className="text-sm text-muted-foreground">{noOpMessage}</p>}
+        {noOpMessage && <HelperText>{noOpMessage}</HelperText>}
         <ErrorText>{errorMessage}</ErrorText>
-      </div>
+      </Panel>
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Pending hints</h3>
-        {hintsQuery.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : hintsQuery.isError ? (
-          <ErrorText>Couldn't load pending hints.</ErrorText>
-        ) : hintsQuery.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No pending hints.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {hintsQuery.data.map((h) => (
-              <li
-                key={`${h.relator.id}:${h.relatee.id}`}
-                className="flex items-center gap-3 rounded border border-border p-2 text-sm"
-              >
-                <HintParty profile={h.relator} />
-                <span aria-hidden="true" className="text-muted-foreground">
-                  →
-                </span>
-                <HintParty profile={h.relatee} />
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {h.hintedBy?.displayName ? `by ${h.hintedBy.displayName}` : "by ?"}
-                </span>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="xs"
-                  disabled={deleteMutation.isPending}
-                  onClick={() => deleteMutation.mutate({ relatorId: h.relator.id, relateeId: h.relatee.id })}
-                >
-                  Withdraw
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <SectionHeading as="h3" variant="label">
+          Pending hints
+        </SectionHeading>
+        <QueryView query={hintsQuery} error="Couldn't load pending hints." empty="No pending hints.">
+          {(hints) => (
+            <ul className="flex flex-col gap-2">
+              {hints.map((h) => (
+                <Card as="li" tone="row" key={`${h.relator.id}:${h.relatee.id}`}>
+                  <HintParty profile={h.relator} />
+                  <span aria-hidden="true" className="text-muted-foreground">
+                    →
+                  </span>
+                  <HintParty profile={h.relatee} />
+                  <HelperText as="span" size="xs" className="ml-auto">
+                    {h.hintedBy?.displayName ? `by ${h.hintedBy.displayName}` : "by ?"}
+                  </HelperText>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="xs"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => deleteMutation.mutate({ relatorId: h.relator.id, relateeId: h.relatee.id })}
+                  >
+                    Withdraw
+                  </Button>
+                </Card>
+              ))}
+            </ul>
+          )}
+        </QueryView>
       </div>
     </div>
   );
@@ -143,11 +143,7 @@ export function AdminHints() {
 function HintParty({ profile }: { profile: HintProfile }) {
   return (
     <span className="flex items-center gap-1.5">
-      <Avatar
-        name={profile.displayName}
-        url={profile.avatarUrl}
-        className="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[9px] font-semibold text-muted-foreground"
-      />
+      <Avatar name={profile.displayName} url={profile.avatarUrl} size="5" />
       <span>{profile.displayName ?? "—"}</span>
     </span>
   );

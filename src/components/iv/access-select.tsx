@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { ACCESS_AUDIENCES, type Access, type AccessAudience } from "@/lib/access";
 
 // Who can see an IV object, as an authoring preset (docs/design-access-control.md).
@@ -31,12 +32,7 @@ export function AccessSelect({
   entitiesLabel: string;
 }) {
   return (
-    <select
-      id={id}
-      value={value}
-      onChange={(e) => onChange(e.target.value as AccessAudience)}
-      className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
+    <Select id={id} value={value} onValueChange={(next) => next !== "custom" && onChange(next)} className="w-full">
       {value === "custom" ? (
         <option value="custom" disabled>
           Custom sharing
@@ -47,6 +43,6 @@ export function AccessSelect({
           {audience === "entities" ? entitiesLabel : LABELS[audience]}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

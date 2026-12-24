@@ -1,5 +1,5 @@
 import type { ErrorEvent } from "@sentry/nextjs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { scrubClientEvent, scrubServerEvent } from "@/lib/sentry-scrub";
 
@@ -73,21 +73,25 @@ describe("scrubClientEvent", () => {
 });
 
 describe("scrubServerEvent", () => {
-  it("removes cookies, authorization, and cookie headers", () => {
-    const event = makeEvent({
-      cookies: { "sb-access-token": "secret" },
-      headers: {
-        authorization: "Bearer secret-token",
-        cookie: "sb-access-token=secret",
-        "user-agent": "Mozilla/5.0",
+  it("removes what identifies or signs in a member, and the query of an auth URL", () => {
+    const event = {
+      request: {
+        url: "https://app.example/auth/callback?token_hash=secret",
+        query_string: "token_hash=secret",
+        cookies: { "sb-access-token": "secret" },
+        headers: {
+          authorization: "Bearer secret",
+          cookie: "sb-access-token=secret",
+          "x-supabase-user": "secret",
+          "x-ci-reset-token": "secret",
+          "x-vercel-oidc-token": "secret",
+          "user-agent": "Mozilla/5.0",
+        },
       },
-    });
-
-    const result = scrubServerEvent(event);
-
-    expect(result.request?.cookies).toBeUndefined();
-    expect(result.request?.headers?.authorization).toBeUndefined();
-    expect(result.request?.headers?.cookie).toBeUndefined();
+      contexts: { trace: { data: { "http.target": "/auth/callback?token_hash=secret" } } },
+    } as unknown as ErrorEvent;
+    expect(JSON.stringify(scrubServerEvent(event))).not.toContain("secret");
+    expect(event.request?.headers).toEqual({ "user-agent": "Mozilla/5.0" });
   });
 
   it("preserves non-sensitive headers", () => {
@@ -120,4 +124,17 @@ describe("scrubServerEvent", () => {
 
     expect(result.request?.cookies).toBeUndefined();
   });
+});
+
+// Sentry calls beforeSend for errors only.
+it("scrubs transactions as well as errors", async () => {
+  const init = vi.fn();
+  vi.doMock("@sentry/nextjs", () => ({ init }));
+  await import("../../../sentry.server.config");
+  expect(init.mock.lastCall?.[0]).toMatchObject({
+    beforeSend: expect.any(Function),
+    beforeSendTransaction: expect.any(Function),
+  });
+  const event = { request: { headers: { cookie: "secret" } } };
+  expect(init.mock.lastCall?.[0].beforeSendTransaction(event).request.headers).toEqual({});
 });

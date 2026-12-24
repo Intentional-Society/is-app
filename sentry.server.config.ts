@@ -11,4 +11,5 @@ Sentry_init({
   tracesSampleRate: 0.1,
   includeLocalVariables: true,
   beforeSend: (event) => scrubServerEvent(tagE2eServerEvent(event)),
+  beforeSendTransaction: (event) => scrubServerEvent(tagE2eServerEvent(event)),
 });

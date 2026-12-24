@@ -1,12 +1,14 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
 import { AccessSelect } from "@/components/iv/access-select";
+import { WidgetPicker } from "@/components/iv/widget-picker";
 import { MarkdownEditor } from "@/components/markdown-editor";
-import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
+import { type MemberRef, MembersPicker } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,78 +20,23 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
-import type { MemberSummary } from "@/lib/api-types";
+import { VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
 import { IV_AFFILIATIONS, IV_ENTITY_STAGES, type IVAffiliation, type IVEntityStage } from "@/lib/iv/types";
-import { IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
+import { createWidget, DEFAULT_WIDGET_TYPES, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
 
-const VENTURE_WIDGET_OPTIONS = IV_WIDGET_CATALOG.filter((w) => w.surfaces.includes("venture"));
+import { ExternalLinksEditor, type LinkDraft, linksFrom } from "./external-links-editor";
 
-const DEFAULT_SELECTED_WIDGETS: readonly IVWidgetType[] = [
-  "members_roster",
-  "kanban_board",
-  "linked_projects",
-  "decision_log",
-];
+const VENTURE_WIDGET_OPTIONS = widgetsFor("venture");
 
-const STAGE_LABELS: Record<IVEntityStage, string> = {
-  idea: "Idea",
-  proposal: "Proposal (Seeking Funding)",
-  active: "Active",
-  closed: "Closed",
-};
-
-const AFFILIATION_LABELS: Record<IVAffiliation, string> = {
+// Longer than the badges' labels, for someone choosing one for the first time.
+const AFFILIATION_OPTIONS: Record<IVAffiliation, string> = {
   internal_iv: "Internal IV Venture",
   external_peripheral: "External / Peripheral Project",
 };
-
-function buildDefaultWidgetInstance(type: IVWidgetType): IVWidgetInstance {
-  const id = `${type}-${crypto.randomUUID().slice(0, 8)}`;
-  const catalogEntry = IV_WIDGET_CATALOG.find((w) => w.type === type);
-  const title = catalogEntry?.label;
-
-  switch (type) {
-    case "members_roster":
-      return { id, type, title: "Team & Contributors", config: { showRoles: true } };
-    case "kanban_board":
-      return {
-        id,
-        type,
-        title: "Status Board",
-        config: {
-          columns: [
-            { id: "todo", title: "To Do", items: [] },
-            { id: "in-progress", title: "In Progress", items: [] },
-            { id: "done", title: "Done", items: [] },
-          ],
-        },
-      };
-    case "linked_projects":
-      return { id, type, title: "Funding & Links", config: { filterRelation: "all" } };
-    case "decision_log":
-      return { id, type, title, config: { maxItems: 5 } };
-    case "meetings_list":
-      return { id, type, title, config: { maxItems: 5 } };
-    case "offers_needs_stub":
-      return { id, type, title, config: { heading: "Offers & Needs" } };
-    case "markdown_callout":
-      return { id, type, title, config: { body: "Add status notes or key links.", tone: "neutral" } };
-    case "network_mini_map":
-      return { id, type, title, config: { maxNodes: 15 } };
-    case "at_a_glance":
-      return { id, type, title, config: { showFinancials: true } };
-    case "financial_summary":
-      return { id, type, title, config: { showBreakdownBars: true } };
-    case "activity_feed":
-      return { id, type, title, config: {} };
-  }
-}
-
-type LinkDraft = { id: string; label: string; url: string };
 
 export function CreateVentureWizard({ currentUserId }: { currentUserId?: string }) {
   const router = useRouter();
@@ -105,9 +52,9 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
   const [fundingGoalInput, setFundingGoalInput] = useState("");
   const [revenueGenerating, setRevenueGenerating] = useState(false);
   const [externalLinks, setExternalLinks] = useState<LinkDraft[]>([]);
-  const [coHosts, setCoHosts] = useState<MemberSummary[]>([]);
+  const [coHosts, setCoHosts] = useState<MemberRef[]>([]);
 
-  const [selectedWidgetTypes, setSelectedWidgetTypes] = useState<IVWidgetType[]>([...DEFAULT_SELECTED_WIDGETS]);
+  const [selectedWidgetTypes, setSelectedWidgetTypes] = useState<IVWidgetType[]>([...DEFAULT_WIDGET_TYPES.venture]);
   const [bodyMarkdown, setBodyMarkdown] = useState("");
 
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +71,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
     setRevenueGenerating(false);
     setExternalLinks([]);
     setCoHosts([]);
-    setSelectedWidgetTypes([...DEFAULT_SELECTED_WIDGETS]);
+    setSelectedWidgetTypes([...DEFAULT_WIDGET_TYPES.venture]);
     setBodyMarkdown("");
     setError(null);
   }
@@ -157,17 +104,11 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
       }
     }
 
-    for (const link of externalLinks) {
-      const hasLabel = link.label.trim().length > 0;
-      const hasUrl = link.url.trim().length > 0;
-      if (hasLabel !== hasUrl) {
-        setError("Each external link needs both a label and a URL (or remove empty rows).");
-        return;
-      }
-      if (hasUrl && !/^https?:\/\/\S+$/i.test(link.url.trim())) {
-        setError("External link URLs must start with http:// or https://.");
-        return;
-      }
+    try {
+      linksFrom(externalLinks);
+    } catch (err) {
+      setError((err as Error).message);
+      return;
     }
 
     setError(null);
@@ -178,18 +119,6 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
     setSelectedWidgetTypes((prev) => (prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]));
   }
 
-  function addLinkRow() {
-    setExternalLinks((prev) => [...prev, { id: crypto.randomUUID(), label: "", url: "" }]);
-  }
-
-  function updateLinkRow(id: string, field: "label" | "url", value: string) {
-    setExternalLinks((prev) => prev.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
-  }
-
-  function removeLinkRow(id: string) {
-    setExternalLinks((prev) => prev.filter((row) => row.id !== id));
-  }
-
   async function handleSubmit() {
     setError(null);
     setSubmitting(true);
@@ -197,11 +126,8 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
     try {
       const trimmedGoal = fundingGoalInput.trim();
       const fundingGoal = trimmedGoal !== "" ? Number(trimmedGoal) : null;
-      const cleanedLinks = externalLinks
-        .map((l) => ({ label: l.label.trim(), url: l.url.trim() }))
-        .filter((l) => l.label.length > 0 && l.url.length > 0);
 
-      const widgets = selectedWidgetTypes.map(buildDefaultWidgetInstance);
+      const widgets = selectedWidgetTypes.map((type) => createWidget(type, "venture"));
 
       const { entity } = await readJson(
         await apiClient.api.iv.ventures.$post({
@@ -217,11 +143,11 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
             metadata: {
               fundingGoal,
               revenueGenerating,
-              externalLinks: cleanedLinks,
+              externalLinks: linksFrom(externalLinks),
             },
           },
         }),
-        "iv/ventures",
+        "Couldn't create the venture.",
       );
 
       setOpen(false);
@@ -249,8 +175,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
 
         {step === 1 ? (
           <div className="flex flex-col gap-4 py-1">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="wizard-venture-title">Venture / Project Name</Label>
+            <Field label="Venture / Project Name" htmlFor="wizard-venture-title">
               <Input
                 id="wizard-venture-title"
                 value={title}
@@ -258,67 +183,57 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                 placeholder="e.g. Commons Governance Toolkit"
                 maxLength={140}
               />
-            </div>
+            </Field>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="wizard-venture-affiliation">Affiliation</Label>
-                <select
+              <Field label="Affiliation" htmlFor="wizard-venture-affiliation">
+                <Select
                   id="wizard-venture-affiliation"
                   value={affiliation}
-                  onChange={(e) => setAffiliation(e.target.value as IVAffiliation)}
-                  className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onValueChange={setAffiliation}
+                  className="w-full"
                 >
                   {IV_AFFILIATIONS.map((aff) => (
                     <option key={aff} value={aff}>
-                      {AFFILIATION_LABELS[aff]}
+                      {AFFILIATION_OPTIONS[aff]}
                     </option>
                   ))}
-                </select>
-              </div>
+                </Select>
+              </Field>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="wizard-venture-stage">Stage</Label>
-                <select
-                  id="wizard-venture-stage"
-                  value={stage}
-                  onChange={(e) => setStage(e.target.value as IVEntityStage)}
-                  className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
+              <Field label="Stage" htmlFor="wizard-venture-stage">
+                <Select id="wizard-venture-stage" value={stage} onValueChange={setStage} className="w-full">
                   {IV_ENTITY_STAGES.map((st) => (
                     <option key={st} value={st}>
-                      {STAGE_LABELS[st]}
+                      {VENTURE_STAGE_LABELS[st]}
                     </option>
                   ))}
-                </select>
-              </div>
+                </Select>
+              </Field>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="wizard-venture-visibility">Visibility</Label>
+            <Field label="Visibility" htmlFor="wizard-venture-visibility">
               <AccessSelect
                 id="wizard-venture-visibility"
                 value={visibility}
                 onChange={setVisibility}
                 entitiesLabel="This venture's members"
               />
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="wizard-venture-subtitle">Short Description</Label>
+            <Field label="Short Description" htmlFor="wizard-venture-subtitle">
               <Input
                 id="wizard-venture-subtitle"
                 value={subtitleOrThesis}
                 onChange={(e) => setSubtitleOrThesis(e.target.value)}
                 placeholder="One-sentence thesis, goal, or problem statement"
               />
-            </div>
+            </Field>
           </div>
         ) : step === 2 ? (
           <div className="flex flex-col gap-4 py-1">
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="wizard-funding-goal">Funding Goal (USD, optional)</Label>
+              <Field label="Funding Goal (USD, optional)" htmlFor="wizard-funding-goal">
                 <Input
                   id="wizard-funding-goal"
                   type="number"
@@ -328,7 +243,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                   onChange={(e) => setFundingGoalInput(e.target.value)}
                   placeholder="e.g. 25000"
                 />
-              </div>
+              </Field>
 
               <div className="flex items-end pb-1.5">
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
@@ -343,102 +258,26 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <Label>External Links</Label>
-                <Button type="button" variant="primary" size="xs" onClick={addLinkRow}>
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Link
-                </Button>
-              </div>
-              {externalLinks.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  No external links added yet (website, pitch deck, repo).
-                </p>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {externalLinks.map((link) => (
-                    <div key={link.id} className="flex items-center gap-2">
-                      <Input
-                        value={link.label}
-                        onChange={(e) => updateLinkRow(link.id, "label", e.target.value)}
-                        placeholder="Label (e.g. Deck)"
-                        aria-label="External link label"
-                        className="w-1/3 text-sm"
-                      />
-                      <Input
-                        value={link.url}
-                        onChange={(e) => updateLinkRow(link.id, "url", e.target.value)}
-                        placeholder="https://..."
-                        aria-label="External link URL"
-                        className="flex-1 text-sm"
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Remove external link"
-                        onClick={() => removeLinkRow(link.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <ExternalLinksEditor links={externalLinks} onChange={setExternalLinks} />
 
-            <div className="flex flex-col gap-2">
-              <MemberTypeahead
-                label="Co-Hosts (optional)"
-                triggerLabel="Add a co-host from IS Web…"
-                selectedIds={coHosts.map((m) => m.id)}
-                excludeIds={currentUserId ? [currentUserId] : undefined}
-                onSelect={(member) => setCoHosts((prev) => [...prev, member])}
-              />
-              {coHosts.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {coHosts.map((member) => (
-                    <MemberChip
-                      key={member.id}
-                      member={member}
-                      onRemove={(id) => setCoHosts((prev) => prev.filter((m) => m.id !== id))}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
+            <MembersPicker
+              label="Co-Hosts (optional)"
+              triggerLabel="Add a co-host from IS Web…"
+              value={coHosts}
+              onChange={setCoHosts}
+              excludeIds={currentUserId ? [currentUserId] : undefined}
+            />
           </div>
         ) : (
           <div className="flex flex-col gap-4 py-1">
-            <div className="flex flex-col gap-2">
-              <Label>Initial Workspace Widgets</Label>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {VENTURE_WIDGET_OPTIONS.map((widget) => {
-                  const checked = selectedWidgetTypes.includes(widget.type);
-                  return (
-                    <label
-                      key={widget.type}
-                      className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background p-2.5 text-sm hover:bg-accent/40"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleWidget(widget.type)}
-                        className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
-                      />
-                      <span className="flex flex-col gap-0.5">
-                        <span className="font-medium leading-tight">{widget.label}</span>
-                        <span className="text-xs text-muted-foreground">{widget.description}</span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
+            <WidgetPicker
+              legend="Initial Workspace Widgets"
+              options={VENTURE_WIDGET_OPTIONS}
+              isSelected={(type) => selectedWidgetTypes.includes(type)}
+              onToggle={toggleWidget}
+            />
 
-            <div className="flex flex-col gap-1.5">
-              <Label>Initial Narrative / Plan (Markdown)</Label>
+            <Field label="Initial Narrative / Plan (Markdown)">
               <MarkdownEditor
                 value={bodyMarkdown}
                 onChange={setBodyMarkdown}
@@ -446,11 +285,11 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
                 variant="full"
                 placeholder="Describe the venture scope, milestones, and how IV members can collaborate…"
               />
-            </div>
+            </Field>
           </div>
         )}
 
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        <ErrorText>{error}</ErrorText>
 
         <DialogFooter>
           {step > 1 ? (

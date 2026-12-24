@@ -2,16 +2,15 @@ import { Hono } from "hono";
 
 import { IV_ACTIVITY_SOURCES, type IVActivitySource, isIVActivitySource } from "@/lib/iv/types";
 
-import type { ApiVariables } from "../auth-middleware";
-import { resolveIVProgram, resolveIVViewer } from "./access";
 import { ACTIVITY_PAGE_MAX, listIVActivity } from "./activity";
+import type { IVVariables } from "./route-helpers";
 
 const DEFAULT_LIMIT = 20;
 
 // GET /api/iv/activity?sources=a,b&limit=20&before=<cursor>
 // `sources` absent or empty = every source; `before` = the previous page's
 // `nextCursor`. IV participants and IV admins only.
-export const activityRoutes = new Hono<{ Variables: ApiVariables }>().get("/", async (c) => {
+export const activityRoutes = new Hono<{ Variables: IVVariables }>().get("/", async (c) => {
   const sourcesParam = c.req.query("sources")?.trim() ?? "";
   let sources: IVActivitySource[] = [...IV_ACTIVITY_SOURCES];
   if (sourcesParam !== "") {
@@ -31,8 +30,7 @@ export const activityRoutes = new Hono<{ Variables: ApiVariables }>().get("/", a
   }
 
   const before = c.req.query("before");
-  const program = await resolveIVProgram();
-  const viewer = await resolveIVViewer(program, c.get("user"));
+  const viewer = c.get("ivViewer");
   const result = await listIVActivity(viewer, { sources, limit, cursor: before || null });
   if ("error" in result) {
     return result.error === "forbidden"

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
+import { HelperText } from "@/components/helper-text";
+import { CenteredPage } from "@/components/page";
+import { TextLink } from "@/components/text-link";
 import { titleFor } from "@/lib/page-titles";
 import { getServerUser } from "@/lib/supabase/server-user";
 
@@ -18,17 +20,15 @@ export default async function ForgotPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-8">
+    <CenteredPage>
       <AppWordmark asLink />
-      <p className="max-w-sm text-center text-base text-muted-foreground">
+      <HelperText size="base" className="max-w-sm text-center">
         Enter your email and we will send you a link to reset your password.
-      </p>
+      </HelperText>
       <ForgotPasswordForm />
-      <p className="text-base text-muted-foreground">
-        <Link href="/signin" className="underline text-muted-foreground hover:text-foreground">
-          Back to sign in
-        </Link>
-      </p>
-    </main>
+      <HelperText size="base">
+        <TextLink href="/signin">Back to sign in</TextLink>
+      </HelperText>
+    </CenteredPage>
   );
 }

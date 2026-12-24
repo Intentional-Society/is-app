@@ -40,11 +40,11 @@ The Playwright e2e suite signs in as two long-lived users instead of admin-provi
 
 Both users should be created with "Auto Confirm User" checked so they can sign in with a password immediately.
 
-The suite runs one Playwright worker per account, and each worker drives the member-facing specs (welcome, invites, profile, avatar, my web) as its own account, so both accounts take test writes. `e2e-admin` is an ordinary member as far as those features go; the admin-page specs also use its session, read-only. The list lives in `tests/e2e/helpers/accounts.ts`; an account added there, to `E2E_ACCOUNTS` in `src/server/test-reset.ts` and to `scripts/seed-e2e-users.mjs`, and seeded here, adds a worker.
+The suite runs one Playwright worker per account, and each worker drives the member-facing specs (welcome, invites, profile, avatar, my web) as its own account, so both accounts take test writes. `e2e-admin` is an ordinary member as far as those features go; the admin-page specs also use its session, read-only. The list lives in `tests/e2e/helpers/accounts.ts`; an account added there, to `E2E_ACCOUNTS` in `src/server/e2e-accounts.ts` and to `scripts/seed-e2e-users.mjs`, and seeded here, adds a worker.
 
 Both accounts are `hidden` (`profiles.hidden = true`), so their test data never shows in the member directory, the web, or a typeahead. The reset endpoint sets the flag on every reset.
 
-Both users also carry `app_metadata.e2e_account = true`, which `isE2EAccount` (`src/server/auth-middleware.ts`) reads to limit them to the reads in `E2E_ADMIN_READS`. Only the service role can write `app_metadata`, so set it in the SQL editor:
+Both users also carry `app_metadata.e2e_account = true`, which `isE2EAccount` (`src/server/e2e-accounts.ts`) reads to limit them to the reads in `E2E_ADMIN_READS`. Only the service role can write `app_metadata`, so set it in the SQL editor:
 
 ```sql
 UPDATE auth.users

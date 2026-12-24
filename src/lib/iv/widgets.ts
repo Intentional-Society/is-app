@@ -44,7 +44,7 @@ export type IVWidgetConfigMap = {
   decision_log: { maxItems?: number };
   kanban_board: { columns: IVKanbanColumn[] };
   meetings_list: { maxItems?: number };
-  offers_needs_stub: { heading?: string };
+  offers_needs_stub: Record<string, never>;
   markdown_callout: { body: string; tone?: "neutral" | "accent" };
   network_mini_map: { maxNodes?: number };
 };
@@ -115,7 +115,7 @@ export const IV_WIDGET_CATALOG: readonly IVWidgetCatalogEntry[] = [
   {
     type: "offers_needs_stub",
     label: "Offers & Needs (IS Web Wishes)",
-    description: "Adapter slot connecting to IS Web's Wishes & Offers module (#656).",
+    description: "A link to Wishes, where members share offers and needs.",
     surfaces: ["dashboard", "venture"],
   },
   {
@@ -148,23 +148,17 @@ export type IVWidgetProps<TType extends IVWidgetType = IVWidgetType> = {
   onUpdateConfig?: (nextConfig: IVWidgetConfigMap[TType]) => void | Promise<void>;
 };
 
-export const defaultFundWidgets = (): IVWidgetInstance[] => [
-  { id: "fund-fin", type: "financial_summary", title: "Fund Balance", config: { showBreakdownBars: true } },
-  {
-    id: "fund-projects",
-    type: "linked_projects",
-    title: "Funded & Proposed Ventures",
-    config: { filterRelation: "all" },
-  },
-  { id: "fund-members", type: "members_roster", title: "Fund Stewards & Members", config: { showRoles: true } },
-  { id: "fund-decisions", type: "decision_log", title: "Decision Log", config: { maxItems: 5 } },
-];
+type WidgetDefaults = { [T in IVWidgetType]: { title?: string; config: IVWidgetConfigMap[T] } };
 
-export const defaultVentureWidgets = (): IVWidgetInstance[] => [
-  { id: "venture-members", type: "members_roster", title: "Team & Contributors", config: { showRoles: true } },
-  {
-    id: "venture-kanban",
-    type: "kanban_board",
+// How a new widget starts out. Its title is the catalog's label unless set here.
+const WIDGET_DEFAULTS: WidgetDefaults = {
+  activity_feed: { config: {} },
+  at_a_glance: { config: { showFinancials: true } },
+  financial_summary: { title: "Fund Balance", config: { showBreakdownBars: true } },
+  linked_projects: { config: { filterRelation: "all" } },
+  members_roster: { config: { showRoles: true } },
+  decision_log: { config: { maxItems: 5 } },
+  kanban_board: {
     title: "Status Board",
     config: {
       columns: [
@@ -174,14 +168,52 @@ export const defaultVentureWidgets = (): IVWidgetInstance[] => [
       ],
     },
   },
-  { id: "venture-linked", type: "linked_projects", title: "Funding & Links", config: { filterRelation: "all" } },
-  { id: "venture-decisions", type: "decision_log", title: "Decision Log", config: { maxItems: 5 } },
-];
+  meetings_list: { config: { maxItems: 5 } },
+  offers_needs_stub: { title: "Offers & Needs", config: {} },
+  markdown_callout: { config: { body: "", tone: "neutral" } },
+  network_mini_map: { config: { maxNodes: 20 } },
+};
 
-export const defaultDashboardWidgets = (): IVWidgetInstance[] => [
-  { id: "dash-activity", type: "activity_feed", title: "Activity Feed", config: {} },
-  { id: "dash-glance", type: "at_a_glance", title: "IV At-a-Glance", config: { showFinancials: true } },
-  { id: "dash-decisions", type: "decision_log", title: "Recent Decisions", config: { maxItems: 5 } },
-  { id: "dash-meetings", type: "meetings_list", title: "Upcoming Meetings", config: { maxItems: 4 } },
-  { id: "dash-offers", type: "offers_needs_stub", title: "Offers & Needs", config: {} },
-];
+// Where a surface wants its own.
+const SURFACE_DEFAULTS: Partial<Record<IVWidgetSurface, Partial<WidgetDefaults>>> = {
+  fund: {
+    linked_projects: { title: "Funded & Proposed Ventures", config: { filterRelation: "all" } },
+    members_roster: { title: "Fund Stewards & Members", config: { showRoles: true } },
+  },
+  venture: {
+    linked_projects: { title: "Funding & Links", config: { filterRelation: "all" } },
+    members_roster: { title: "Team & Contributors", config: { showRoles: true } },
+    markdown_callout: { config: { body: "Add status notes or key links.", tone: "neutral" } },
+  },
+  dashboard: {
+    decision_log: { title: "Recent Decisions", config: { maxItems: 5 } },
+    meetings_list: { title: "Upcoming Meetings", config: { maxItems: 4 } },
+    markdown_callout: {
+      title: "Notes & Links",
+      config: { body: "Add personal notes, guiding principles, or quick links.", tone: "neutral" },
+    },
+  },
+};
+
+export function createWidget(
+  type: IVWidgetType,
+  surface: IVWidgetSurface,
+  id = `${type}-${crypto.randomUUID().slice(0, 8)}`,
+): IVWidgetInstance {
+  const { title, config } = SURFACE_DEFAULTS[surface]?.[type] ?? WIDGET_DEFAULTS[type];
+  return { id, type, title: title ?? IV_WIDGET_CATALOG.find((entry) => entry.type === type)?.label, config };
+}
+
+export const widgetsFor = (surface: IVWidgetSurface): IVWidgetCatalogEntry[] =>
+  IV_WIDGET_CATALOG.filter((entry) => entry.surfaces.includes(surface));
+
+// What a new space, or an untouched dashboard, shows. The ids are fixed, so a
+// dashboard's stay the same from one request to the next.
+export const DEFAULT_WIDGET_TYPES = {
+  fund: ["financial_summary", "linked_projects", "members_roster", "decision_log"],
+  venture: ["members_roster", "kanban_board", "linked_projects", "decision_log"],
+  dashboard: ["activity_feed", "at_a_glance", "decision_log", "meetings_list", "offers_needs_stub"],
+} as const satisfies Partial<Record<IVWidgetSurface, readonly IVWidgetType[]>>;
+
+export const defaultWidgets = (surface: keyof typeof DEFAULT_WIDGET_TYPES): IVWidgetInstance[] =>
+  DEFAULT_WIDGET_TYPES[surface].map((type) => createWidget(type, surface, `${surface}-${type}`));

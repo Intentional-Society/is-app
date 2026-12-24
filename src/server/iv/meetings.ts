@@ -1,15 +1,14 @@
 import { and, desc, eq, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
-import { eventVisibilityToKeys, isAccessAudience } from "@/lib/access";
+import { type AccessInput, eventVisibilityToKeys } from "@/lib/access";
 import type { EventVisibility } from "@/lib/events";
-import type { IVDecisionSummary, IVDocumentSummary, IVDocumentType, IVEventSummary, IVPersonRef } from "@/lib/iv/types";
-import { toSlug } from "@/lib/slug";
+import type { IVDecisionSummary, IVEventSummary } from "@/lib/iv/types";
 
 import { db } from "../db";
 import { events, profiles } from "../schema";
-import { canSeeIV, ivAccessOf, ivVisibleTo, ivVisibleToFromInput, type ResolvedIVViewer } from "./access";
-import { ivDecisions, ivDocuments, ivEvents } from "./schema";
+import { ivAccessOf, ivVisibleTo, ivVisibleToFromInput, type ResolvedIVViewer } from "./access";
+import { ivDecisions, ivEvents } from "./schema";
 
 // IV meetings are IS Web events (docs/design-events.md) owned by the IV
 // program. The `events` row holds the schedule and visibility; `iv_events`
@@ -43,12 +42,6 @@ export type UpdateIVEventInput = IVEventExtras & {
   visibility?: EventVisibility;
 };
 
-export type PublishEventToCommonsInput = {
-  docType?: "meeting_summary" | "meeting_transcript";
-  title?: string;
-  markdownContent?: string;
-};
-
 export type CreateIVDecisionInput = {
   summary: string;
   rationale?: string | null;
@@ -57,8 +50,7 @@ export type CreateIVDecisionInput = {
   taggedEntityIds?: string[];
   participantIds?: string[];
   // An authoring preset ({ audience, entityIds }); defaults to the program.
-  // "entities" with none named means the tagged entities.
-  access?: unknown;
+  access?: AccessInput;
 };
 
 // The IV program's events with their meeting record and creator. IV lists
@@ -103,74 +95,48 @@ export function mapIVEvent({ event, extras, creatorDisplayName, creatorSlug }: I
 export const visibleIVEvents = (viewer: ResolvedIVViewer, programId: string) =>
   and(isIVProgramEvent(programId), ivVisibleTo(viewer, events));
 
-async function loadIVEvent(programId: string, eventId: string): Promise<IVEventRow | undefined> {
+export async function loadIVEvent(programId: string, eventId: string): Promise<IVEventRow | undefined> {
   const [row] = await selectIVEvents().where(and(eq(events.id, eventId), isIVProgramEvent(programId)));
   return row;
 }
 
-export function mapDecision(
+const mapDecision = (
   viewer: ResolvedIVViewer,
-  row: typeof ivDecisions.$inferSelect,
-  createdBy: IVPersonRef | null,
-): IVDecisionSummary {
-  return {
-    id: row.id,
-    summary: row.summary,
-    rationale: row.rationale,
-    decidedAt: row.decidedAt.toISOString(),
-    eventId: row.eventId,
-    taggedEntityIds: row.taggedEntityIds,
-    access: ivAccessOf(viewer, row.visibleTo),
-    createdBy,
-  };
-}
+  decision: typeof ivDecisions.$inferSelect,
+  author: { displayName: string | null; slug: string | null } | null,
+): IVDecisionSummary => ({
+  id: decision.id,
+  summary: decision.summary,
+  rationale: decision.rationale,
+  decidedAt: decision.decidedAt.toISOString(),
+  eventId: decision.eventId,
+  taggedEntityIds: decision.taggedEntityIds,
+  access: ivAccessOf(viewer, decision.visibleTo),
+  createdBy: decision.createdBy
+    ? { id: decision.createdBy, displayName: author?.displayName ?? null, slug: author?.slug ?? null }
+    : null,
+});
 
-export function mapDocument(
+// The newest decisions the viewer may see, or only those tagged with a space.
+export async function listDecisions(
   viewer: ResolvedIVViewer,
-  row: typeof ivDocuments.$inferSelect,
-  uploadedBy: IVPersonRef | null,
-): IVDocumentSummary {
-  return {
-    id: row.id,
-    slug: row.slug,
-    title: row.title,
-    docType: row.docType as IVDocumentType,
-    markdownContent: row.markdownContent,
-    externalUrl: row.externalUrl,
-    storagePath: row.storagePath,
-    access: ivAccessOf(viewer, row.visibleTo),
-    taggedEntityIds: row.taggedEntityIds,
-    eventId: row.eventId,
-    uploadedBy,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  };
-}
-
-async function loadPersonRef(profileId: string | null): Promise<IVPersonRef | null> {
-  if (!profileId) return null;
-  const [row] = await db
-    .select({
-      id: profiles.id,
-      displayName: profiles.displayName,
-      slug: profiles.slug,
-    })
-    .from(profiles)
-    .where(eq(profiles.id, profileId));
-  return row ?? { id: profileId, displayName: null, slug: null };
-}
-
-async function allocateUniqueDocumentSlug(programId: string, title: string): Promise<string> {
-  const base = toSlug(title) || "iv-meeting-doc";
-  const existing = await db
-    .select({ slug: ivDocuments.slug })
-    .from(ivDocuments)
-    .where(and(eq(ivDocuments.programId, programId), sql`${ivDocuments.slug} LIKE ${`${base}%`}`));
-  const taken = new Set(existing.map((r) => r.slug));
-  if (!taken.has(base)) return base;
-  let suffix = 2;
-  while (taken.has(`${base}-${suffix}`)) suffix++;
-  return `${base}-${suffix}`;
+  programId: string,
+  { limit, entityId }: { limit: number; entityId?: string },
+): Promise<IVDecisionSummary[]> {
+  const rows = await db
+    .select({ decision: ivDecisions, author: { displayName: profiles.displayName, slug: profiles.slug } })
+    .from(ivDecisions)
+    .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
+    .where(
+      and(
+        eq(ivDecisions.programId, programId),
+        entityId === undefined ? undefined : sql`${entityId}::uuid = ANY(${ivDecisions.taggedEntityIds})`,
+        ivVisibleTo(viewer, ivDecisions),
+      ),
+    )
+    .orderBy(desc(ivDecisions.decidedAt))
+    .limit(limit);
+  return rows.map(({ decision, author }) => mapDecision(viewer, decision, author));
 }
 
 export async function listIVEventsAndDecisions(viewer: ResolvedIVViewer): Promise<{
@@ -181,36 +147,12 @@ export async function listIVEventsAndDecisions(viewer: ResolvedIVViewer): Promis
     return { events: [], decisions: [] };
   }
 
-  const eventRows = await selectIVEvents()
-    .where(visibleIVEvents(viewer, viewer.programId))
-    .orderBy(desc(events.startsAt))
-    .limit(50);
-  const visibleEvents = eventRows.map(mapIVEvent);
-
-  const decisionRows = await db
-    .select({
-      decision: ivDecisions,
-      authorDisplayName: profiles.displayName,
-      authorSlug: profiles.slug,
-    })
-    .from(ivDecisions)
-    .leftJoin(profiles, eq(profiles.id, ivDecisions.createdBy))
-    .where(and(eq(ivDecisions.programId, viewer.programId), ivVisibleTo(viewer, ivDecisions)))
-    .orderBy(desc(ivDecisions.decidedAt))
-    .limit(50);
-
-  const decisions = decisionRows.map(({ decision, authorDisplayName, authorSlug }) =>
-    mapDecision(
-      viewer,
-      decision,
-      decision.createdBy ? { id: decision.createdBy, displayName: authorDisplayName, slug: authorSlug } : null,
-    ),
-  );
-
-  return { events: visibleEvents, decisions };
+  const [eventRows, decisions] = await Promise.all([
+    selectIVEvents().where(visibleIVEvents(viewer, viewer.programId)).orderBy(desc(events.startsAt)).limit(50),
+    listDecisions(viewer, viewer.programId, { limit: 50 }),
+  ]);
+  return { events: eventRows.map(mapIVEvent), decisions };
 }
-
-const MAX_TITLE_LENGTH = 200;
 
 const trimmedOrNull = (value: string | null | undefined): string | null => value?.trim() || null;
 
@@ -274,10 +216,8 @@ export async function createIVEvent(
 ): Promise<{ event: IVEventSummary } | { error: "forbidden" | "not_configured" | "invalid_input" }> {
   if (!viewer.programId) return { error: "not_configured" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
-  if (!viewer.userId) return { error: "forbidden" };
 
-  const title = input.title.trim();
-  if (!title || title.length > MAX_TITLE_LENGTH) return { error: "invalid_input" };
+  const { title } = input;
   if (!validTimes(input.startsAt, input.endsAt)) return { error: "invalid_input" };
 
   // The id is chosen here so the event's own key can name it.
@@ -328,15 +268,13 @@ export async function updateIVEvent(
   const existing = await loadIVEvent(viewer.programId, eventId);
   if (!existing) return { error: "not_found" };
 
-  if (!viewer.isIVAdmin && (!viewer.userId || existing.event.createdBy !== viewer.userId)) {
+  if (!viewer.isIVAdmin && existing.event.createdBy !== viewer.userId) {
     return { error: "forbidden" };
   }
 
   const eventSets: Array<[AnyPgColumn, SQL]> = [];
   if (input.title !== undefined) {
-    const trimmed = input.title.trim();
-    if (!trimmed || trimmed.length > MAX_TITLE_LENGTH) return { error: "invalid_input" };
-    eventSets.push([events.title, sql`${trimmed}`]);
+    eventSets.push([events.title, sql`${input.title}`]);
   }
   if (input.description !== undefined) eventSets.push([events.description, sql`${trimmedOrNull(input.description)}`]);
   if (input.startsAt !== undefined || input.endsAt !== undefined) {
@@ -383,81 +321,8 @@ export async function updateIVEvent(
   return { event: mapIVEvent(updated) };
 }
 
-export async function publishEventToCommons(
-  viewer: ResolvedIVViewer,
-  eventId: string,
-  input: PublishEventToCommonsInput,
-): Promise<{ document: IVDocumentSummary } | { error: "forbidden" | "not_found" | "invalid_input" }> {
-  if (!viewer.programId) return { error: "not_found" };
-  if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
-  if (!viewer.userId) return { error: "forbidden" };
-
-  const row = await loadIVEvent(viewer.programId, eventId);
-  if (!row || !canSeeIV(viewer, row.event)) return { error: "not_found" };
-  const event = mapIVEvent(row);
-  // The minutes reach the meeting's own audience.
-  const docVisibleTo = row.event.visibleTo;
-
-  const docType = input.docType ?? "meeting_summary";
-  const defaultTitle = docType === "meeting_transcript" ? `${event.title} — Transcript` : `${event.title} — Minutes`;
-  const title = input.title?.trim() || defaultTitle;
-  const markdownContent =
-    input.markdownContent !== undefined ? input.markdownContent : (event.minutesMarkdown ?? event.description ?? "");
-
-  const [existingDoc] = await db
-    .select()
-    .from(ivDocuments)
-    .where(
-      and(
-        eq(ivDocuments.programId, viewer.programId),
-        eq(ivDocuments.eventId, event.id),
-        eq(ivDocuments.docType, docType),
-      ),
-    );
-
-  if (existingDoc) {
-    if (!viewer.isIVAdmin && event.createdBy?.id !== viewer.userId && existingDoc.uploadedBy !== viewer.userId) {
-      return { error: "forbidden" };
-    }
-    const [updated] = await db
-      .update(ivDocuments)
-      .set({
-        title,
-        markdownContent,
-        visibleTo: docVisibleTo,
-        taggedEntityIds: event.taggedEntityIds,
-        updatedAt: new Date(),
-      })
-      .where(eq(ivDocuments.id, existingDoc.id))
-      .returning();
-
-    const uploader = await loadPersonRef(updated.uploadedBy);
-    return { document: mapDocument(viewer, updated, uploader) };
-  }
-
-  const slug = await allocateUniqueDocumentSlug(viewer.programId, title);
-  const [created] = await db
-    .insert(ivDocuments)
-    .values({
-      programId: viewer.programId,
-      slug,
-      title,
-      docType,
-      markdownContent,
-      visibleTo: docVisibleTo,
-      taggedEntityIds: event.taggedEntityIds,
-      eventId: event.id,
-      uploadedBy: viewer.userId,
-    })
-    .returning();
-
-  const uploader = await loadPersonRef(created.uploadedBy);
-  return { document: mapDocument(viewer, created, uploader) };
-}
-
-// Whether eventId names one of the IV program's events, for links from
-// decisions and documents.
-export async function isIVEventId(programId: string, eventId: string): Promise<boolean> {
+// Whether eventId names one of the IV program's events, for a decision's link.
+async function isIVEventId(programId: string, eventId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: events.id })
     .from(events)
@@ -471,41 +336,27 @@ export async function createIVDecision(
 ): Promise<{ decision: IVDecisionSummary } | { error: "forbidden" | "not_configured" | "invalid_input" }> {
   if (!viewer.programId) return { error: "not_configured" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
-  if (!viewer.userId) return { error: "forbidden" };
 
-  const summary = input.summary.trim();
-  if (!summary || summary.length > 500) return { error: "invalid_input" };
-
-  let decidedAt = new Date();
-  if (input.decidedAt) {
-    decidedAt = new Date(input.decidedAt);
-    if (Number.isNaN(decidedAt.getTime())) return { error: "invalid_input" };
-  }
+  const decidedAt = input.decidedAt ? new Date(input.decidedAt) : new Date();
 
   if (input.eventId && !(await isIVEventId(viewer.programId, input.eventId))) return { error: "invalid_input" };
 
   const taggedEntityIds = Array.from(new Set(input.taggedEntityIds ?? []));
   const participantIds = Array.from(new Set(input.participantIds ?? []));
 
-  let access = input.access ?? { audience: "program" };
-  if (access && typeof access === "object") {
-    const { audience, entityIds } = access as { audience?: unknown; entityIds?: unknown };
-    if (
-      isAccessAudience(audience) &&
-      audience === "entities" &&
-      (!Array.isArray(entityIds) || entityIds.length === 0)
-    ) {
-      access = { audience, entityIds: taggedEntityIds };
-    }
-  }
-  const visibleTo = await ivVisibleToFromInput(viewer, access);
+  // "entities" with none named means the tagged ones.
+  const { audience, entityIds } = input.access ?? { audience: "program" as const };
+  const visibleTo = await ivVisibleToFromInput(viewer, {
+    audience,
+    entityIds: entityIds?.length ? entityIds : taggedEntityIds,
+  });
   if (!visibleTo) return { error: "invalid_input" };
 
   const [created] = await db
     .insert(ivDecisions)
     .values({
       programId: viewer.programId,
-      summary,
+      summary: input.summary,
       rationale: input.rationale?.trim() || null,
       decidedAt,
       eventId: input.eventId ?? null,
@@ -516,6 +367,9 @@ export async function createIVDecision(
     })
     .returning();
 
-  const author = await loadPersonRef(created.createdBy);
+  const [author] = await db
+    .select({ displayName: profiles.displayName, slug: profiles.slug })
+    .from(profiles)
+    .where(eq(profiles.id, viewer.userId));
   return { decision: mapDecision(viewer, created, author) };
 }

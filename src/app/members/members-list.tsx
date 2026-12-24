@@ -1,21 +1,22 @@
 "use client";
 
-import type { UrlObject } from "node:url";
 import { LayoutGrid, List } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { HelperText } from "@/components/helper-text";
 import { KeywordChips } from "@/components/keyword-chips";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ViewToggle } from "@/components/view-toggle";
 import type { MemberSummary } from "@/lib/api-types";
+import { memberHref } from "@/lib/member-href";
 import { scoreMember } from "@/lib/member-search";
 
 type ViewMode = "grid" | "list";
 
 function MemberCard({ member }: { member: MemberSummary }) {
-  const href: UrlObject = { pathname: `/members/${member.slug ?? member.id}` };
+  const href = memberHref(member);
   return (
     // Prefetching dozens of profiles signs as many avatars at once, which can
     // exhaust Storage's DB pool (429).
@@ -28,11 +29,11 @@ function MemberCard({ member }: { member: MemberSummary }) {
         name={member.displayName}
         url={member.avatarUrl}
         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 256px"
-        className="flex aspect-square w-full items-center justify-center overflow-hidden bg-muted text-2xl font-semibold text-muted-foreground"
+        size="fill"
       />
       <div className="flex flex-col gap-1 p-4">
         <span className="font-semibold">{member.displayName}</span>
-        {member.location && <span className="text-sm text-muted-foreground">{member.location}</span>}
+        {member.location && <HelperText as="span">{member.location}</HelperText>}
         <KeywordChips keywords={member.keywords} />
       </div>
     </Link>
@@ -40,23 +41,20 @@ function MemberCard({ member }: { member: MemberSummary }) {
 }
 
 function MemberRow({ member }: { member: MemberSummary }) {
-  const href: UrlObject = { pathname: `/members/${member.slug ?? member.id}` };
+  const href = memberHref(member);
   return (
     <Link
       href={href}
       prefetch={false}
       className="flex items-center gap-3 rounded-sm border border-border px-4 py-2 hover:bg-muted/50 transition-colors"
     >
-      <Avatar
-        name={member.displayName}
-        url={member.avatarUrl}
-        sizes="40px"
-        className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-semibold text-muted-foreground"
-      />
+      <Avatar name={member.displayName} url={member.avatarUrl} sizes="40px" size="10" />
       <div className="flex min-w-0 flex-1 items-center gap-4">
         <span className="shrink-0 font-semibold">{member.displayName}</span>
         {member.location && (
-          <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">{member.location}</span>
+          <HelperText as="span" className="hidden shrink-0 sm:inline">
+            {member.location}
+          </HelperText>
         )}
         <div className="hidden min-w-0 flex-1 lg:block">
           <KeywordChips keywords={member.keywords} max={3} className="flex flex-wrap gap-1" />
@@ -66,30 +64,10 @@ function MemberRow({ member }: { member: MemberSummary }) {
   );
 }
 
-function ViewToggle({ mode, onChange }: { mode: ViewMode; onChange: (mode: ViewMode) => void }) {
-  return (
-    <div data-slot="button-group" className="flex">
-      <Button
-        variant={mode === "grid" ? "primary" : "ghost"}
-        size="icon-sm"
-        aria-label="Grid view"
-        aria-pressed={mode === "grid"}
-        onClick={() => onChange("grid")}
-      >
-        <LayoutGrid />
-      </Button>
-      <Button
-        variant={mode === "list" ? "primary" : "ghost"}
-        size="icon-sm"
-        aria-label="List view"
-        aria-pressed={mode === "list"}
-        onClick={() => onChange("list")}
-      >
-        <List />
-      </Button>
-    </div>
-  );
-}
+const VIEWS = [
+  { mode: "grid", label: "Grid view", icon: LayoutGrid },
+  { mode: "list", label: "List view", icon: List },
+] as const;
 
 export function MembersList({ members }: { members: MemberSummary[] }) {
   const [query, setQuery] = useState("");
@@ -115,7 +93,7 @@ export function MembersList({ members }: { members: MemberSummary[] }) {
           onChange={(e) => setQuery(e.target.value)}
           className="max-w-sm"
         />
-        <ViewToggle mode={viewMode} onChange={setViewMode} />
+        <ViewToggle options={VIEWS} mode={viewMode} onChange={setViewMode} />
       </div>
 
       {filtered.length === 0 ? (

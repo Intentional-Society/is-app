@@ -14,7 +14,19 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { IVDashboardConfig, IVEntityMetadata } from "@/lib/iv/types";
+import type {
+  IVAffiliation,
+  IVDashboardConfig,
+  IVDocumentType,
+  IVEntityMetadata,
+  IVEntityStage,
+  IVEntityType,
+  IVMemberRole,
+  IVRelationStatus,
+  IVRelationType,
+  IVRole,
+  IVTransactionType,
+} from "@/lib/iv/types";
 import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
 import { events, profiles, programs } from "../schema";
@@ -35,7 +47,7 @@ export const ivProfileExtensions = pgTable(
     programId: uuid("program_id")
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
-    ivRole: text("iv_role").notNull().default("member"),
+    ivRole: text("iv_role").$type<IVRole>().notNull().default("member"),
     headline: text("headline"),
     dashboardConfig: jsonb("dashboard_config").$type<IVDashboardConfig>().notNull().default({ widgets: [] }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -58,15 +70,15 @@ export const ivEntities = pgTable(
     programId: uuid("program_id")
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
-    entityType: text("entity_type").notNull(),
+    entityType: text("entity_type").$type<IVEntityType>().notNull(),
     slug: text("slug").notNull(),
     title: text("title").notNull(),
     subtitleOrThesis: text("subtitle_or_thesis"),
     bodyMarkdown: text("body_markdown").notNull().default(""),
     coverImageUrl: text("cover_image_url"),
     themeColor: text("theme_color"),
-    stage: text("stage").notNull().default("idea"),
-    affiliation: text("affiliation").notNull().default("internal_iv"),
+    stage: text("stage").$type<IVEntityStage>().notNull().default("idea"),
+    affiliation: text("affiliation").$type<IVAffiliation>().notNull().default("internal_iv"),
     visibleTo: text("visible_to").array().notNull().default(sql`'{}'::text[]`),
     widgets: jsonb("widgets").$type<IVWidgetInstance[]>().notNull().default([]),
     metadata: jsonb("metadata").$type<IVEntityMetadata>().notNull().default({}),
@@ -102,7 +114,7 @@ export const ivEntityMembers = pgTable(
     profileId: uuid("profile_id").references(() => profiles.id, { onDelete: "cascade" }),
     memberEntityId: uuid("member_entity_id").references(() => ivEntities.id, { onDelete: "cascade" }),
     memberProgramId: uuid("member_program_id").references(() => programs.id, { onDelete: "cascade" }),
-    role: text("role").notNull().default("member"),
+    role: text("role").$type<IVMemberRole>().notNull().default("member"),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -131,9 +143,9 @@ export const ivEntityRelations = pgTable(
     targetEntityId: uuid("target_entity_id")
       .notNull()
       .references(() => ivEntities.id, { onDelete: "cascade" }),
-    relationType: text("relation_type").notNull(),
+    relationType: text("relation_type").$type<IVRelationType>().notNull(),
     amount: numeric("amount", { precision: 14, scale: 2 }),
-    status: text("status").notNull().default("pending"),
+    status: text("status").$type<IVRelationStatus>().notNull().default("pending"),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -213,7 +225,7 @@ export const ivDocuments = pgTable(
       .references(() => programs.id, { onDelete: "cascade" }),
     slug: text("slug").notNull(),
     title: text("title").notNull(),
-    docType: text("doc_type").notNull().default("note"),
+    docType: text("doc_type").$type<IVDocumentType>().notNull().default("note"),
     markdownContent: text("markdown_content").notNull().default(""),
     externalUrl: text("external_url"),
     storagePath: text("storage_path"),
@@ -244,7 +256,7 @@ export const ivTransactions = pgTable(
     programId: uuid("program_id")
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
-    transactionType: text("transaction_type").notNull(),
+    transactionType: text("transaction_type").$type<IVTransactionType>().notNull(),
     isPhysicalMovement: boolean("is_physical_movement").notNull().default(false),
     amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
     currency: text("currency").notNull().default("USD"),

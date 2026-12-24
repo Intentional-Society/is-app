@@ -1,4 +1,4 @@
-import type { ErrorEvent } from "@sentry/nextjs";
+import type { Event } from "@sentry/nextjs";
 
 // The post-deploy e2e suite runs Playwright's headless Chromium against
 // production, which identifies itself as HeadlessChrome. Its telemetry
@@ -11,7 +11,7 @@ export const isE2eUserAgent = (userAgent: string | undefined): boolean =>
 
 // The server SDK sets one environment per process, so e2e requests are
 // told apart per event, by the user agent the request data carries.
-export const tagE2eServerEvent = (event: ErrorEvent): ErrorEvent => {
+export const tagE2eServerEvent = <E extends Event>(event: E): E => {
   if (isE2eUserAgent(event.request?.headers?.["user-agent"])) {
     event.environment = E2E_ENVIRONMENT;
   }

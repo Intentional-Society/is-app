@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import type { IVEntityType, IVRelationType } from "@/lib/iv/types";
+import { HelperText } from "@/components/helper-text";
+import { FilterPill } from "@/components/iv/filter-pill";
+import { Badge } from "@/components/ui/badge";
+import { cardVariants } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
+import { ivEntityHref } from "@/lib/iv/entities";
+import { formatMoney } from "@/lib/iv/money";
+import type { IVRelationType } from "@/lib/iv/types";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 import { cn } from "@/lib/utils";
 
@@ -21,31 +28,6 @@ const CONFIG_FILTER_OPTIONS: Array<{ value: "all" | "funded_by" | "proposed_to";
   { value: "proposed_to", label: "Proposals only" },
 ];
 
-function EntityLink({
-  entityType,
-  slug,
-  className,
-  children,
-}: {
-  entityType: IVEntityType;
-  slug: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  if (entityType === "fund") {
-    return (
-      <Link href={`/iv/funds/${slug}`} className={className}>
-        {children}
-      </Link>
-    );
-  }
-  return (
-    <Link href={`/iv/ventures/${slug}`} className={className}>
-      {children}
-    </Link>
-  );
-}
-
 export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }: IVWidgetProps<"linked_projects">) {
   const configuredFilter = widget.config.filterRelation ?? "all";
   const [activeFilter, setActiveFilter] = useState<"all" | IVRelationType>(configuredFilter);
@@ -58,7 +40,6 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
 
   if (context.entity) {
     const relations = context.entity.relations ?? [];
-    const currency = context.entity.financials?.currency ?? context.entity.metadata.currency ?? "USD";
     const filteredRelations =
       activeFilter === "all" ? relations : relations.filter((r) => r.relationType === activeFilter);
 
@@ -74,19 +55,14 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
             {relations.length > 0 ? (
               <fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0" aria-label="Filter linked entities">
                 {filterButtons.map((opt) => (
-                  <button
+                  <FilterPill
                     key={opt.value}
-                    type="button"
+                    active={activeFilter === opt.value}
                     onClick={() => setActiveFilter(opt.value)}
-                    className={cn(
-                      "rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
-                      activeFilter === opt.value
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
-                    )}
+                    className="px-2.5 py-0.5"
                   >
                     {opt.label}
-                  </button>
+                  </FilterPill>
                 ))}
               </fieldset>
             ) : (
@@ -94,54 +70,53 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
             )}
 
             {isEditing && onUpdateConfig ? (
-              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span>Default filter:</span>
-                <select
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <label htmlFor={`default-filter-${widget.id}`}>Default filter:</label>
+                <Select
+                  id={`default-filter-${widget.id}`}
                   value={configuredFilter}
-                  onChange={(e) => {
-                    const next = e.target.value as "all" | "funded_by" | "proposed_to";
+                  onValueChange={(next) => {
                     setActiveFilter(next);
                     void onUpdateConfig({ ...widget.config, filterRelation: next });
                   }}
-                  className="rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground"
+                  className="px-2 text-xs"
                 >
                   {CONFIG_FILTER_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
                   ))}
-                </select>
-              </label>
+                </Select>
+              </div>
             ) : null}
           </div>
         )}
 
         {filteredRelations.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <HelperText>
             {relations.length === 0
               ? "No linked Funds or Ventures recorded yet."
               : "No linked entities match this filter."}
-          </p>
+          </HelperText>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {filteredRelations.map((rel) => (
               <li key={rel.id}>
-                <EntityLink
-                  entityType={rel.otherEntity.entityType}
-                  slug={rel.otherEntity.slug}
-                  className="flex flex-col gap-1 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-accent"
+                <Link
+                  href={ivEntityHref(rel.otherEntity)}
+                  className={cn(cardVariants({ tone: "inset", link: true }), "flex flex-col gap-1")}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-foreground">{rel.otherEntity.title}</span>
-                    <span className="rounded-full border border-border px-2 py-0.5 text-xs capitalize text-muted-foreground">
+                    <Badge variant="pill" className="capitalize text-muted-foreground">
                       {rel.relationType.replaceAll("_", " ")}
-                    </span>
+                    </Badge>
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <HelperText size="xs">
                     Stage: {rel.otherEntity.stage} · Status: {rel.status}
-                    {rel.amount ? ` · ${currency} ${Number(rel.amount).toLocaleString()}` : ""}
-                  </p>
-                </EntityLink>
+                    {rel.amount ? ` · ${formatMoney(Number(rel.amount), rel.currency)}` : ""}
+                  </HelperText>
+                </Link>
               </li>
             ))}
           </ul>
@@ -152,28 +127,29 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
 
   const entities = context.entities ?? [];
   if (entities.length === 0) {
-    return <p className="text-sm text-muted-foreground">No Funds or Ventures yet.</p>;
+    return <HelperText>No Funds or Ventures yet.</HelperText>;
   }
 
   return (
     <ul className="grid gap-3 sm:grid-cols-2">
       {entities.map((e) => (
         <li key={e.id}>
-          <EntityLink
-            entityType={e.entityType}
-            slug={e.slug}
-            className="flex flex-col gap-1 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-accent"
+          <Link
+            href={ivEntityHref(e)}
+            className={cn(cardVariants({ tone: "inset", link: true }), "flex flex-col gap-1")}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-foreground">{e.title}</span>
-              <span className="rounded-full border border-border px-2 py-0.5 text-xs uppercase text-muted-foreground">
+              <Badge variant="pill" className="uppercase text-muted-foreground">
                 {e.entityType}
-              </span>
+              </Badge>
             </div>
             {e.subtitleOrThesis ? (
-              <p className="line-clamp-2 text-xs text-muted-foreground">{e.subtitleOrThesis}</p>
+              <HelperText size="xs" className="line-clamp-2">
+                {e.subtitleOrThesis}
+              </HelperText>
             ) : null}
-          </EntityLink>
+          </Link>
         </li>
       ))}
     </ul>

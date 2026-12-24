@@ -1,9 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { type CanvasDims, fitAspectClamped } from "./web-graph-layout";
+// The view-mode canvas fills the available rectangle with its aspect clamped to
+// [3:4, 4:3], so only an extreme viewport is letterboxed, in its long direction.
+export const CANVAS_MAX_ASPECT = 4 / 3;
+export const CANVAS_MIN_ASPECT = 3 / 4;
+// Edit mode's strip, as a fraction of the view height; the rest leaves room for
+// the suggestion feed.
+export const EDIT_HEIGHT_FRACTION = 0.6;
 
-// Space reserved below the canvas, matching page.tsx's `pb-8`/`px-8` so view
-// mode never shows a vertical scrollbar. Change it with that padding.
+type CanvasDims = { width: number; viewH: number; editH: number };
+
+// The largest aspect-clamped box in a `w`×`h` rectangle, plus the edit-mode
+// height. Null before anything is measured.
+export function fitAspectClamped(w: number, h: number): CanvasDims | null {
+  if (w <= 0 || h <= 0) return null;
+  const width = Math.min(w, h * CANVAS_MAX_ASPECT);
+  const viewH = Math.min(h, w / CANVAS_MIN_ASPECT);
+  return { width, viewH, editH: viewH * EDIT_HEIGHT_FRACTION };
+}
+
+// Space reserved below the canvas, matching the bottom padding of <Page>
+// (components/page.tsx) so view mode never shows a vertical scrollbar.
 const PAGE_PAD_REM = 2;
 
 // The app's root font-size is 112.5%, so rem must resolve against the live value.

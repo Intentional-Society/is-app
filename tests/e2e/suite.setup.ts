@@ -29,6 +29,7 @@ const WARMUP_MEMBER_ROUTES = [
   "/about",
   "/members",
   "/intentions",
+  "/wishes",
 ];
 const WARMUP_ADMIN_ROUTES = ["/admin", "/admin/programs"];
 

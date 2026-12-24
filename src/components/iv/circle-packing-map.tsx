@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { HelperText } from "@/components/helper-text";
+import { FilterPill } from "@/components/iv/filter-pill";
+import { SectionHeading } from "@/components/section-heading";
+import { Card } from "@/components/ui/card";
+import { ivEntityHref } from "@/lib/iv/entities";
+import { formatMoney } from "@/lib/iv/money";
 import type { IVEntityStage, IVEntitySummary } from "@/lib/iv/types";
+import { plural } from "@/lib/plural";
 import { cn } from "@/lib/utils";
 
 const VIEW_W = 640;
@@ -162,14 +169,12 @@ function packEntities(entities: IVEntitySummary[]): PackedCircle[] {
 function entityTone(entity: IVEntitySummary): {
   fill: string;
   stroke: string;
-  badgeClass: string;
   kindLabel: string;
 } {
   if (entity.entityType === "fund") {
     return {
       fill: "color-mix(in oklch, var(--primary) 16%, var(--card))",
       stroke: "var(--primary)",
-      badgeClass: "bg-primary/15 text-primary",
       kindLabel: "Fund",
     };
   }
@@ -177,14 +182,12 @@ function entityTone(entity: IVEntitySummary): {
     return {
       fill: "color-mix(in oklch, var(--success) 16%, var(--card))",
       stroke: "var(--success)",
-      badgeClass: "bg-success/15 text-success",
       kindLabel: "Internal Venture",
     };
   }
   return {
-    fill: "color-mix(in oklch, var(--chart-4) 16%, var(--card))",
-    stroke: "var(--chart-4)",
-    badgeClass: "bg-muted text-muted-foreground",
+    fill: "color-mix(in oklch, var(--muted-foreground) 16%, var(--card))",
+    stroke: "var(--muted-foreground)",
     kindLabel: "External Project",
   };
 }
@@ -198,14 +201,6 @@ function stageDashArray(stage: IVEntityStage): string | undefined {
     default:
       return undefined;
   }
-}
-
-function formatUsd(value: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
-}
-
-function entityHref(entity: IVEntitySummary): `/iv/funds/${string}` | `/iv/ventures/${string}` {
-  return entity.entityType === "fund" ? `/iv/funds/${entity.slug}` : `/iv/ventures/${entity.slug}`;
 }
 
 export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) {
@@ -224,30 +219,25 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
   );
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+    <Card as="section" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">IV Ecosystem Map</h2>
-          <p className="text-xs text-muted-foreground">
+          <SectionHeading>IV Ecosystem Map</SectionHeading>
+          <HelperText size="xs">
             Funds &amp; Ventures sized by active members. Click any bubble to open its space.
-          </p>
+          </HelperText>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {(["all", "active", "proposal", "idea", "closed"] as const).map((stage) => (
-            <button
+            <FilterPill
               key={stage}
-              type="button"
+              active={stageFilter === stage}
               onClick={() => setStageFilter(stage)}
-              className={cn(
-                "rounded-full border px-2.5 py-1 capitalize transition-colors",
-                stageFilter === stage
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background text-muted-foreground hover:bg-muted",
-              )}
+              className="px-2.5 capitalize"
             >
               {stage}
-            </button>
+            </FilterPill>
           ))}
         </div>
       </div>
@@ -294,12 +284,12 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
             return (
               <Link
                 key={node.entity.id}
-                href={entityHref(node.entity)}
+                href={ivEntityHref(node.entity)}
                 onMouseEnter={() => setHoveredId(node.entity.id)}
                 onMouseLeave={() => setHoveredId((cur) => (cur === node.entity.id ? null : cur))}
                 onFocus={() => setHoveredId(node.entity.id)}
                 onBlur={() => setHoveredId((cur) => (cur === node.entity.id ? null : cur))}
-                title={`${node.entity.title} (${node.entity.entityType} · ${node.entity.stage} · ${node.entity.memberCount} members)`}
+                title={`${node.entity.title} (${node.entity.entityType} · ${node.entity.stage} · ${plural(node.entity.memberCount, "member")})`}
                 style={{
                   left: `${leftPct}%`,
                   top: `${topPct}%`,
@@ -318,7 +308,7 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
                 </span>
                 {!compact ? (
                   <span className="mt-0.5 text-[10px] text-muted-foreground">
-                    {node.entity.memberCount} {node.entity.memberCount === 1 ? "member" : "members"}
+                    {plural(node.entity.memberCount, "member")}
                   </span>
                 ) : null}
               </Link>
@@ -360,11 +350,11 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
           {activeEntity ? (
             <span className="font-medium text-foreground">
               {activeEntity.title} · {entityTone(activeEntity).kindLabel} · {activeEntity.stage} ·{" "}
-              {activeEntity.memberCount} members
+              {plural(activeEntity.memberCount, "member")}
               {activeEntity.entityType === "fund" && activeEntity.financials
-                ? ` · ${formatUsd(activeEntity.financials.committed)} committed`
+                ? ` · ${formatMoney(activeEntity.financials.committed, activeEntity.financials.currency)} committed`
                 : activeEntity.approvedFunding
-                  ? ` · ${formatUsd(activeEntity.approvedFunding)} approved`
+                  ? ` · ${formatMoney(activeEntity.approvedFunding)} approved`
                   : ""}
             </span>
           ) : (
@@ -372,6 +362,6 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
           )}
         </div>
       </div>
-    </section>
+    </Card>
   );
 }

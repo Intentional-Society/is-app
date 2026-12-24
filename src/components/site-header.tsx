@@ -3,38 +3,33 @@
 import { House, Menu, Moon, Settings, ShieldCheck, Sun, XIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useLogger } from "next-axiom";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
 import { FreshLink } from "@/components/fresh-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { clearNavHistory } from "@/lib/page-titles";
-import { applyThemePreference, readThemePreference, type ThemePreference } from "@/lib/theme";
+import { applyThemePreference, type ThemePreference } from "@/lib/theme";
+import { useIsDark } from "@/lib/use-is-dark";
 import { cn } from "@/lib/utils";
 
-// Internal nav links share one shape: a SheetClose (so the menu closes
-// on tap) wrapping a Link that clears the breadcrumb history. The
-// optional className layers extra styling on top of the shared base.
+// Leaving through the menu starts a new breadcrumb trail. Each link closes the
+// menu itself: a SheetClose would give it role="button".
+type OnLeave = { onLeave: () => void };
+
 function MenuLink({
-  href,
+  onLeave,
   className,
-  children,
-}: {
-  href: React.ComponentProps<typeof FreshLink>["href"];
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <SheetClose
-      nativeButton={false}
-      render={
-        <FreshLink href={href} onClick={clearNavHistory} className={cn("rounded px-2 py-2 hover:bg-muted", className)}>
-          {children}
-        </FreshLink>
-      }
-    />
-  );
+  ...link
+}: Pick<React.ComponentProps<typeof FreshLink>, "href" | "className" | "children"> & OnLeave) {
+  return <FreshLink {...link} onClick={onLeave} className={cn("rounded px-2 py-2 hover:bg-muted", className)} />;
+}
+
+// A plain anchor, because /me reads the hash on a full load or a hashchange, and
+// next/link causes neither.
+function MeTabLink({ tab, onLeave, ...anchor }: { tab: "profile" | "settings" } & OnLeave & React.ComponentProps<"a">) {
+  return <a {...anchor} href={`/me#${tab}`} onClick={onLeave} />;
 }
 
 // buttonVariants, not <Button render>, which would give the link role="button".
@@ -59,29 +54,16 @@ type MenuProps = { displayName: string | null; isAdmin: boolean; isIvParticipant
 function MenuSheet({ displayName, isAdmin, isIvParticipant }: MenuProps) {
   const { user } = useAuth();
   const log = useLogger();
-  const [isDark, setIsDark] = useState(false);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    const pref = readThemePreference();
-    if (pref === "dark") {
-      setIsDark(true);
-    } else if (pref === "system") {
-      const prefersDark =
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches;
-      setIsDark(prefersDark);
-    } else {
-      setIsDark(false);
-    }
-  }, []);
+  const isDark = useIsDark();
+  const [open, setOpen] = useState(false);
+  const leave = () => {
+    clearNavHistory();
+    setOpen(false);
+  };
 
   const toggleTheme = () => {
     const next: ThemePreference = isDark ? "light" : "dark";
     applyThemePreference(next);
-    setIsDark(!isDark);
     // Mirror the settings-page selector's log so theme adoption is
     // countable per-person; `source` distinguishes which affordance.
     log.info("theme-selected", { theme: next, userId: user?.id ?? null, source: "nav" });
@@ -89,7 +71,7 @@ function MenuSheet({ displayName, isAdmin, isIvParticipant }: MenuProps) {
 
   return (
     <div className="fixed top-0 right-0 z-40 p-3">
-      <Sheet>
+      <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger render={<Button variant="ghost" size="icon" aria-label="Open menu" />}>
           <Menu />
         </SheetTrigger>
@@ -101,35 +83,17 @@ function MenuSheet({ displayName, isAdmin, isIvParticipant }: MenuProps) {
           <SheetHeader>
             <div className="flex items-center gap-1">
               <SheetTitle className="mr-auto">Menu</SheetTitle>
-              <SheetClose
-                render={
-                  <button
-                    type="button"
-                    className="cursor-pointer rounded p-1.5 hover:bg-muted"
-                    aria-label="Settings"
-                    onClick={() => {
-                      clearNavHistory();
-                      window.location.assign("/me#settings");
-                    }}
-                  >
-                    <Settings className="h-4 w-4" />
-                  </button>
-                }
-              />
-              {mounted ? (
-                <button
-                  type="button"
-                  className="cursor-pointer rounded p-1.5 hover:bg-muted"
-                  aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                  onClick={toggleTheme}
-                >
-                  {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-                </button>
-              ) : (
-                <span className="p-1.5">
-                  <span className="block h-4 w-4" />
-                </span>
-              )}
+              <MeTabLink tab="settings" aria-label="Settings" onLeave={leave} className="rounded p-1.5 hover:bg-muted">
+                <Settings className="h-4 w-4" />
+              </MeTabLink>
+              <button
+                type="button"
+                className="cursor-pointer rounded p-1.5 hover:bg-muted"
+                aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                onClick={toggleTheme}
+              >
+                {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+              </button>
               <SheetClose
                 render={
                   <button type="button" className="cursor-pointer rounded p-1.5 hover:bg-muted" aria-label="Close">
@@ -139,32 +103,45 @@ function MenuSheet({ displayName, isAdmin, isIvParticipant }: MenuProps) {
               />
             </div>
             {displayName ? (
-              <SheetClose
-                render={
-                  <button
-                    type="button"
-                    className="cursor-pointer text-left font-serif italic text-sm text-muted-foreground hover:underline"
-                    onClick={() => {
-                      clearNavHistory();
-                      window.location.assign("/me#profile");
-                    }}
-                  >
-                    {displayName}
-                  </button>
-                }
-              />
+              <MeTabLink
+                tab="profile"
+                onLeave={leave}
+                className="font-serif italic text-sm text-muted-foreground hover:underline"
+              >
+                {displayName}
+              </MeTabLink>
             ) : null}
           </SheetHeader>
           <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-4 pb-4">
-            <MenuLink href="/">Home</MenuLink>
-            <MenuLink href="/programs">Programs</MenuLink>
-            <MenuLink href="/members">Member directory</MenuLink>
-            <MenuLink href="/intentions">Current intentions</MenuLink>
-            <MenuLink href="/wishes">Wishes</MenuLink>
-            <MenuLink href="/myweb">My web</MenuLink>
-            <MenuLink href="/invites">Invite a friend</MenuLink>
-            <MenuLink href="/about">About</MenuLink>
-            {isIvParticipant ? <MenuLink href="/iv">IV Dashboard</MenuLink> : null}
+            <MenuLink onLeave={leave} href="/">
+              Home
+            </MenuLink>
+            <MenuLink onLeave={leave} href="/programs">
+              Programs
+            </MenuLink>
+            <MenuLink onLeave={leave} href="/members">
+              Member directory
+            </MenuLink>
+            <MenuLink onLeave={leave} href="/intentions">
+              Current intentions
+            </MenuLink>
+            <MenuLink onLeave={leave} href="/wishes">
+              Wishes
+            </MenuLink>
+            <MenuLink onLeave={leave} href="/myweb">
+              My web
+            </MenuLink>
+            <MenuLink onLeave={leave} href="/invites">
+              Invite a friend
+            </MenuLink>
+            <MenuLink onLeave={leave} href="/about">
+              About
+            </MenuLink>
+            {isIvParticipant ? (
+              <MenuLink onLeave={leave} href="/iv">
+                IV Dashboard
+              </MenuLink>
+            ) : null}
             <a
               href="https://docs.google.com/forms/d/e/1FAIpQLScXhdSxbQ3LxjiYhqN2fmuyy66SK292rTYEZV3QaHgzn1eVjA/viewform?usp=dialog"
               target="_blank"
@@ -174,7 +151,7 @@ function MenuSheet({ displayName, isAdmin, isIvParticipant }: MenuProps) {
               Give Feedback
             </a>
             {isAdmin ? (
-              <MenuLink href="/admin" className="flex items-center gap-2 text-green-700">
+              <MenuLink onLeave={leave} href="/admin" className="flex items-center gap-2 text-success">
                 <ShieldCheck className="h-4 w-4 shrink-0" />
                 Admin dashboard
               </MenuLink>

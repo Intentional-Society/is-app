@@ -65,7 +65,7 @@ describe("IV WidgetRenderer", () => {
     expect(screen.getByText("12")).toBeVisible();
     expect(screen.getByText("Fund Balance")).toBeVisible();
     expect(screen.getByText("Draft thesis")).toBeVisible();
-    expect(screen.getByText("IS Web Wishes & Offers Adapter")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Open Wishes/ })).toHaveAttribute("href", "/wishes");
     expect(errSpy).not.toHaveBeenCalled();
     errSpy.mockRestore();
   });

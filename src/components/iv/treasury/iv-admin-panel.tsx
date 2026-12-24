@@ -6,20 +6,24 @@ import { useId, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { IV_ROLES, type IVAdminMemberRow, type IVRole } from "@/lib/iv/types";
-import { IV_WIDGET_CATALOG, type IVWidgetType } from "@/lib/iv/widgets";
+import { createWidget, IV_WIDGET_CATALOG, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 const ADMIN_MEMBERS_KEY = ["iv", "treasury", "admin", "members"] as const;
-
-const memberHref = (slugOrId: string): `/members/${string}` => `/members/${slugOrId}`;
 
 export function IVAdminPanel({
   initialMembers,
@@ -107,31 +111,33 @@ export function IVAdminPanel({
     },
   });
 
-  const eligibleWidgets = IV_WIDGET_CATALOG.filter((entry) => entry.surfaces.includes(entityType));
+  const eligibleWidgets = widgetsFor(entityType);
 
   const handleEntityTypeChange = (nextType: "fund" | "venture") => {
     setEntityType(nextType);
-    const nextEligible = IV_WIDGET_CATALOG.filter((entry) => entry.surfaces.includes(nextType));
+    const nextEligible = widgetsFor(nextType);
     if (!nextEligible.some((w) => w.type === widgetType) && nextEligible[0]) {
       setWidgetType(nextEligible[0].type);
     }
   };
 
   return (
-    <section className="flex flex-col gap-6 rounded-xl border border-border bg-card p-5">
+    <Card as="section" className="flex flex-col gap-6">
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">IV Admin Console</p>
-        <h2 className="text-lg font-semibold">Membership & Global Widget Governance</h2>
-        <p className="text-xs text-muted-foreground">
+        <SectionHeading>Membership & Global Widget Governance</SectionHeading>
+        <HelperText size="xs">
           Enroll IS Web members into Intentional Ventures, manage IV Admin privileges, and roll out widgets across Funds
           or Ventures.
-        </p>
+        </HelperText>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Enroll & Roster */}
-        <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4">
-          <h3 className="text-sm font-semibold">Enroll IS Web Member</h3>
+        <Card tone="inset" className="flex flex-col gap-4 p-4">
+          <SectionHeading as="h3" variant="small">
+            Enroll IS Web Member
+          </SectionHeading>
           <div className="flex flex-col gap-3">
             <MemberTypeahead
               label="IS Web Member"
@@ -142,23 +148,16 @@ export function IVAdminPanel({
             />
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`${formId}-role`}>IV Role</Label>
-                <select
-                  id={`${formId}-role`}
-                  value={enrollRole}
-                  onChange={(e) => setEnrollRole(e.target.value as IVRole)}
-                  className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-                >
+              <Field label="IV Role" htmlFor={`${formId}-role`}>
+                <Select id={`${formId}-role`} value={enrollRole} onValueChange={setEnrollRole}>
                   {IV_ROLES.map((r) => (
                     <option key={r} value={r}>
                       {r === "admin" ? "IV Admin" : "IV Member"}
                     </option>
                   ))}
-                </select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`${formId}-headline`}>Headline (optional)</Label>
+                </Select>
+              </Field>
+              <Field label="Headline (optional)" htmlFor={`${formId}-headline`}>
                 <Input
                   id={`${formId}-headline`}
                   placeholder="e.g. Fund Steward"
@@ -166,7 +165,7 @@ export function IVAdminPanel({
                   onChange={(e) => setEnrollHeadline(e.target.value)}
                   maxLength={200}
                 />
-              </div>
+              </Field>
             </div>
 
             <div className="flex items-center gap-3">
@@ -183,12 +182,12 @@ export function IVAdminPanel({
           </div>
 
           <div className="border-t border-border pt-3">
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <SectionHeading as="h4" variant="label" className="mb-2 text-xs">
               Active IV Roster ({members.length})
-            </h4>
+            </SectionHeading>
             <ErrorText className="mb-2">{roleMutation.error?.message}</ErrorText>
             {members.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No active IV members yet.</p>
+              <HelperText size="xs">No active IV members yet.</HelperText>
             ) : (
               <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto pr-1">
                 {members.map((member) => {
@@ -199,27 +198,20 @@ export function IVAdminPanel({
                       className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <Avatar
-                          name={member.displayName}
-                          url={member.avatarUrl}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground"
-                        />
+                        <Avatar name={member.displayName} url={member.avatarUrl} size="8" className="text-xs" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <Link
-                              href={memberHref(member.slug ?? member.id)}
-                              className="truncate text-sm font-medium hover:underline"
-                            >
+                            <Link href={memberHref(member)} className="truncate text-sm font-medium hover:underline">
                               {member.displayName ?? "IS Member"}
                             </Link>
-                            <span className="rounded-full border border-border px-2 py-0.5 text-[11px] uppercase text-muted-foreground">
+                            <Badge variant="pill" className="text-[11px] uppercase text-muted-foreground">
                               {member.ivRole === "admin" ? "Admin" : "Member"}
-                            </span>
+                            </Badge>
                           </div>
-                          <p className="truncate text-xs text-muted-foreground">
+                          <HelperText size="xs" className="truncate">
                             {member.headline ? `${member.headline} · ` : ""}
                             Joined <LocalTime iso={member.assignedAt} />
-                          </p>
+                          </HelperText>
                         </div>
                       </div>
                       <Button
@@ -237,61 +229,51 @@ export function IVAdminPanel({
               </ul>
             )}
           </div>
-        </div>
+        </Card>
 
         {/* Global Widget Injection */}
-        <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4">
+        <Card tone="inset" className="flex flex-col gap-4 p-4">
           <div>
-            <h3 className="text-sm font-semibold">Global Widget Injection</h3>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <SectionHeading as="h3" variant="small">
+              Global Widget Injection
+            </SectionHeading>
+            <HelperText size="xs" className="mt-1">
               Appends a modular widget to every active Fund or Venture that does not already have one, saving a version
               snapshot first.
-            </p>
+            </HelperText>
           </div>
 
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-entity-type`}>Target Space Type</Label>
-              <select
-                id={`${formId}-entity-type`}
-                value={entityType}
-                onChange={(e) => handleEntityTypeChange(e.target.value as "fund" | "venture")}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-              >
+            <Field label="Target Space Type" htmlFor={`${formId}-entity-type`}>
+              <Select id={`${formId}-entity-type`} value={entityType} onValueChange={handleEntityTypeChange}>
                 <option value="fund">All Active Funds</option>
                 <option value="venture">All Active Ventures</option>
-              </select>
-            </div>
+              </Select>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-widget-type`}>Widget Type</Label>
-              <select
-                id={`${formId}-widget-type`}
-                value={widgetType}
-                onChange={(e) => setWidgetType(e.target.value as IVWidgetType)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-              >
+            <Field
+              label="Widget Type"
+              htmlFor={`${formId}-widget-type`}
+              hint={IV_WIDGET_CATALOG.find((w) => w.type === widgetType)?.description}
+            >
+              <Select id={`${formId}-widget-type`} value={widgetType} onValueChange={setWidgetType}>
                 {eligibleWidgets.map((w) => (
                   <option key={w.type} value={w.type}>
                     {w.label}
                   </option>
                 ))}
-              </select>
-              <p className="text-xs text-muted-foreground">
-                {IV_WIDGET_CATALOG.find((w) => w.type === widgetType)?.description}
-              </p>
-            </div>
+              </Select>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-widget-title`}>Custom Widget Title (optional)</Label>
+            <Field label="Custom Widget Title (optional)" htmlFor={`${formId}-widget-title`}>
               <Input
                 id={`${formId}-widget-title`}
-                placeholder={IV_WIDGET_CATALOG.find((w) => w.type === widgetType)?.label ?? "Widget title"}
+                placeholder={createWidget(widgetType, entityType).title}
                 value={widgetTitle}
                 onChange={(e) => setWidgetTitle(e.target.value)}
                 maxLength={120}
               />
-            </div>
+            </Field>
 
             <div className="flex flex-wrap items-center gap-3">
               <Button
@@ -309,8 +291,8 @@ export function IVAdminPanel({
             </div>
             <ErrorText>{injectMutation.error?.message}</ErrorText>
           </div>
-        </div>
+        </Card>
       </div>
-    </section>
+    </Card>
   );
 }

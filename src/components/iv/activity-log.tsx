@@ -3,6 +3,8 @@
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
+import { FilterPill } from "@/components/iv/filter-pill";
 import { Button } from "@/components/ui/button";
 import { IV_ACTIVITY_SOURCE_LABELS, IV_ACTIVITY_SOURCES, type IVActivitySource } from "@/lib/iv/types";
 
@@ -32,19 +34,9 @@ export function ActivityLog({ initialSources }: { initialSources: IVActivitySour
           {IV_ACTIVITY_SOURCES.map((source) => {
             const on = selected.includes(source);
             return (
-              <button
-                key={source}
-                type="button"
-                aria-pressed={on}
-                onClick={() => toggle(source)}
-                className={`rounded-full border px-3 py-1 text-xs transition-colors ${
-                  on
-                    ? "border-primary bg-primary/10 text-foreground"
-                    : "border-border text-muted-foreground hover:bg-muted"
-                }`}
-              >
+              <FilterPill key={source} active={on} onClick={() => toggle(source)}>
                 {IV_ACTIVITY_SOURCE_LABELS[source]}
-              </button>
+              </FilterPill>
             );
           })}
           {selected.length < IV_ACTIVITY_SOURCES.length ? (
@@ -57,8 +49,8 @@ export function ActivityLog({ initialSources }: { initialSources: IVActivitySour
 
       <section className="rounded-xl border border-border bg-card px-5 py-2">
         {feed.isPending ? (
-          <p className="py-3 text-sm text-muted-foreground">Loading activity…</p>
-        ) : feed.isError ? (
+          <HelperText className="py-3">Loading activity…</HelperText>
+        ) : feed.isError && !feed.data ? (
           <div className="flex flex-col items-start gap-2 py-3">
             <ErrorText>{feed.error.message}</ErrorText>
             <Button type="button" variant="ghost" size="xs" onClick={() => feed.refetch()}>
@@ -66,7 +58,7 @@ export function ActivityLog({ initialSources }: { initialSources: IVActivitySour
             </Button>
           </div>
         ) : items.length === 0 ? (
-          <p className="py-3 text-sm text-muted-foreground">No activity matches these filters.</p>
+          <HelperText className="py-3">No activity matches these filters.</HelperText>
         ) : (
           <ul aria-label="Activity" className="divide-y divide-border">
             {items.map((item) => (
@@ -76,6 +68,8 @@ export function ActivityLog({ initialSources }: { initialSources: IVActivitySour
         )}
       </section>
 
+      {/* The button below tries again. */}
+      <ErrorText>{feed.isFetchNextPageError && feed.error.message}</ErrorText>
       {feed.hasNextPage ? (
         <Button
           type="button"

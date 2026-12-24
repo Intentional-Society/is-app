@@ -1,6 +1,7 @@
-import { and, asc, eq, inArray, isNotNull, ne, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne, not, or, type SQL } from "drizzle-orm";
 
 import { attachAvatarUrls } from "./avatars";
+import { isListed } from "./conditions";
 import { db } from "./db";
 import { profiles, relations } from "./schema";
 
@@ -40,7 +41,7 @@ export const hiddenProfileIds = async (ids: string[]): Promise<Set<string>> => {
   const rows = await db
     .select({ id: profiles.id })
     .from(profiles)
-    .where(and(inArray(profiles.id, ids), or(eq(profiles.hidden, true), isNotNull(profiles.deactivatedAt))));
+    .where(and(inArray(profiles.id, ids), not(isListed)));
   return new Set(rows.map((r) => r.id));
 };
 

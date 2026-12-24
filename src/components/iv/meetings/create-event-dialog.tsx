@@ -3,6 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
+import { Field } from "@/components/field";
+import { FormStatusLine } from "@/components/form-status-line";
+import { HelperText } from "@/components/helper-text";
+import { SpacePicker } from "@/components/iv/space-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,16 +18,30 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import { EVENT_VISIBILITIES, EVENT_VISIBILITY_LABELS, type EventVisibility } from "@/lib/events";
 import type { IVEntitySummary, IVEventSummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
+import { useFormStatus } from "@/lib/use-form-status";
 
 // The organizer's zone, recorded so the wall-clock time survives DST changes
 // (docs/design-events.md).
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const NEW_MEETING = {
+  title: "",
+  startsAtLocal: "",
+  endsAtLocal: "",
+  location: "",
+  miroBoardUrl: "",
+  sharedNotesUrl: "",
+  description: "",
+  visibility: "program" as EventVisibility,
+  taggedEntityIds: [] as string[],
+};
+type Draft = typeof NEW_MEETING;
 
 export function CreateEventDialog({
   entities,
@@ -35,104 +53,49 @@ export function CreateEventDialog({
   const router = useRouter();
   const baseId = useId();
   const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [startsAtLocal, setStartsAtLocal] = useState("");
-  const [endsAtLocal, setEndsAtLocal] = useState("");
-  const [location, setLocation] = useState("");
-  const [miroBoardUrl, setMiroBoardUrl] = useState("");
-  const [sharedNotesUrl, setSharedNotesUrl] = useState("");
-  const [description, setDescription] = useState("");
-  const [visibility, setVisibility] = useState<EventVisibility>("program");
-  const [taggedEntityIds, setTaggedEntityIds] = useState<string[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Kept while the dialog is closed, so closing it by accident loses nothing.
+  const [draft, setDraft] = useState(NEW_MEETING);
+  const set = (change: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...change }));
+  const { title, startsAtLocal, endsAtLocal, location, miroBoardUrl, sharedNotesUrl, description, visibility } = draft;
+  const { status, submitting, run } = useFormStatus();
 
   const taggableEntities = entities.filter((e) => e.entityType === "fund" || e.entityType === "venture");
 
-  function toggleEntity(entityId: string) {
-    setTaggedEntityIds((prev) =>
-      prev.includes(entityId) ? prev.filter((id) => id !== entityId) : [...prev, entityId],
-    );
-  }
+  const create = async () => {
+    const startsAt = new Date(startsAtLocal);
+    const endsAt = new Date(endsAtLocal);
+    if (!title.trim()) throw new Error("Please enter a meeting title.");
+    if (Number.isNaN(startsAt.getTime())) throw new Error("Please choose a start date and time.");
+    if (Number.isNaN(endsAt.getTime())) throw new Error("Please choose an end date and time.");
+    if (endsAt <= startsAt) throw new Error("The meeting must end after it starts.");
 
-  function resetForm() {
-    setTitle("");
-    setStartsAtLocal("");
-    setEndsAtLocal("");
-    setLocation("");
-    setMiroBoardUrl("");
-    setSharedNotesUrl("");
-    setDescription("");
-    setVisibility("program");
-    setTaggedEntityIds([]);
-    setError(null);
-  }
+    const res = await apiClient.api.iv.meetings.events.$post({
+      json: {
+        title: title.trim(),
+        description: description.trim() || null,
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        timeZone: browserTimeZone(),
+        location: location.trim() || null,
+        visibility,
+        miroBoardUrl: miroBoardUrl.trim() || null,
+        sharedNotesUrl: sharedNotesUrl.trim() || null,
+        taggedEntityIds: draft.taggedEntityIds,
+      },
+    });
+    onCreated((await readJson(res, "Could not schedule meeting.")).event);
+  };
 
-  async function handleSubmit(e: React.FormEvent) {
+  const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setError(null);
-
-    if (!title.trim()) {
-      setError("Please enter a meeting title.");
-      return;
-    }
-    if (!startsAtLocal) {
-      setError("Please choose a start date and time.");
-      return;
-    }
-    const startsAtDate = new Date(startsAtLocal);
-    if (Number.isNaN(startsAtDate.getTime())) {
-      setError("Start date/time is invalid.");
-      return;
-    }
-    const endsAtDate = new Date(endsAtLocal);
-    if (!endsAtLocal || Number.isNaN(endsAtDate.getTime())) {
-      setError("Please choose an end date and time.");
-      return;
-    }
-    if (endsAtDate <= startsAtDate) {
-      setError("The meeting must end after it starts.");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const data = await readJson(
-        await apiClient.api.iv.meetings.events.$post({
-          json: {
-            title: title.trim(),
-            description: description.trim() || null,
-            startsAt: startsAtDate.toISOString(),
-            endsAt: endsAtDate.toISOString(),
-            timeZone: browserTimeZone(),
-            location: location.trim() || null,
-            visibility,
-            miroBoardUrl: miroBoardUrl.trim() || null,
-            sharedNotesUrl: sharedNotesUrl.trim() || null,
-            taggedEntityIds,
-          },
-        }),
-        "Could not schedule meeting.",
-      );
-      onCreated(data.event);
-      resetForm();
-      setOpen(false);
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not schedule meeting.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
+    if (!(await run(create))) return;
+    setDraft(NEW_MEETING);
+    setOpen(false);
+    router.refresh();
+  };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (!nextOpen) setError(null);
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button type="button" variant="secondary" size="sm" />}>Schedule Meeting</DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
@@ -143,128 +106,101 @@ export function CreateEventDialog({
         </DialogHeader>
 
         <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${baseId}-title`}>Title</Label>
+          <Field label="Title" htmlFor={`${baseId}-title`}>
             <Input
               id={`${baseId}-title`}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => set({ title: e.target.value })}
               placeholder="e.g. Monthly Fund Stewardship Sync"
+              maxLength={200}
               required
             />
-          </div>
+          </Field>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${baseId}-starts`}>Starts at</Label>
+            <Field label="Starts at" htmlFor={`${baseId}-starts`}>
               <Input
                 id={`${baseId}-starts`}
                 type="datetime-local"
                 value={startsAtLocal}
-                onChange={(e) => setStartsAtLocal(e.target.value)}
+                onChange={(e) => set({ startsAtLocal: e.target.value })}
                 required
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${baseId}-ends`}>Ends at</Label>
+            </Field>
+            <Field label="Ends at" htmlFor={`${baseId}-ends`}>
               <Input
                 id={`${baseId}-ends`}
                 type="datetime-local"
                 value={endsAtLocal}
-                onChange={(e) => setEndsAtLocal(e.target.value)}
+                onChange={(e) => set({ endsAtLocal: e.target.value })}
                 required
               />
-            </div>
+            </Field>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${baseId}-location`}>Meeting Link or Location</Label>
+          <Field label="Meeting Link or Location" htmlFor={`${baseId}-location`}>
             <Input
               id={`${baseId}-location`}
               value={location}
-              onChange={(e) => setLocation(e.target.value)}
+              onChange={(e) => set({ location: e.target.value })}
               placeholder="https://meet.example.com/... or Zoom room"
             />
-          </div>
+          </Field>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${baseId}-miro`}>Miro Board URL</Label>
+            <Field label="Miro Board URL" htmlFor={`${baseId}-miro`}>
               <Input
                 id={`${baseId}-miro`}
                 type="url"
                 value={miroBoardUrl}
-                onChange={(e) => setMiroBoardUrl(e.target.value)}
+                onChange={(e) => set({ miroBoardUrl: e.target.value })}
                 placeholder="https://miro.com/app/board/..."
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${baseId}-notes`}>Shared Notes URL</Label>
+            </Field>
+            <Field label="Shared Notes URL" htmlFor={`${baseId}-notes`}>
               <Input
                 id={`${baseId}-notes`}
                 type="url"
                 value={sharedNotesUrl}
-                onChange={(e) => setSharedNotesUrl(e.target.value)}
+                onChange={(e) => set({ sharedNotesUrl: e.target.value })}
                 placeholder="https://docs.google.com/..."
               />
-            </div>
+            </Field>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${baseId}-description`}>Agenda / Description</Label>
+          <Field label="Agenda / Description" htmlFor={`${baseId}-description`}>
             <Textarea
               id={`${baseId}-description`}
               rows={3}
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => set({ description: e.target.value })}
               placeholder="Topics, prep reading, or goals for this meeting…"
             />
-          </div>
+          </Field>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${baseId}-visibility`}>Visibility</Label>
-            <select
-              id={`${baseId}-visibility`}
-              value={visibility}
-              onChange={(e) => setVisibility(e.target.value as EventVisibility)}
-              className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
+          <Field label="Visibility" htmlFor={`${baseId}-visibility`}>
+            <Select id={`${baseId}-visibility`} value={visibility} onValueChange={(visibility) => set({ visibility })}>
               {EVENT_VISIBILITIES.map((v) => (
                 <option key={v} value={v}>
                   {EVENT_VISIBILITY_LABELS[v]}
                 </option>
               ))}
-            </select>
+            </Select>
             {visibility === "invitees" ? (
-              <p className="text-xs text-muted-foreground">IV has no invitee picker yet, so only you are invited.</p>
+              <HelperText size="xs">IV has no invitee picker yet, so only you are invited.</HelperText>
             ) : null}
-          </div>
+          </Field>
 
           {taggableEntities.length > 0 ? (
-            <fieldset className="flex flex-col gap-1.5">
-              <legend className="text-sm font-medium">Tag Funds &amp; Ventures</legend>
-              <div className="grid max-h-36 gap-1.5 overflow-y-auto rounded-lg border border-border bg-background p-2.5 sm:grid-cols-2">
-                {taggableEntities.map((entity) => {
-                  const checked = taggedEntityIds.includes(entity.id);
-                  return (
-                    <label key={entity.id} className="flex cursor-pointer items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleEntity(entity.id)}
-                        className="h-3.5 w-3.5 accent-primary"
-                      />
-                      <span className="truncate">
-                        {entity.title} <span className="capitalize text-muted-foreground">({entity.entityType})</span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <SpacePicker
+              legend="Tag Funds & Ventures"
+              spaces={taggableEntities}
+              selectedIds={draft.taggedEntityIds}
+              onChange={(taggedEntityIds) => set({ taggedEntityIds })}
+            />
           ) : null}
 
-          {error ? <p className="text-xs text-destructive">{error}</p> : null}
+          <FormStatusLine status={status} />
 
           <DialogFooter>
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)} disabled={submitting}>

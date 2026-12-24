@@ -1,15 +1,11 @@
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
+import { IV_ROLE_LABELS } from "@/lib/iv/entities";
 import type { IVMemberRole } from "@/lib/iv/types";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
+import { memberHref } from "@/lib/member-href";
 import { cn } from "@/lib/utils";
-
-const ROLE_LABELS: Record<IVMemberRole, string> = {
-  owner: "Owner",
-  co_host: "Co-Host",
-  member: "Member",
-  contributor: "Contributor",
-};
 
 const ROLE_BADGE_CLASS: Record<IVMemberRole, string> = {
   owner: "border-primary/40 bg-primary/10 text-primary",
@@ -21,7 +17,7 @@ const ROLE_BADGE_CLASS: Record<IVMemberRole, string> = {
 export function MembersRosterWidget({ widget, context }: IVWidgetProps<"members_roster">) {
   const members = context.entity?.members ?? [];
   if (members.length === 0) {
-    return <p className="text-sm text-muted-foreground">No hosts or contributors assigned yet.</p>;
+    return <HelperText>No hosts or contributors assigned yet.</HelperText>;
   }
 
   const showRoles = widget.config.showRoles ?? true;
@@ -31,7 +27,7 @@ export function MembersRosterWidget({ widget, context }: IVWidgetProps<"members_
       {members.map((m) => (
         <li key={m.id}>
           <Link
-            href={`/members/${m.slug ?? m.id}`}
+            href={memberHref(m)}
             className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-sm transition-colors hover:border-primary/40 hover:bg-accent"
           >
             <span className="font-medium text-foreground">{m.displayName ?? "IS Member"}</span>
@@ -42,7 +38,7 @@ export function MembersRosterWidget({ widget, context }: IVWidgetProps<"members_
                   ROLE_BADGE_CLASS[m.role],
                 )}
               >
-                {ROLE_LABELS[m.role]}
+                {IV_ROLE_LABELS[m.role]}
               </span>
             ) : null}
           </Link>

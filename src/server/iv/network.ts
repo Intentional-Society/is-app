@@ -1,7 +1,8 @@
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
-import type { IVEntityStage, IVEntityType, IVNetworkGraph } from "@/lib/iv/types";
+import type { IVNetworkGraph } from "@/lib/iv/types";
 
+import { isParticipantOf } from "../conditions";
 import { db } from "../db";
 import { confirmedEdges, hiddenProfileIds, loadNodes } from "../relations-personal";
 import { profilePrograms } from "../schema";
@@ -9,10 +10,10 @@ import { ivVisibleTo, type ResolvedIVViewer } from "./access";
 import { ivEntities, ivEntityMembers } from "./schema";
 
 export async function getIVNetworkGraph(viewer: ResolvedIVViewer, entityId?: string): Promise<IVNetworkGraph> {
-  if (!viewer.programId || !viewer.userId) {
+  if (!viewer.programId) {
     return {
-      viewerId: viewer.userId ?? "",
-      rootId: viewer.userId ?? "",
+      viewerId: viewer.userId,
+      rootId: viewer.userId,
       nodes: [],
       edges: [],
       entities: [],
@@ -20,10 +21,7 @@ export async function getIVNetworkGraph(viewer: ResolvedIVViewer, entityId?: str
   }
 
   const [participantRows, visibleEntities] = await Promise.all([
-    db
-      .select({ profileId: profilePrograms.profileId })
-      .from(profilePrograms)
-      .where(and(eq(profilePrograms.programId, viewer.programId), isNull(profilePrograms.leftAt))),
+    db.select({ profileId: profilePrograms.profileId }).from(profilePrograms).where(isParticipantOf(viewer.programId)),
     db
       .select({
         id: ivEntities.id,
@@ -61,15 +59,7 @@ export async function getIVNetworkGraph(viewer: ResolvedIVViewer, entityId?: str
         ).flatMap((r) => (r.profileId ? [{ entityId: r.entityId, profileId: r.profileId }] : []))
       : [];
 
-  const entityMemberMap = new Map<string, string[]>();
-  for (const row of entityMemberRows) {
-    const list = entityMemberMap.get(row.entityId);
-    if (list) {
-      if (!list.includes(row.profileId)) list.push(row.profileId);
-    } else {
-      entityMemberMap.set(row.entityId, [row.profileId]);
-    }
-  }
+  const membersByEntity = Map.groupBy(entityMemberRows, (row) => row.entityId);
 
   const candidateIds = new Set<string>([
     ...participantRows.map((r) => r.profileId),
@@ -78,13 +68,15 @@ export async function getIVNetworkGraph(viewer: ResolvedIVViewer, entityId?: str
   const hidden = await hiddenProfileIds([...candidateIds]);
 
   const entities = visibleEntities.map((e) => {
-    const memberIds = (entityMemberMap.get(e.id) ?? []).filter((id) => !hidden.has(id));
+    const memberIds = [...new Set(membersByEntity.get(e.id)?.map((row) => row.profileId))].filter(
+      (id) => !hidden.has(id),
+    );
     return {
       id: e.id,
-      entityType: e.entityType as IVEntityType,
+      entityType: e.entityType,
       slug: e.slug,
       title: e.title,
-      stage: e.stage as IVEntityStage,
+      stage: e.stage,
       memberCount: memberIds.length,
       memberIds,
     };

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { HelperText } from "@/components/helper-text";
 import { requireUser } from "@/lib/api-server";
 import { titleFor } from "@/lib/page-titles";
 
@@ -17,10 +18,10 @@ export default async function WelcomeProgramsPage() {
     <>
       <div className="flex flex-col items-center gap-3 text-center">
         <h1 className="text-4xl font-bold">Programs</h1>
-        <p className="max-w-md text-base text-muted-foreground">
+        <HelperText size="base" className="max-w-md">
           These programs are open to new participants — join any that you’d like to sign up for. (Note: Weekly Web
           Updates defaults to on/joined.)
-        </p>
+        </HelperText>
       </div>
       <ProgramsList />
       <WelcomeAdvanceButton step="programs" label="Done" />

@@ -1,10 +1,11 @@
 import { Panel } from "@xyflow/react";
 
+import { HelperText } from "@/components/helper-text";
 import { RELATION_VALUE_LABELS, RELATION_VALUES, type RelationValue } from "@/lib/relation-value";
 
-import { type RelationValueFilter, SPACING_MAX, SPACING_MIN, SPACING_STEP } from "./query-keys";
+import { type RelationValueFilter, SPACING_MAX, SPACING_MIN, SPACING_STEP } from "./web-graph-settings";
 
-// The hops toggle, depth pills and spacing slider; WebGraph owns the state.
+// The hops toggle, depth pills and spacing slider; useWebGraphSettings owns the state.
 export function WebGraphControls({
   hops,
   onHopsChange,
@@ -17,8 +18,7 @@ export function WebGraphControls({
   onHopsChange: (hops: 1 | 2) => void;
   valueFilter: RelationValueFilter;
   onToggleValue: (value: RelationValue) => void;
-  // A multiplier on the neighbor-gap baseline: <1 denser, >1 airier (see SPACING_*
-  // in query-keys and computeNeighborNormalization in web-graph-layout).
+  // Smaller is denser, larger airier (exploreFraming in framing.ts).
   spacing: number;
   onSpacingChange: (multiplier: number) => void;
 }) {
@@ -63,7 +63,9 @@ export function WebGraphControls({
        * closer, right spreads them apart; density is otherwise held constant, so
        * one setting reads the same on every web. The value persists in WebGraph. */}
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-muted-foreground">Spacing</span>
+        <HelperText as="span" size="xs">
+          Spacing
+        </HelperText>
         <input
           type="range"
           min={SPACING_MIN}

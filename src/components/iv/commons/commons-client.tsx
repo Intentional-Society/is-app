@@ -4,11 +4,18 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
+import { ErrorText } from "@/components/error-text";
 import { accessLabel } from "@/components/iv/access-select";
+import { FilterPill } from "@/components/iv/filter-pill";
+import { IVPage } from "@/components/iv/iv-page";
+import { SpaceTags } from "@/components/iv/space-tags";
 import { LocalTime } from "@/components/local-time";
 import { MarkdownInline } from "@/components/markdown";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
 import {
   IV_DOCUMENT_TYPES,
@@ -18,9 +25,9 @@ import {
   type IVViewerTier,
 } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
-import { cn } from "@/lib/utils";
 
-import { DOCUMENT_TYPE_LABELS, UploadArtifactDialog } from "./upload-artifact-dialog";
+import { DOCUMENT_TYPE_LABELS } from "./document-form";
+import { UploadArtifactDialog } from "./upload-artifact-dialog";
 
 type CommonsViewer = {
   tier: IVViewerTier;
@@ -48,7 +55,6 @@ export function CommonsClient({
   const [selectedDocType, setSelectedDocType] = useState<IVDocumentType | "">(initialDocType);
   const [selectedEntityId, setSelectedEntityId] = useState(initialEntityId);
 
-  const entityMap = new Map(entities.map((e) => [e.id, e]));
   const isInitialFilter =
     appliedQuery === initialQuery && selectedDocType === initialDocType && selectedEntityId === initialEntityId;
 
@@ -73,18 +79,12 @@ export function CommonsClient({
   const hasFilters = Boolean(appliedQuery || selectedDocType || selectedEntityId);
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Learning Commons</h1>
-          <p className="text-sm text-muted-foreground">
-            Canonical Markdown knowledge base with entity-restricted access controls, file attachments, and search.
-          </p>
-        </div>
-        {canCreate ? <UploadArtifactDialog entities={entities} /> : null}
-      </div>
-
-      <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+    <IVPage
+      title="Learning Commons"
+      subtitle="Canonical Markdown knowledge base with entity-restricted access controls, file attachments, and search."
+      actions={canCreate ? <UploadArtifactDialog entities={entities} /> : null}
+    >
+      <Card as="section" className="flex flex-col gap-3 p-4">
         <form
           className="flex flex-wrap gap-2"
           onSubmit={(e) => {
@@ -100,19 +100,14 @@ export function CommonsClient({
             aria-label="Search Learning Commons"
             className="min-w-52 flex-1"
           />
-          <select
-            aria-label="Filter by Fund or Venture"
-            value={selectedEntityId}
-            onChange={(e) => setSelectedEntityId(e.target.value)}
-            className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-          >
+          <Select aria-label="Filter by Fund or Venture" value={selectedEntityId} onValueChange={setSelectedEntityId}>
             <option value="">All Funds & Ventures</option>
             {entities.map((entity) => (
               <option key={entity.id} value={entity.id}>
                 {entity.title} ({entity.entityType})
               </option>
             ))}
-          </select>
+          </Select>
           <Button type="submit" variant="secondary" size="sm">
             Search
           </Button>
@@ -134,48 +129,34 @@ export function CommonsClient({
         </form>
 
         <fieldset className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0" aria-label="Filter by artifact type">
-          <Button
-            type="button"
-            variant={selectedDocType === "" ? "secondary" : "primary"}
-            size="xs"
-            onClick={() => setSelectedDocType("")}
-          >
+          <FilterPill active={selectedDocType === ""} onClick={() => setSelectedDocType("")}>
             All types
-          </Button>
+          </FilterPill>
           {IV_DOCUMENT_TYPES.map((t) => (
-            <Button
+            <FilterPill
               key={t}
-              type="button"
-              variant={selectedDocType === t ? "secondary" : "primary"}
-              size="xs"
+              active={selectedDocType === t}
               onClick={() => setSelectedDocType((prev) => (prev === t ? "" : t))}
             >
               {DOCUMENT_TYPE_LABELS[t]}
-            </Button>
+            </FilterPill>
           ))}
         </fieldset>
-      </section>
+      </Card>
 
-      {isError ? (
-        <p className="rounded-xl border border-destructive/40 bg-card p-6 text-sm text-destructive">
+      {isError && !data ? (
+        <ErrorText className="rounded-xl border border-destructive/40 bg-card p-6">
           Failed to load Learning Commons artifacts.
-        </p>
+        </ErrorText>
       ) : documents.length === 0 ? (
-        <p className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+        <Card as="p" className="p-6 text-sm text-muted-foreground">
           {isFetching ? "Searching Learning Commons…" : "No matching Learning Commons artifacts found."}
-        </p>
+        </Card>
       ) : (
         <div className="flex flex-col gap-4">
           {documents.map((doc) => {
-            const tagged = doc.taggedEntityIds
-              .map((id) => entityMap.get(id))
-              .filter((e): e is IVEntitySummary => Boolean(e));
-
             return (
-              <article
-                key={doc.id}
-                className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40"
-              >
+              <Card as="article" key={doc.id} className="flex flex-col gap-3 transition-colors hover:border-primary/40">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-col gap-1">
                     <Link href={`/iv/commons/${doc.slug}`} className="text-lg font-semibold hover:underline">
@@ -188,64 +169,50 @@ export function CommonsClient({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
+                    <Badge variant="pill" className="text-muted-foreground">
                       {DOCUMENT_TYPE_LABELS[doc.docType]}
-                    </span>
-                    <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
+                    </Badge>
+                    <Badge variant="pill" className="text-muted-foreground">
                       {accessLabel(doc.access, "Members of chosen spaces")}
-                    </span>
+                    </Badge>
                     {doc.storagePath ? (
-                      <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-foreground">
+                      <Badge variant="pill" className="bg-muted/50 text-foreground">
                         Attachment
-                      </span>
+                      </Badge>
                     ) : null}
                     {doc.externalUrl ? (
-                      <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-foreground">
+                      <Badge variant="pill" className="bg-muted/50 text-foreground">
                         Link
-                      </span>
+                      </Badge>
                     ) : null}
                   </div>
                 </div>
 
-                {tagged.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5 text-xs">
-                    {tagged.map((entity) => (
-                      <span
-                        key={entity.id}
-                        className="rounded-md border border-border bg-background px-2 py-0.5 text-muted-foreground"
-                      >
-                        {entity.title}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
+                <SpaceTags ids={doc.taggedEntityIds} spaces={entities} />
 
                 {doc.markdownContent.trim() ? (
-                  <div className="line-clamp-3 rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">
+                  <Card tone="inset" className="line-clamp-3 text-sm text-muted-foreground">
                     <MarkdownInline>{doc.markdownContent}</MarkdownInline>
-                  </div>
+                  </Card>
                 ) : null}
 
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Link
-                    href={`/iv/commons/${doc.slug}`}
-                    className={cn(buttonVariants({ variant: "primary", size: "sm" }))}
-                  >
+                  <Link href={`/iv/commons/${doc.slug}`} className={buttonVariants({ variant: "primary", size: "sm" })}>
                     View Details
                   </Link>
                   <a
                     href={`/api/iv/commons/${encodeURIComponent(doc.slug)}/export.md`}
                     download={`${doc.slug}.md`}
-                    className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+                    className={buttonVariants({ variant: "ghost", size: "sm" })}
                   >
                     Export .md
                   </a>
                 </div>
-              </article>
+              </Card>
             );
           })}
         </div>
       )}
-    </main>
+    </IVPage>
   );
 }

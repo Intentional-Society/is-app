@@ -15,6 +15,7 @@ Intentional Society web application — an authenticated app for a small, global
 - `npm run lint` — Biome
 - `npm test` — run all test suites (functional + e2e)
 - `npm run test:functional` — Vitest only
+- `npm run test:coverage` — Vitest with a coverage report in `coverage/` (e2e runs aren't counted)
 - `npm run test:e2e` — Playwright only (Chromium); reuses a running dev server, else starts one on the dev port (3000, or the lane's `LANE_DEV_PORT`)
 - `npm run watch` — Vitest watch mode
 - `npm run dev:db:stop` — stop local Supabase containers
@@ -110,7 +111,7 @@ Requires Docker Desktop. `npm run dev` auto-starts a local Supabase stack (Postg
 - `docs/strategy-feature-development.md` — end-to-end feature pipeline: idea to quest reward (phases, gates, roles)
 - `docs/strategy-security.md` — HTTP headers, supply-chain quarantine, dependency scanning policy, secret rotation
 - `docs/strategy-browser-support.md` — three browser-support tiers: Baseline-widely-available full fidelity, best-effort down to the hard floor, legacy-check blocker below
-- `docs/strategy-ui.md` — theme tokens, the `/colors` dev page, Button variants, buttons vs anchors
+- `docs/strategy-ui.md` — theme tokens, the shared page and form components, the `/colors` dev page, Button variants, buttons vs anchors
 - `docs/design-welcome.md` — multi-step onboarding/welcome flow design
 - `docs/design-emails.md` — auth email template authoring and prod sync
 - `docs/design-profile-pictures.md` — avatar uploads, storage bucket, signed URLs

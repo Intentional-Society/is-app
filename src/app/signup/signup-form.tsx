@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -74,17 +75,14 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
           error: REASON_MESSAGES[body.reason] ?? "That invite is no longer valid.",
         });
       }
-    } catch {
-      setStep({
-        kind: "enter-code",
-        error: "Network error. Please try again.",
-      });
+    } catch (err) {
+      setStep({ kind: "enter-code", error: (err as Error).message });
     }
   };
 
   const sendMagicLink = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (step.kind !== "code-valid") return;
+    if (step.kind !== "code-valid" && step.kind !== "error") return;
     const { code, note } = step;
     setStep({ kind: "submitting", code, note });
 
@@ -195,7 +193,11 @@ export function SignupForm({ initialCode, intro }: { initialCode: string; intro:
 
   return (
     <div className="flex w-full max-w-sm flex-col items-center gap-6">
-      {step.kind !== "sent" && <p className="text-center text-base text-muted-foreground">{intro}</p>}
+      {step.kind !== "sent" && (
+        <HelperText size="base" className="text-center">
+          {intro}
+        </HelperText>
+      )}
       {content}
     </div>
   );

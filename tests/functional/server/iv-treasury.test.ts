@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,9 +9,17 @@ vi.mock(import("@/server/iv/access"), { spy: true });
 
 import app from "@/server/api";
 import { db } from "@/server/db";
-import { ivEntities, ivEntityMembers, ivEntityVersions, ivProfileExtensions, profilePrograms } from "@/server/schema";
+import type { IVTreasuryOverview } from "@/server/iv/treasury";
+import {
+  ivEntities,
+  ivEntityMembers,
+  ivEntityVersions,
+  ivProfileExtensions,
+  ivTransactions,
+  profilePrograms,
+} from "@/server/schema";
 
-import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("IV system, dual-layer treasury & admin API", () => {
@@ -23,8 +30,6 @@ describe("IV system, dual-layer treasury & admin API", () => {
   let ivProgramId: string;
   let fundAId: string;
   let ventureVId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "Treasury Admin" });
@@ -251,6 +256,87 @@ describe("IV system, dual-layer treasury & admin API", () => {
     expect(memberGetRes.status).toBe(200);
     const memberData = (await memberGetRes.json()) as { canRecordTransactions: boolean };
     expect(memberData.canRecordTransactions).toBe(false);
+  });
+
+  describe("ledger figures", () => {
+    const record = (tx: Omit<typeof ivTransactions.$inferInsert, "programId">) =>
+      db.insert(ivTransactions).values({ programId: ivProgramId, ...tx });
+    const overview = async () => {
+      authAs(ivMemberUser);
+      const res = await app.request("/api/iv/treasury");
+      expect(res.status).toBe(200);
+      return (await res.json()) as IVTreasuryOverview;
+    };
+
+    it("counts only money that moved in the cash balance", async () => {
+      const inflow = { transactionType: "inflow_donation" as const, custodialAccountLabel: "Bank" };
+      await record({ ...inflow, isPhysicalMovement: true, amount: "500.00" });
+      await record({ ...inflow, isPhysicalMovement: false, amount: "900.00" });
+      const { treasury, custodialAccounts } = await overview();
+      expect(treasury.totalInflows).toBe(1400);
+      expect(treasury.physicalBalance).toBe(500);
+      expect(custodialAccounts.map((a) => a.netBalance)).toEqual([500]);
+    });
+  });
+
+  it("subtracts a venture's return from what it was paid", async () => {
+    const paid = { programId: ivProgramId, isPhysicalMovement: true };
+    await db.insert(ivTransactions).values([
+      {
+        ...paid,
+        transactionType: "disbursement",
+        amount: "300.00",
+        sourceEntityId: fundAId,
+        targetEntityId: ventureVId,
+        occurredAt: new Date("2026-01-01"),
+      },
+      {
+        ...paid,
+        transactionType: "return_unspent",
+        amount: "120.00",
+        sourceEntityId: ventureVId,
+        targetEntityId: fundAId,
+        occurredAt: new Date("2026-02-01"),
+      },
+    ]);
+    authAs(ivMemberUser);
+    const { fundFlows } = (await (await app.request("/api/iv/treasury")).json()) as IVTreasuryOverview;
+    expect(fundFlows[0]).toMatchObject({ disbursed: 180, returned: 120 });
+    expect(fundFlows[0].ventureFlows).toEqual([expect.objectContaining({ ventureId: ventureVId, disbursed: 180 })]);
+  });
+
+  it("follows each space's visibility for its name and its flows", async () => {
+    await db
+      .update(ivEntities)
+      .set({ visibleTo: [`entity:${ventureVId}`] })
+      .where(eq(ivEntities.id, ventureVId));
+    await db.insert(ivTransactions).values({
+      programId: ivProgramId,
+      transactionType: "disbursement",
+      isPhysicalMovement: true,
+      amount: "75.00",
+      sourceEntityId: fundAId,
+      targetEntityId: ventureVId,
+    });
+    const seenBy = async (userId: string) => {
+      authAs(userId);
+      const { treasury, fundFlows } = (await (await app.request("/api/iv/treasury")).json()) as IVTreasuryOverview;
+      const csv = await (await app.request("/api/iv/treasury/export.csv")).text();
+      return {
+        total: treasury.totalDisbursed,
+        target: treasury.transactions[0].targetEntity?.title ?? null,
+        ventures: fundFlows[0].ventureFlows.map((v) => v.title),
+        inCsv: csv.includes("Venture Beta"),
+      };
+    };
+    // The money counts for everyone; the name is for those who can open the venture.
+    expect(await seenBy(ivMemberUser)).toEqual({
+      total: 75,
+      target: "Venture Beta",
+      ventures: ["Venture Beta"],
+      inCsv: true,
+    });
+    expect(await seenBy(fundOwnerUser)).toEqual({ total: 75, target: "Restricted space", ventures: [], inCsv: false });
   });
 
   it("exports RFC-4180 CSV from GET /api/iv/treasury/export.csv", async () => {

@@ -4,6 +4,7 @@ import type { Route } from "next";
 import Link from "next/link";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { IV_ACTIVITY_SOURCES } from "@/lib/iv/types";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
@@ -23,9 +24,9 @@ export function ActivityFeedWidget({ widget }: IVWidgetProps<"activity_feed">) {
   const allHref =
     sources.length === IV_ACTIVITY_SOURCES.length ? "/iv/activity" : `/iv/activity?sources=${sources.join(",")}`;
 
-  if (feed.isPending) return <p className="text-sm text-muted-foreground">Loading activity…</p>;
+  if (feed.isPending) return <HelperText>Loading activity…</HelperText>;
 
-  if (feed.isError) {
+  if (feed.isError && !feed.data) {
     return (
       <div className="flex flex-col items-start gap-2">
         <ErrorText>{feed.error.message}</ErrorText>
@@ -39,7 +40,7 @@ export function ActivityFeedWidget({ widget }: IVWidgetProps<"activity_feed">) {
   return (
     <div className="flex flex-col gap-2">
       {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No activity yet.</p>
+        <HelperText>No activity yet.</HelperText>
       ) : (
         <ul
           aria-label="Recent activity"
@@ -50,6 +51,8 @@ export function ActivityFeedWidget({ widget }: IVWidgetProps<"activity_feed">) {
           ))}
         </ul>
       )}
+      {/* The button below tries again. */}
+      <ErrorText>{feed.isFetchNextPageError && feed.error.message}</ErrorText>
       <div className="flex flex-wrap items-center gap-3 text-xs">
         {feed.hasNextPage ? (
           <Button

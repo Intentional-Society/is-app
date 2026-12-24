@@ -3,6 +3,7 @@
 import { Tooltip } from "@base-ui/react/tooltip";
 
 import { Avatar } from "@/components/avatar";
+import { HelperText } from "@/components/helper-text";
 import type { RelationCandidate } from "@/lib/api-types";
 
 const reasonText = (reason: RelationCandidate["reason"]): string | null => {
@@ -62,41 +63,24 @@ export function SuggestionCard({
   onClick,
 }: {
   candidate: RelationCandidate;
-  onClick?: (candidate: RelationCandidate) => void;
+  onClick: (candidate: RelationCandidate) => void;
 }) {
-  const interactive = onClick !== undefined;
-  const handleClick = interactive ? () => onClick(candidate) : undefined;
   const reason = reasonText(candidate.reason);
 
   return (
-    <article
-      onClick={handleClick}
-      onKeyDown={
-        interactive
-          ? (e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onClick(candidate);
-              }
-            }
-          : undefined
-      }
-      role={interactive ? "button" : undefined}
-      tabIndex={interactive ? 0 : undefined}
-      className={`relative flex w-full flex-col items-center gap-1 overflow-hidden rounded border border-border p-2 text-center ${
-        interactive
-          ? "cursor-pointer hover:bg-muted/50 focus:bg-muted/50 focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          : ""
-      }`}
+    <button
+      type="button"
+      onClick={() => onClick(candidate)}
+      className="relative flex w-full cursor-pointer flex-col items-center gap-1 overflow-hidden rounded border border-border p-2 text-center hover:bg-muted/50 focus:bg-muted/50 focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {reason && <ReasonIndicator text={reason} />}
-      <Avatar
-        name={candidate.displayName}
-        url={candidate.avatarUrl}
-        className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-base font-semibold text-muted-foreground"
-      />
+      <Avatar name={candidate.displayName} url={candidate.avatarUrl} size="12" />
       <span className="line-clamp-1 text-sm font-semibold">{candidate.displayName ?? "—"}</span>
-      {candidate.location && <span className="line-clamp-1 text-xs text-muted-foreground">{candidate.location}</span>}
-    </article>
+      {candidate.location && (
+        <HelperText as="span" size="xs" className="line-clamp-1">
+          {candidate.location}
+        </HelperText>
+      )}
+    </button>
   );
 }

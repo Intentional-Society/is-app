@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -14,6 +14,8 @@ vi.mock("@/lib/api", () => ({
 
 import { ProgramsList } from "@/app/programs/programs-list";
 import { apiClient } from "@/lib/api";
+
+import { renderWithQuery, reply } from "./helpers";
 
 const $list = vi.mocked(apiClient.api.programs.$get);
 const $leave = vi.mocked(apiClient.api.programs[":id"].leave.$post);
@@ -31,18 +33,18 @@ const program = (joined: boolean, id = "p1", name = "Book Club") => ({
   joined,
   joinedAt: joined ? "2026-01-01T00:00:00.000Z" : null,
 });
-const listOf = (...programs: ReturnType<typeof program>[]) => ({ ok: true, json: async () => ({ programs }) }) as never;
+const listOf = (...programs: ReturnType<typeof program>[]) => reply({ programs });
 const listResponse = (joined: boolean) => listOf(program(joined));
 
 describe("ProgramsList leave confirmation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     $list.mockResolvedValue(listResponse(true));
-    $leave.mockResolvedValue({ ok: true, json: async () => ({}) } as never);
+    $leave.mockResolvedValue(reply());
   });
 
   it("does not leave on the first click, and Cancel backs out", async () => {
-    render(<ProgramsList />);
+    renderWithQuery(<ProgramsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Leave program" }));
     expect(screen.getByRole("button", { name: "Yes, leave program" })).toBeInTheDocument();
     expect($leave).not.toHaveBeenCalled();
@@ -52,7 +54,7 @@ describe("ProgramsList leave confirmation", () => {
   });
 
   it("leaves on confirm and holds the card locked until the refetch lands", async () => {
-    render(<ProgramsList />);
+    renderWithQuery(<ProgramsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Leave program" }));
 
     // Hold the post-leave refetch open to observe the window between the POST
@@ -72,8 +74,8 @@ describe("ProgramsList leave confirmation", () => {
   });
 
   it("shows the error and returns to the Leave button when leaving fails", async () => {
-    $leave.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
-    render(<ProgramsList />);
+    $leave.mockResolvedValue(reply({}, 500));
+    renderWithQuery(<ProgramsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Leave program" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, leave program" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Failed to leave program.");
@@ -81,8 +83,8 @@ describe("ProgramsList leave confirmation", () => {
   });
   it("ignores a slower, older refetch that lands after a newer one", async () => {
     $list.mockResolvedValue(listOf(program(true, "p1", "Book Club"), program(false, "p2", "Garden Club")));
-    $join.mockResolvedValue({ ok: true, json: async () => ({}) } as never);
-    render(<ProgramsList />);
+    $join.mockResolvedValue(reply());
+    renderWithQuery(<ProgramsList />);
     const card = (name: string) => within(screen.getByRole("heading", { name }).closest("li") as HTMLElement);
     await screen.findByRole("heading", { name: "Book Club" });
 
@@ -107,8 +109,8 @@ describe("ProgramsList leave confirmation", () => {
   });
   it("keeps a card locked until the newest refetch lands, even when its own was superseded", async () => {
     $list.mockResolvedValue(listOf(program(true, "p1", "Book Club"), program(false, "p2", "Garden Club")));
-    $join.mockResolvedValue({ ok: true, json: async () => ({}) } as never);
-    render(<ProgramsList />);
+    $join.mockResolvedValue(reply());
+    renderWithQuery(<ProgramsList />);
     const card = (name: string) => within(screen.getByRole("heading", { name }).closest("li") as HTMLElement);
     await screen.findByRole("heading", { name: "Book Club" });
 
@@ -135,7 +137,7 @@ describe("ProgramsList leave confirmation", () => {
     $list.mockResolvedValue(listOf(program(true, "p1", "Book Club"), program(false, "p2", "Garden Club")));
     let finishJoin: (value: never) => void = () => {};
     $join.mockReturnValueOnce(new Promise<never>((resolve) => (finishJoin = resolve)));
-    render(<ProgramsList />);
+    renderWithQuery(<ProgramsList />);
     const card = (name: string) => within(screen.getByRole("heading", { name }).closest("li") as HTMLElement);
     await screen.findByRole("heading", { name: "Book Club" });
 
@@ -152,12 +154,12 @@ describe("ProgramsList leave confirmation", () => {
     await waitFor(() => expect($list.mock.calls.length).toBeGreaterThan(1));
     expect(card("Garden Club").getByRole("button", { name: "Joining…" })).toHaveAttribute("aria-disabled", "true");
 
-    await act(async () => finishJoin({ ok: true, json: async () => ({}) } as never));
+    await act(async () => finishJoin(reply()));
   });
   it("keeps keyboard focus on the Join button while the join runs", async () => {
     $list.mockResolvedValue(listResponse(false));
     $join.mockReturnValue(new Promise(() => {}) as never);
-    render(<ProgramsList />);
+    renderWithQuery(<ProgramsList />);
     const join = await screen.findByRole("button", { name: "Join program" });
     join.focus();
     fireEvent.click(join);
@@ -169,7 +171,7 @@ describe("ProgramsList leave confirmation", () => {
     $list.mockResolvedValue(listOf(program(false, "p1", "Book Club"), program(true, "p2", "Garden Club")));
     let finishJoin: (value: never) => void = () => {};
     $join.mockReturnValueOnce(new Promise<never>((resolve) => (finishJoin = resolve)));
-    render(<ProgramsList />);
+    renderWithQuery(<ProgramsList />);
     const card = (name: string) => within(screen.getByRole("heading", { name }).closest("li") as HTMLElement);
     await screen.findByRole("heading", { name: "Book Club" });
 
@@ -187,65 +189,65 @@ describe("ProgramsList leave confirmation", () => {
     fireEvent.click(leave);
     expect(card("Book Club").queryByRole("button", { name: "Yes, leave program" })).not.toBeInTheDocument();
 
-    await act(async () => finishJoin({ ok: true, json: async () => ({}) } as never));
+    await act(async () => finishJoin(reply()));
   });
   it("refetches after a request that throws, and only then unlocks the card", async () => {
     $list.mockResolvedValue(listResponse(false));
     $join.mockRejectedValue(new Error("network down"));
-    render(<ProgramsList />);
+    renderWithQuery(<ProgramsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Join program" }));
 
     // The POST threw, but the server may have applied it; the list must reload.
-    expect(await screen.findByRole("alert")).toHaveTextContent("Network error joining program.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("network down");
     await waitFor(() => expect($list).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole("button", { name: "Join program" })).toBeEnabled();
   });
 
   it("refetches after a leave request that throws", async () => {
     $leave.mockRejectedValue(new Error("network down"));
-    render(<ProgramsList />);
+    renderWithQuery(<ProgramsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Leave program" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, leave program" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Network error leaving program.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("network down");
     await waitFor(() => expect($list).toHaveBeenCalledTimes(2));
   });
   it("keeps the programs on screen when the refetch after a failed request also fails, and offers a retry", async () => {
     $leave.mockRejectedValue(new Error("network down"));
-    render(<ProgramsList />);
+    renderWithQuery(<ProgramsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Leave program" }));
-    $list.mockRejectedValueOnce(new Error("network down"));
+    $list.mockRejectedValueOnce(new Error("no connection"));
     fireEvent.click(screen.getByRole("button", { name: "Yes, leave program" }));
 
     // Both messages show: what the action hit, and that the refresh failed.
-    expect(await screen.findByText("Network error leaving program.")).toBeInTheDocument();
-    expect(await screen.findByText("Network error loading programs.")).toBeInTheDocument();
+    expect(await screen.findByText("network down")).toBeInTheDocument();
+    expect(await screen.findByText("no connection")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Book Club" })).toBeInTheDocument();
 
     // Retry reloads, and the load message clears once a fetch succeeds.
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(screen.queryByText("Network error loading programs.")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("no connection")).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "Book Club" })).toBeInTheDocument();
   });
 
   it("keeps the programs and reports the load failure when the refetch after a successful request fails", async () => {
-    render(<ProgramsList />);
+    renderWithQuery(<ProgramsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Leave program" }));
-    $list.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) } as never);
+    $list.mockResolvedValueOnce(reply({}, 503));
     fireEvent.click(screen.getByRole("button", { name: "Yes, leave program" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load programs (503).");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load programs.");
     expect(screen.getByRole("heading", { name: "Book Club" })).toBeInTheDocument();
   });
 
   it("still shows a load error when the first load fails", async () => {
-    $list.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
-    render(<ProgramsList />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load programs (500).");
+    $list.mockResolvedValue(reply({}, 500));
+    renderWithQuery(<ProgramsList />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load programs.");
     expect(screen.queryByRole("heading", { name: "Book Club" })).not.toBeInTheDocument();
 
     // Retry recovers without a page refresh.
     $list.mockResolvedValue(listResponse(true));
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("heading", { name: "Book Club" })).toBeInTheDocument();
-    expect(screen.queryByText("Failed to load programs (500).")).not.toBeInTheDocument();
+    expect(screen.queryByText("Failed to load programs.")).not.toBeInTheDocument();
   });
 });

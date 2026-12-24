@@ -1,8 +1,10 @@
 "use client";
 
+import { LayoutList, TreePine } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { LocalTime } from "@/components/local-time";
+import { plural } from "@/lib/plural";
 
 // The tanzaku (paper wish strip) look shared by the /wishes page and the
 // profile Wishes section.
@@ -10,17 +12,20 @@ import { LocalTime } from "@/components/local-time";
 export type WishPalette = { bg: string; text: string };
 
 const TANZAKU_PALETTES: readonly WishPalette[] = [
-  { bg: "bg-[#E2D9F5] dark:bg-[#403453]", text: "text-[#34333D] dark:text-[#E5D8FA]" }, // Lilac
-  { bg: "bg-[#F9DFE6] dark:bg-[#50343F]", text: "text-[#34333D] dark:text-[#F5D6E2]" }, // Blush
-  { bg: "bg-[#D8E4FA] dark:bg-[#303F5C]", text: "text-[#34333D] dark:text-[#D7E3FF]" }, // Periwinkle
-  { bg: "bg-[#FBEDBE] dark:bg-[#50462D]", text: "text-[#34333D] dark:text-[#F7E6B3]" }, // Sunlight
-  { bg: "bg-[#D7EDDF] dark:bg-[#2D473E]", text: "text-[#34333D] dark:text-[#D0EFDF]" }, // Mint
+  { bg: "bg-wt-lilac", text: "text-wt-lilac-ink" },
+  { bg: "bg-wt-blush", text: "text-wt-blush-ink" },
+  { bg: "bg-wt-periwinkle", text: "text-wt-periwinkle-ink" },
+  { bg: "bg-wt-sunlight", text: "text-wt-sunlight-ink" },
+  { bg: "bg-wt-mint", text: "text-wt-mint-ink" },
 ];
 
-const ARCHIVED_PALETTE: WishPalette = {
-  bg: "bg-[oklch(0.93_0.004_250)] dark:bg-[oklch(0.32_0.012_80)]",
-  text: "text-foreground",
-};
+const ARCHIVED_PALETTE: WishPalette = { bg: "bg-wt-faded", text: "text-foreground" };
+
+// The two ways to see a list of wishes, for ViewToggle.
+export const WISH_VIEWS = [
+  { mode: "tree", label: "Tree view", icon: TreePine },
+  { mode: "list", label: "List view", icon: LayoutList },
+] as const;
 
 // Stable per wish: a hash of the id picks the color. Archived wishes are grey.
 export function wishPalette(wish: { id: string; status?: string }): WishPalette {
@@ -35,8 +40,6 @@ export const emerge = (i: number): CSSProperties => ({
   animation: "wish-emerge 0.9s ease-out both",
   animationDelay: `${150 + i * 120}ms`,
 });
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function WishStatusBadge({ status, className = "" }: { status?: string; className?: string }) {
   if (status === "fulfilled") {
@@ -103,7 +106,7 @@ export function WishCard({
   const palette = wishPalette(wish);
   return (
     <li
-      className={`relative flex flex-col rounded-[6px] border border-[#D8D4DE] px-4 pb-4 pt-8 transition-[opacity,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
+      className={`relative flex flex-col rounded-[6px] border border-wt-paper-edge px-4 pb-4 pt-8 transition-[opacity,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.07)] dark:hover:shadow-[0_4px_20px_rgba(0,0,0,0.25)] ${palette.bg}`}
       style={style}
     >
       <WishHanger ribbonClassName="top-[-28px] h-10" holeClassName="top-[6px] size-3" />

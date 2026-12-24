@@ -6,14 +6,16 @@ import { useState } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyInviteLinkButton } from "@/components/copy-invite-link-button";
 import { ErrorText } from "@/components/error-text";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { InviteStatusBadge } from "@/components/invite-status-badge";
-import { MemberChip, MemberTypeahead } from "@/components/member-typeahead";
+import { type MemberRef, MembersPicker } from "@/components/member-typeahead";
 import { RelationValueButton } from "@/components/relation-value-button";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
-import type { Me, MemberSummary, MyInvite } from "@/lib/api-types";
+import type { Me, MyInvite } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
 import { HINTS_PER_INVITE_LIMIT, MIN_NOTE_LENGTH } from "@/lib/invite-limits";
 import { readJson } from "@/lib/read-json";
@@ -22,7 +24,6 @@ import { useIdSet } from "@/lib/use-id-set";
 
 const QUERY_KEY = ["invites", "mine"] as const;
 
-type HintMember = Pick<MemberSummary, "id" | "displayName">;
 type CreateBody = { note: string; relationValue: RelationValue | null; hints: string[] };
 
 const fetchMine = async (): Promise<MyInvite[]> =>
@@ -32,7 +33,7 @@ export function InvitesPanel({ me }: { me: Me }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState("");
   const [relationValue, setRelationValue] = useState<RelationValue | null>(null);
-  const [hints, setHints] = useState<HintMember[]>([]);
+  const [hints, setHints] = useState<MemberRef[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   // Invites whose last revoke failed; the row shows the message until retried.
   const [failedIds, setFailed] = useIdSet();
@@ -85,18 +86,7 @@ export function InvitesPanel({ me }: { me: Me }) {
     createMutation.mutate({ note: trimmed, relationValue, hints: hints.map((h) => h.id) });
   };
 
-  const addHint = (m: MemberSummary) => {
-    if (hints.length >= HINTS_PER_INVITE_LIMIT) return;
-    if (hints.some((h) => h.id === m.id)) return;
-    setHints((prev) => [...prev, { id: m.id, displayName: m.displayName }]);
-  };
-
-  const removeHint = (id: string) => {
-    setHints((prev) => prev.filter((h) => h.id !== id));
-  };
-
   const submitting = createMutation.isPending;
-  const excludeFromHints = [me.id, ...hints.map((h) => h.id)];
   const createError = formError ?? (createMutation.isError ? createMutation.error.message : null);
 
   return (
@@ -104,16 +94,17 @@ export function InvitesPanel({ me }: { me: Me }) {
       aria-labelledby="invites-heading"
       className="flex w-full max-w-xl flex-col gap-4 rounded border border-border p-4"
     >
-      <h2 id="invites-heading" className="text-lg font-semibold">
-        Invite a new member
-      </h2>
-      <p className="text-base text-muted-foreground">
+      <SectionHeading id="invites-heading">Invite a new member</SectionHeading>
+      <HelperText size="base">
         You can bring others into the IS Web — ideally people <em>already</em> woven into our larger network of
         relationships. If you're their only connection here, make it a strong one.
-      </p>
+      </HelperText>
       <form onSubmit={create} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="invite-note">Who are you inviting? (We'll use this to greet them initially.)</Label>
+        <Field
+          label="Who are you inviting? (We'll use this to greet them initially.)"
+          htmlFor="invite-note"
+          className="gap-2"
+        >
           <Input
             id="invite-note"
             required
@@ -122,28 +113,22 @@ export function InvitesPanel({ me }: { me: Me }) {
             onChange={(event) => setNote(event.target.value)}
             disabled={submitting}
           />
-        </div>
+        </Field>
 
         <RelationValuePicker value={relationValue} onChange={setRelationValue} disabled={submitting} />
 
         <div className="flex flex-col gap-2">
-          <MemberTypeahead
+          <MembersPicker
             label="Recommendations: Who in this Web do you think they already know?"
             triggerLabel="Add a connection recommendation…"
-            selectedIds={hints.map((h) => h.id)}
-            excludeIds={excludeFromHints}
-            onSelect={addHint}
-            disabled={submitting || hints.length >= HINTS_PER_INVITE_LIMIT}
+            value={hints}
+            onChange={setHints}
+            max={HINTS_PER_INVITE_LIMIT}
+            excludeIds={[me.id]}
+            disabled={submitting}
           />
-          {hints.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {hints.map((h) => (
-                <MemberChip key={h.id} member={h} onRemove={removeHint} disabled={submitting} />
-              ))}
-            </div>
-          )}
           {hints.length >= HINTS_PER_INVITE_LIMIT && (
-            <p className="text-sm text-muted-foreground">Up to {HINTS_PER_INVITE_LIMIT} hints per invite.</p>
+            <HelperText>Up to {HINTS_PER_INVITE_LIMIT} hints per invite.</HelperText>
           )}
         </div>
 
@@ -159,11 +144,11 @@ export function InvitesPanel({ me }: { me: Me }) {
           {invitesQuery.isError && invitesQuery.data && "Couldn't refresh invites; the list may be out of date."}
         </ErrorText>
         {invitesQuery.isPending ? (
-          <p className="text-base text-muted-foreground">Loading…</p>
+          <HelperText size="base">Loading…</HelperText>
         ) : invitesQuery.data === undefined ? (
           <ErrorText>Couldn't load invites.</ErrorText>
         ) : invitesQuery.data.length === 0 ? (
-          <p className="text-base text-muted-foreground">No invites yet.</p>
+          <HelperText size="base">No invites yet.</HelperText>
         ) : (
           <ul className="flex flex-col gap-2">
             {invitesQuery.data.map((row) => (
@@ -175,7 +160,7 @@ export function InvitesPanel({ me }: { me: Me }) {
                   <p className="text-foreground">{row.note}</p>
                   <div className="flex items-center gap-3">
                     <InviteStatusBadge status={row.status} />
-                    <span className="text-sm text-muted-foreground">Expires {formatDate(row.expiresAt)}</span>
+                    <HelperText as="span">Expires {formatDate(row.expiresAt)}</HelperText>
                   </div>
                   <ErrorText className="text-xs">
                     {failedIds.has(row.code) && "Couldn't revoke this invite. Try again."}
@@ -249,11 +234,11 @@ function RelationValuePicker({
           ))}
         </div>
         {value === 1 && (
-          <p className="text-sm text-muted-foreground">
+          <HelperText>
             Inviting people you've only met in group settings tends to lead to weak fit. Is this the right time?
-          </p>
+          </HelperText>
         )}
-        <p className="text-xs text-muted-foreground">Notes: {RELATION_VALUE_VISIBILITY_NOTE}</p>
+        <HelperText size="xs">Notes: {RELATION_VALUE_VISIBILITY_NOTE}</HelperText>
       </fieldset>
     </div>
   );

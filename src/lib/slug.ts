@@ -3,6 +3,9 @@
 // normalize identically.
 export const toSlug = (name: string): string =>
   name
+    // Splits "é" into "e" and an accent, and drops the accent.
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");

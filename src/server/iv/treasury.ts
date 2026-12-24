@@ -1,45 +1,18 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 
-import type { IVEntityMetadata, IVTransactionSummary, IVTransactionType, IVTreasurySummary } from "@/lib/iv/types";
+import type {
+  IVCustodialAccountSummary,
+  IVFundFlowSummary,
+  IVTransactionSummary,
+  IVTransactionType,
+  IVTreasurySummary,
+} from "@/lib/iv/types";
 
 import { db } from "../db";
 import { profiles } from "../schema";
-import type { ResolvedIVViewer } from "./access";
+import { ivVisibleTo, type ResolvedIVViewer } from "./access";
+import { custodialAccounts, fundFlows, ledgerTotals } from "./ledger";
 import { ivEntities, ivEntityMembers, ivTransactions } from "./schema";
-
-export type IVCustodialAccountSummary = {
-  label: string;
-  inflows: number;
-  disbursements: number;
-  returned: number;
-  transfers: number;
-  netBalance: number;
-  currency: string;
-  transactionCount: number;
-};
-
-export type IVVentureFlowSummary = {
-  ventureId: string;
-  slug: string;
-  title: string;
-  allocated: number;
-  disbursed: number;
-};
-
-export type IVFundFlowSummary = {
-  fundId: string;
-  slug: string;
-  title: string;
-  currency: string;
-  inflows: number;
-  conceptualAllocated: number;
-  totalPool: number;
-  allocatedToVentures: number;
-  disbursed: number;
-  returned: number;
-  remaining: number;
-  ventureFlows: IVVentureFlowSummary[];
-};
 
 export type IVTreasuryOverview = {
   treasury: IVTreasurySummary;
@@ -62,27 +35,39 @@ export type CreateIVTransactionInput = {
   occurredAt?: string | null;
 };
 
-async function canViewerRecordAnyTransaction(viewer: ResolvedIVViewer): Promise<boolean> {
-  if (viewer.isIVAdmin) return true;
-  if (!viewer.programId || !viewer.userId || !viewer.isParticipant) return false;
+// Stands in for a space the viewer can't open. Its money still counts.
+const RESTRICTED_TITLE = "Restricted space";
 
+// The page lists the newest entries; the CSV has them all.
+const MAX_LISTED = 100;
+
+// The funds the viewer hosts. Hosts may record money in or out of their own;
+// IV admins may record any.
+async function hostedFundIds(viewer: ResolvedIVViewer, programId: string): Promise<string[]> {
   const hosted = await db
     .select({ id: ivEntities.id })
     .from(ivEntities)
     .innerJoin(ivEntityMembers, eq(ivEntityMembers.entityId, ivEntities.id))
     .where(
       and(
-        eq(ivEntities.programId, viewer.programId),
+        eq(ivEntities.programId, programId),
         eq(ivEntities.entityType, "fund"),
         isNull(ivEntities.archivedAt),
         eq(ivEntityMembers.profileId, viewer.userId),
         inArray(ivEntityMembers.role, ["owner", "co_host"]),
       ),
-    )
-    .limit(1);
-
-  return hosted.length > 0;
+    );
+  return hosted.map(({ id }) => id);
 }
+
+// Every entry with its steward, newest first.
+const loadLedger = (programId: string) =>
+  db
+    .select({ tx: ivTransactions, stewardDisplayName: profiles.displayName, stewardSlug: profiles.slug })
+    .from(ivTransactions)
+    .leftJoin(profiles, eq(profiles.id, ivTransactions.stewardId))
+    .where(eq(ivTransactions.programId, programId))
+    .orderBy(desc(ivTransactions.occurredAt), desc(ivTransactions.createdAt));
 
 export async function getIVTreasurySummary(
   viewer: ResolvedIVViewer,
@@ -93,31 +78,16 @@ export async function getIVTreasurySummary(
 
   if (!viewer.programId) {
     return {
-      treasury: {
-        totalInflows: 0,
-        totalConceptualAllocated: 0,
-        totalDisbursed: 0,
-        totalReturned: 0,
-        physicalBalance: 0,
-        transactions: [],
-      },
+      treasury: { ...ledgerTotals([]), transactions: [] },
       custodialAccounts: [],
       fundFlows: [],
       canRecordTransactions: false,
     };
   }
 
-  const [rows, programEntities, canRecordTransactions] = await Promise.all([
-    db
-      .select({
-        tx: ivTransactions,
-        stewardDisplayName: profiles.displayName,
-        stewardSlug: profiles.slug,
-      })
-      .from(ivTransactions)
-      .leftJoin(profiles, eq(profiles.id, ivTransactions.stewardId))
-      .where(eq(ivTransactions.programId, viewer.programId))
-      .orderBy(desc(ivTransactions.occurredAt), desc(ivTransactions.createdAt)),
+  // Spaces the viewer can't open count in the totals but are never named.
+  const [rows, visibleEntities, hosted] = await Promise.all([
+    loadLedger(viewer.programId),
     db
       .select({
         id: ivEntities.id,
@@ -128,192 +98,41 @@ export async function getIVTreasurySummary(
         archivedAt: ivEntities.archivedAt,
       })
       .from(ivEntities)
-      .where(eq(ivEntities.programId, viewer.programId)),
-    canViewerRecordAnyTransaction(viewer),
+      .where(and(eq(ivEntities.programId, viewer.programId), ivVisibleTo(viewer, ivEntities))),
+    viewer.isParticipant ? hostedFundIds(viewer, viewer.programId) : [],
   ]);
 
-  const entityMap = new Map<
-    string,
-    { id: string; entityType: string; slug: string; title: string; metadata: IVEntityMetadata }
-  >();
-  for (const e of programEntities) {
-    entityMap.set(e.id, {
-      id: e.id,
-      entityType: e.entityType,
-      slug: e.slug,
-      title: e.title,
-      metadata: (e.metadata ?? {}) as IVEntityMetadata,
-    });
-  }
-
-  let totalInflows = 0;
-  let totalConceptualAllocated = 0;
-  let totalDisbursed = 0;
-  let totalReturned = 0;
-
-  const custodialMap = new Map<string, IVCustodialAccountSummary>();
-  const fundInflowMap = new Map<string, number>();
-  const fundConceptualInMap = new Map<string, number>();
-  const fundAllocatedOutMap = new Map<string, number>();
-  const fundDisbursedMap = new Map<string, number>();
-  const fundReturnedMap = new Map<string, number>();
-  const fundVentureMap = new Map<string, Map<string, IVVentureFlowSummary>>();
-
-  const ensureVentureFlow = (fundId: string, ventureId: string): IVVentureFlowSummary | null => {
-    const venture = entityMap.get(ventureId);
-    if (!venture || venture.entityType === "fund") return null;
-    let byVenture = fundVentureMap.get(fundId);
-    if (!byVenture) {
-      byVenture = new Map();
-      fundVentureMap.set(fundId, byVenture);
-    }
-    let entry = byVenture.get(ventureId);
-    if (!entry) {
-      entry = {
-        ventureId,
-        slug: venture.slug,
-        title: venture.title,
-        allocated: 0,
-        disbursed: 0,
-      };
-      byVenture.set(ventureId, entry);
-    }
-    return entry;
+  const entityMap = new Map(visibleEntities.map((e) => [e.id, e]));
+  const nameOf = (id: string | null) => {
+    if (!id) return null;
+    const entity = entityMap.get(id);
+    return entity ? { id, slug: entity.slug, title: entity.title } : { id, slug: id, title: RESTRICTED_TITLE };
   };
-
-  const allTransactions: IVTransactionSummary[] = rows.map(({ tx, stewardDisplayName, stewardSlug }) => {
-    const amountNum = Number(tx.amount);
-    if (Number.isFinite(amountNum)) {
-      if (tx.transactionType === "inflow_donation") totalInflows += amountNum;
-      else if (tx.transactionType === "conceptual_allocation") totalConceptualAllocated += amountNum;
-      else if (tx.transactionType === "disbursement") totalDisbursed += amountNum;
-      else if (tx.transactionType === "return_unspent") totalReturned += amountNum;
-
-      if (tx.isPhysicalMovement) {
-        const label = tx.custodialAccountLabel?.trim() || "Unassigned Custody";
-        const current = custodialMap.get(label) ?? {
-          label,
-          inflows: 0,
-          disbursements: 0,
-          returned: 0,
-          transfers: 0,
-          netBalance: 0,
-          currency: tx.currency,
-          transactionCount: 0,
-        };
-        current.transactionCount += 1;
-        if (tx.transactionType === "inflow_donation") {
-          current.inflows += amountNum;
-          current.netBalance += amountNum;
-        } else if (tx.transactionType === "disbursement") {
-          current.disbursements += amountNum;
-          current.netBalance -= amountNum;
-        } else if (tx.transactionType === "return_unspent") {
-          current.returned += amountNum;
-          current.netBalance += amountNum;
-        } else if (tx.transactionType === "physical_transfer") {
-          current.transfers += amountNum;
-        }
-        custodialMap.set(label, current);
-      }
-
-      const sourceEntity = tx.sourceEntityId ? entityMap.get(tx.sourceEntityId) : undefined;
-      const targetEntity = tx.targetEntityId ? entityMap.get(tx.targetEntityId) : undefined;
-
-      if (targetEntity?.entityType === "fund") {
-        if (tx.transactionType === "inflow_donation" || tx.transactionType === "physical_transfer") {
-          fundInflowMap.set(targetEntity.id, (fundInflowMap.get(targetEntity.id) ?? 0) + amountNum);
-        } else if (tx.transactionType === "conceptual_allocation") {
-          fundConceptualInMap.set(targetEntity.id, (fundConceptualInMap.get(targetEntity.id) ?? 0) + amountNum);
-        } else if (tx.transactionType === "return_unspent") {
-          fundReturnedMap.set(targetEntity.id, (fundReturnedMap.get(targetEntity.id) ?? 0) + amountNum);
-          if (sourceEntity && sourceEntity.entityType !== "fund") {
-            const vf = ensureVentureFlow(targetEntity.id, sourceEntity.id);
-            if (vf) vf.disbursed = Math.max(0, vf.disbursed - amountNum);
-          }
-        }
-      }
-
-      if (sourceEntity?.entityType === "fund") {
-        if (tx.transactionType === "conceptual_allocation") {
-          fundAllocatedOutMap.set(sourceEntity.id, (fundAllocatedOutMap.get(sourceEntity.id) ?? 0) + amountNum);
-          if (targetEntity && targetEntity.entityType !== "fund") {
-            const vf = ensureVentureFlow(sourceEntity.id, targetEntity.id);
-            if (vf) vf.allocated += amountNum;
-          }
-        } else if (tx.transactionType === "disbursement") {
-          fundDisbursedMap.set(sourceEntity.id, (fundDisbursedMap.get(sourceEntity.id) ?? 0) + amountNum);
-          if (targetEntity && targetEntity.entityType !== "fund") {
-            const vf = ensureVentureFlow(sourceEntity.id, targetEntity.id);
-            if (vf) vf.disbursed += amountNum;
-          }
-        }
-      }
-    }
-
-    return {
+  const entries = rows.map(({ tx }) => ({
+    ...tx,
+    amount: Number(tx.amount),
+  }));
+  const transactions = rows.slice(0, MAX_LISTED).map(
+    ({ tx, stewardDisplayName, stewardSlug }): IVTransactionSummary => ({
       id: tx.id,
-      transactionType: tx.transactionType as IVTransactionType,
+      transactionType: tx.transactionType,
       isPhysicalMovement: tx.isPhysicalMovement,
       amount: tx.amount,
       currency: tx.currency,
       custodialAccountLabel: tx.custodialAccountLabel,
       steward: tx.stewardId ? { id: tx.stewardId, displayName: stewardDisplayName, slug: stewardSlug } : null,
-      sourceEntity: tx.sourceEntityId ? (entityMap.get(tx.sourceEntityId) ?? null) : null,
-      targetEntity: tx.targetEntityId ? (entityMap.get(tx.targetEntityId) ?? null) : null,
+      sourceEntity: nameOf(tx.sourceEntityId),
+      targetEntity: nameOf(tx.targetEntityId),
       notes: tx.notes,
       occurredAt: tx.occurredAt.toISOString(),
-    };
-  });
-
-  const custodialAccounts = Array.from(custodialMap.values()).sort((a, b) => b.netBalance - a.netBalance);
-
-  const fundFlows: IVFundFlowSummary[] = programEntities
-    .filter((e) => e.entityType === "fund" && e.archivedAt === null)
-    .map((fund) => {
-      const meta = (fund.metadata ?? {}) as IVEntityMetadata;
-      const inflows = fundInflowMap.get(fund.id) ?? 0;
-      const conceptualAllocated = fundConceptualInMap.get(fund.id) ?? 0;
-      const hasFundIn = inflows + conceptualAllocated > 0;
-      const totalPool = hasFundIn ? inflows + conceptualAllocated : Number(meta.totalCommitted ?? 0);
-      const returned = fundReturnedMap.get(fund.id) ?? 0;
-      const rawDisbursed = fundDisbursedMap.get(fund.id) ?? 0;
-      const disbursed = Math.max(0, rawDisbursed - returned);
-      const allocatedToVentures = Math.max(fundAllocatedOutMap.get(fund.id) ?? 0, disbursed);
-      const remaining = Math.max(0, totalPool - Math.max(allocatedToVentures, disbursed));
-      const ventureFlows = Array.from(fundVentureMap.get(fund.id)?.values() ?? []).sort(
-        (a, b) => b.allocated + b.disbursed - (a.allocated + a.disbursed),
-      );
-
-      return {
-        fundId: fund.id,
-        slug: fund.slug,
-        title: fund.title,
-        currency: meta.currency ?? "USD",
-        inflows,
-        conceptualAllocated,
-        totalPool,
-        allocatedToVentures,
-        disbursed,
-        returned,
-        remaining,
-        ventureFlows,
-      };
-    })
-    .sort((a, b) => b.totalPool - a.totalPool);
+    }),
+  );
 
   return {
-    treasury: {
-      totalInflows,
-      totalConceptualAllocated,
-      totalDisbursed,
-      totalReturned,
-      physicalBalance: totalInflows - totalDisbursed + totalReturned,
-      transactions: allTransactions.slice(0, 100),
-    },
-    custodialAccounts,
-    fundFlows,
-    canRecordTransactions,
+    treasury: { ...ledgerTotals(entries), transactions },
+    custodialAccounts: custodialAccounts(entries),
+    fundFlows: fundFlows(entries, visibleEntities),
+    canRecordTransactions: viewer.isIVAdmin || hosted.length > 0,
   };
 }
 
@@ -325,27 +144,9 @@ export async function recordIVTransaction(
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
 
   if (!viewer.isIVAdmin) {
-    if (!viewer.userId) return { error: "forbidden" };
-    const candidateEntityIds = [input.sourceEntityId, input.targetEntityId].filter((id): id is string => Boolean(id));
-    if (candidateEntityIds.length === 0) return { error: "forbidden" };
-
-    const hostedFunds = await db
-      .select({ id: ivEntities.id })
-      .from(ivEntities)
-      .innerJoin(ivEntityMembers, eq(ivEntityMembers.entityId, ivEntities.id))
-      .where(
-        and(
-          eq(ivEntities.programId, viewer.programId),
-          eq(ivEntities.entityType, "fund"),
-          isNull(ivEntities.archivedAt),
-          inArray(ivEntities.id, candidateEntityIds),
-          eq(ivEntityMembers.profileId, viewer.userId),
-          inArray(ivEntityMembers.role, ["owner", "co_host"]),
-        ),
-      )
-      .limit(1);
-
-    if (hostedFunds.length === 0) return { error: "forbidden" };
+    const hosted = await hostedFundIds(viewer, viewer.programId);
+    const isTheirs = (id?: string | null) => id != null && hosted.includes(id);
+    if (!isTheirs(input.sourceEntityId) && !isTheirs(input.targetEntityId)) return { error: "forbidden" };
   }
 
   const entityIds = Array.from(
@@ -379,9 +180,6 @@ export async function recordIVTransaction(
   }
 
   const occurredAt = input.occurredAt ? new Date(input.occurredAt) : new Date();
-  if (Number.isNaN(occurredAt.getTime())) {
-    return { error: "invalid_input" };
-  }
 
   const [created] = await db
     .insert(ivTransactions)
@@ -391,12 +189,12 @@ export async function recordIVTransaction(
       isPhysicalMovement: input.isPhysicalMovement,
       amount: input.amount,
       currency: input.currency,
-      custodialAccountLabel: input.custodialAccountLabel?.trim() || null,
+      custodialAccountLabel: input.custodialAccountLabel,
       stewardId: input.stewardId ?? null,
       sourceProfileId: input.sourceProfileId ?? null,
       sourceEntityId: input.sourceEntityId ?? null,
       targetEntityId: input.targetEntityId ?? null,
-      notes: input.notes?.trim() || null,
+      notes: input.notes,
       occurredAt,
       createdBy: viewer.userId,
     })
@@ -407,7 +205,7 @@ export async function recordIVTransaction(
   return {
     transaction: {
       id: created.id,
-      transactionType: created.transactionType as IVTransactionType,
+      transactionType: created.transactionType,
       isPhysicalMovement: created.isPhysicalMovement,
       amount: created.amount,
       currency: created.currency,
@@ -441,16 +239,7 @@ export async function exportIVTreasuryCsv(
     return { csv: `${header}\r\n` };
   }
 
-  const rows = await db
-    .select({
-      tx: ivTransactions,
-      stewardDisplayName: profiles.displayName,
-      stewardSlug: profiles.slug,
-    })
-    .from(ivTransactions)
-    .leftJoin(profiles, eq(profiles.id, ivTransactions.stewardId))
-    .where(eq(ivTransactions.programId, viewer.programId))
-    .orderBy(desc(ivTransactions.occurredAt), desc(ivTransactions.createdAt));
+  const rows = await loadLedger(viewer.programId);
 
   const entityIds = Array.from(
     new Set(rows.flatMap(({ tx }) => [tx.sourceEntityId, tx.targetEntityId]).filter((id): id is string => Boolean(id))),
@@ -460,7 +249,7 @@ export async function exportIVTreasuryCsv(
     const entities = await db
       .select({ id: ivEntities.id, title: ivEntities.title })
       .from(ivEntities)
-      .where(inArray(ivEntities.id, entityIds));
+      .where(and(inArray(ivEntities.id, entityIds), ivVisibleTo(viewer, ivEntities)));
     for (const e of entities) entityMap.set(e.id, e.title);
   }
 
@@ -475,8 +264,8 @@ export async function exportIVTreasuryCsv(
         csvCell(tx.currency),
         csvCell(tx.custodialAccountLabel),
         csvCell(stewardDisplayName ?? stewardSlug),
-        csvCell(tx.sourceEntityId ? entityMap.get(tx.sourceEntityId) : null),
-        csvCell(tx.targetEntityId ? entityMap.get(tx.targetEntityId) : null),
+        csvCell(tx.sourceEntityId && (entityMap.get(tx.sourceEntityId) ?? RESTRICTED_TITLE)),
+        csvCell(tx.targetEntityId && (entityMap.get(tx.targetEntityId) ?? RESTRICTED_TITLE)),
         csvCell(tx.notes),
       ].join(","),
     );

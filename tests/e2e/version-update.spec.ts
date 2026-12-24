@@ -113,8 +113,7 @@ test("a stale tab's breadcrumb and menu links load the latest build", async ({ p
 
   await markDocument(page);
   await page.getByRole("button", { name: "Open menu" }).click();
-  // SheetClose gives its menu links role="button".
-  await page.getByRole("dialog").getByRole("button", { name: "About" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "About" }).click();
   await page.waitForURL("**/about");
   expect(await sameDocument(page)).toBe(false);
 });
@@ -154,7 +153,7 @@ test("a stale tab's nav click stays in-app while a write is in flight", async ({
   // A full load would cancel the save, so the click navigates in-app.
   await markDocument(page);
   await page.getByRole("button", { name: "Open menu" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "About" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "About" }).click();
   await page.waitForURL("**/about");
   expect(await sameDocument(page)).toBe(true);
 
@@ -163,7 +162,7 @@ test("a stale tab's nav click stays in-app while a write is in flight", async ({
   release();
   await saveAnswered;
   await page.getByRole("button", { name: "Open menu" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Current intentions" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Current intentions" }).click();
   await page.waitForURL("**/intentions");
   expect(await sameDocument(page)).toBe(false);
 });

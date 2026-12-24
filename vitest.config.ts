@@ -2,11 +2,17 @@ import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+// West of UTC, so code that mixes up UTC's date and the member's fails on Linux CI
+// too, where the default zone is UTC.
+process.env.TZ = "America/Los_Angeles";
+
 const alias = { "@": path.resolve(__dirname, "./src") };
-// On Windows, spawning git.exe in docs-only.test.ts and parallel jsdom/OneDrive
-// I/O contend for CPU/AV when uncapped; cap workers and allow 30s on win32
-// while Linux CI and macOS keep Vitest's defaults.
+// On Windows, process spawns (git in docs-only.test.ts) and antivirus scans
+// contend for CPU when every core runs a worker. The cap leaves a third of the
+// cores to them and to Docker, and the timeout allows for a slow spawn. Linux CI
+// and macOS keep Vitest's defaults.
 const isWin = process.platform === "win32";
+const maxWorkers = isWin ? "66%" : undefined;
 const testTimeout = isWin ? 30_000 : 5_000;
 
 export default defineConfig({
@@ -14,7 +20,10 @@ export default defineConfig({
     // .claude/** is excluded because agent worktrees land there; without
     // this, Vitest double-collects the same tests from the worktree copy.
     exclude: ["tests/e2e/**", "node_modules/**", ".claude/**"],
-    maxWorkers: isWin ? 4 : undefined,
+    maxWorkers,
+    // `npm run test:coverage`. Counts the functional tests only, so check the
+    // e2e specs before calling a file untested.
+    coverage: { include: ["src/**"], reporter: ["text-summary", "html"] },
     projects: [
       {
         resolve: { alias },
@@ -32,6 +41,9 @@ export default defineConfig({
         test: {
           name: "functional-client",
           environment: "jsdom",
+          // Loads jsdom once per worker and gives each file a fresh context, so
+          // module mocks still don't leak between files.
+          pool: "vmThreads",
           testTimeout,
           include: ["tests/functional/client/**/*.test.{ts,tsx}"],
           setupFiles: ["tests/functional/client/setup.ts"],

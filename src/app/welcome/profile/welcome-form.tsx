@@ -2,13 +2,13 @@
 
 import { useRouter } from "next/navigation";
 
-import { ErrorText } from "@/components/error-text";
+import { FormStatusLine } from "@/components/form-status-line";
 import { ProfileFields } from "@/components/profile-fields";
 import { Button } from "@/components/ui/button";
 import { type ProfileFormValues, useProfileForm } from "@/lib/use-profile-form";
 
-// The password field that used to live here moved to the Settings tab
-// (ChangePasswordForm), which this step reveals after a save.
+// The profile step's first tab. Saving reveals Settings, which holds the password
+// form.
 export function WelcomeForm({ initial, onSaved }: { initial: ProfileFormValues; onSaved: () => void }) {
   const router = useRouter();
   const { fields, setters, status, submit, disabled } = useProfileForm(initial);
@@ -35,7 +35,7 @@ export function WelcomeForm({ initial, onSaved }: { initial: ProfileFormValues; 
 
       {/* No success line: the settings tour's "Profile saved!" title is
           the confirmation — its overlay would hide a message here anyway. */}
-      <ErrorText className="text-base">{status.kind === "error" && status.message}</ErrorText>
+      <FormStatusLine status={status} className="text-base" />
     </form>
   );
 }

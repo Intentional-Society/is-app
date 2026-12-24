@@ -7,20 +7,19 @@ import {
 import type { User } from "@supabase/supabase-js";
 import { waitUntil } from "@vercel/functions";
 import { eq, sql } from "drizzle-orm";
-import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import { validator } from "hono/validator";
 import { log } from "next-axiom";
 
 import { appVersion, urgentReleasedAt } from "@/lib/changelog";
-import { MESSAGE_BOX_FEATURE } from "@/lib/program-features";
+import { isUuid } from "@/lib/guards";
 import { isRelationValue } from "@/lib/relation-value";
 import { flushSentry } from "@/lib/sentry-flush";
 import { toSlug } from "@/lib/slug";
 
 import { getAppSettings } from "./app-settings";
-import { type ApiVariables, isAdmin, isE2EAccount, isUuid, requireAdmin, requireAuth } from "./auth-middleware";
+import { type ApiVariables, hasAdminPowers, requireAdmin, requireAuth } from "./auth-middleware";
 import { clearAvatar, encodeAvatar, MAX_AVATAR_UPLOAD_BYTES, replaceAvatar } from "./avatars";
 import {
   type ProfileResyncReason,
@@ -30,6 +29,7 @@ import {
   syncWriteEnabled,
 } from "./buttondown-runner";
 import { db } from "./db";
+import { jsonBody, uuidParams } from "./http";
 import {
   checkInvite,
   createInvite,
@@ -46,19 +46,7 @@ import {
 import { isIvParticipant } from "./iv";
 import { ivRoutes } from "./iv/router";
 import { deleteMemberAccount, listActiveMemberEmails, listMembersAdmin, setAdminStatus } from "./members-admin";
-import {
-  createMessage,
-  deleteMessage,
-  getSettings,
-  listArchivedMessages,
-  listMessages,
-  parseArchiveUpdate,
-  parseMessageBody,
-  parseSettingsUpdate,
-  setMessageArchived,
-  updateMessage,
-  updateSettings,
-} from "./message-box";
+import { messageBoxAdminRoutes, messageBoxRoutes } from "./message-box-routes";
 import { asObject, fieldParser, isBoolean, NOT_AN_OBJECT, type Parsed } from "./parse";
 import {
   deactivateProfile,
@@ -80,12 +68,7 @@ import {
   upsertProfile,
   withSlugPermutation,
 } from "./profiles";
-import {
-  type FeatureVariables,
-  listFeaturesForAdmin,
-  requireProgramFeature,
-  setFeatureAttached,
-} from "./program-features";
+import { listFeaturesForAdmin, setFeatureAttached } from "./program-features";
 import {
   addParticipant,
   createProgram,
@@ -137,30 +120,6 @@ import {
 } from "./wishes";
 
 type ApiContext = Context<{ Variables: ApiVariables }>;
-
-// Hono's own test for a JSON media type.
-const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
-
-// The JSON body run through `parse`; a parse error answers 400. Going through
-// hono/validator also types the RPC client's `json` input. The validator hands
-// a non-JSON Content-Type an empty body without reading it, so that is a 400
-// here rather than a silent no-op.
-const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
-  validator("json", (body, c) => {
-    const mediaType = c.req.header("content-type")?.split(";")[0].trim() ?? "";
-    if (!JSON_MEDIA_TYPE.test(mediaType)) return c.json({ error: "Content-Type must be application/json" }, 400);
-    const parsed = parse(body);
-    if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
-    return parsed;
-  });
-
-// 400s unless each named path param is a UUID.
-const uuidParams =
-  (...names: string[]): MiddlewareHandler =>
-  async (c, next) => {
-    if (names.every((name) => isUuid(c.req.param(name)))) return next();
-    return c.json({ error: `${names.join(" and ")} must be ${names.length > 1 ? "UUIDs" : "a UUID"}` }, 400);
-  };
 
 // Loads the :id wish into c.get("wish"). A wish the viewer can't see (its
 // author is hidden or deactivated) is a 404, as are a malformed and an unknown id.
@@ -254,32 +213,7 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
     if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });
   })
-  .get("/programs/:id/message-box", async (c) => {
-    const programId = c.req.param("id");
-    if (!isUuid(programId)) return c.json({ error: "not_found" }, 404);
-    return c.json(await getSettings(programId));
-  })
-  .patch("/programs/:id/message-box", jsonBody(parseSettingsUpdate), async (c) => {
-    const result = await updateSettings(c.req.param("id"), c.req.valid("json"));
-    if ("error" in result) return c.json(result, 404);
-    return c.json({ ok: true });
-  })
-  .get("/programs/:id/message-box/archived", async (c) => {
-    const programId = c.req.param("id");
-    if (!isUuid(programId)) return c.json({ error: "not_found" }, 404);
-    return c.json({ messages: await listArchivedMessages(programId) });
-  })
-  .patch("/programs/:id/message-box/messages/:messageId", jsonBody(parseArchiveUpdate), async (c) => {
-    const { id, messageId } = c.req.param();
-    const result = await setMessageArchived(id, messageId, c.req.valid("json").archived);
-    if ("error" in result) return c.json(result, 404);
-    return c.json({ ok: true, changed: result.changed });
-  })
-  .delete("/programs/:id/message-box/messages/:messageId", async (c) => {
-    const result = await deleteMessage(c.req.param("id"), c.req.param("messageId"));
-    if ("error" in result) return c.json(result, 404);
-    return c.json({ ok: true });
-  })
+  .route("/programs/:id/message-box", messageBoxAdminRoutes)
   .get("/profiles/hidden", async (c) => c.json({ members: await listHiddenMembers() }))
   .patch(
     "/profiles/:id",
@@ -325,7 +259,7 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
     async (c) => {
       const result = await setAdminStatus(c.req.param("id"), c.req.valid("json").isAdmin, c.get("user").id);
       if ("error" in result) {
-        return c.json(result, ({ self_demotion: 403, last_admin: 409, not_found: 404 } as const)[result.error]);
+        return c.json(result, ({ self_demotion: 403, not_found: 404 } as const)[result.error]);
       }
       return c.json({ ok: true });
     },
@@ -352,56 +286,6 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
     if ("error" in result) return c.json(result, ({ not_found: 404, in_use: 409 } as const)[result.error]);
     return c.json({ ok: true });
   });
-
-// Mounted at /api/programs/:id/message-box; 404 for an archived program or one
-// without the feature (docs/design-programs.md, "Access rule"). Members read
-// when visibility is "members", admins always; only active participants post.
-// Moderation is in the admin routes.
-const messageBoxRoutes = new Hono<{ Variables: FeatureVariables }>()
-  .use("*", requireProgramFeature(MESSAGE_BOX_FEATURE))
-  .get("/", async (c) => {
-    const user = c.get("user");
-    const programId = c.req.param("id") ?? "";
-    // The e2e admin's password is reachable from unreviewed branch code, so it
-    // reads as a plain member here (see E2E_ADMIN_READS in auth-middleware.ts).
-    const [{ visibility, prompt }, adminFlag] = await Promise.all([getSettings(programId), isAdmin(user.id)]);
-    const admin = adminFlag && !isE2EAccount(user);
-    const canRead = visibility === "members" || admin;
-    return c.json({
-      visibility,
-      prompt,
-      canRead,
-      canPost: c.get("featureParticipant"),
-      canModerate: admin,
-      messages: canRead ? await listMessages(programId, { id: user.id, isAdmin: admin }) : [],
-    });
-  })
-  .post("/", jsonBody(parseMessageBody), async (c) => {
-    if (!c.get("featureParticipant")) return c.json({ error: "not_participant" }, 403);
-    const { id } = await createMessage({
-      programId: c.req.param("id") ?? "",
-      authorId: c.get("user").id,
-      body: c.req.valid("json").body,
-    });
-    return c.json({ id }, 201);
-  })
-  // Authors only: someone else's message is a 404, even for an admin, so its
-  // existence isn't revealed.
-  .patch("/messages/:messageId", jsonBody(parseMessageBody), async (c) => {
-    if (!c.get("featureParticipant")) return c.json({ error: "not_participant" }, 403);
-    const result = await updateMessage({
-      programId: c.req.param("id") ?? "",
-      messageId: c.req.param("messageId"),
-      authorId: c.get("user").id,
-      body: c.req.valid("json").body,
-    });
-    if ("error" in result) return c.json(result, 404);
-    return c.json({ ok: true });
-  });
-
-// A generic 404, so the admin surface isn't advertised.
-const adminOnly: MiddlewareHandler<{ Variables: ApiVariables }> = async (c, next) =>
-  (await isAdmin(c.get("user").id)) ? next() : c.json({ error: "not_found" }, 404);
 
 const parseHintBody = (body: unknown): Parsed<{ relatorId: string; relateeId: string }> => {
   const obj = asObject(body);
@@ -582,9 +466,11 @@ const api = new Hono<{ Variables: ApiVariables }>()
   .get("/invites/mine", async (c) => c.json({ invites: await getInvitesForCreator(c.get("user").id) }))
   .post("/invites/:code/revoke", async (c) => {
     const user = c.get("user");
-    // e2e-admin revokes only its own invites (see isE2EAccount).
-    const adminFlag = !isE2EAccount(user) && (await isAdmin(user.id));
-    const result = await revokeInvite({ code: c.req.param("code"), userId: user.id, isAdmin: adminFlag });
+    const result = await revokeInvite({
+      code: c.req.param("code"),
+      userId: user.id,
+      isAdmin: await hasAdminPowers(user),
+    });
     if ("error" in result) {
       return c.json(result, ({ not_found: 404, forbidden: 403, already_redeemed: 409 } as const)[result.error]);
     }
@@ -735,7 +621,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
     await deleteRelationValue({ relatorId: c.get("user").id, relateeId: c.req.param("relateeId") });
     return c.json({ ok: true });
   })
-  .post("/relations/hint", adminOnly, jsonBody(parseHintBody), async (c) => {
+  .post("/relations/hint", requireAdmin, jsonBody(parseHintBody), async (c) => {
     const result = await createRelationHint({ ...c.req.valid("json"), hintedBy: c.get("user").id });
     if ("error" in result) {
       if (result.error === "self_relating") return c.json({ error: "self_relating" }, 400);
@@ -743,7 +629,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
     }
     return c.json(result, 201);
   })
-  .delete("/relations/hint/:relatorId/:relateeId", adminOnly, uuidParams("relatorId", "relateeId"), async (c) => {
+  .delete("/relations/hint/:relatorId/:relateeId", requireAdmin, uuidParams("relatorId", "relateeId"), async (c) => {
     const result = await deleteRelationHint(c.req.param());
     if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });

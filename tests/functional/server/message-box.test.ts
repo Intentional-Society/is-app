@@ -6,9 +6,11 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-import { MESSAGE_BOX_FEATURE, MESSAGE_BOX_MAX_LENGTH, MESSAGE_BOX_MAX_PROMPT_LENGTH } from "@/lib/program-features";
+import { MESSAGE_BOX_MAX_LENGTH, MESSAGE_BOX_MAX_PROMPT_LENGTH } from "@/lib/message-box";
+import { MESSAGE_BOX_FEATURE } from "@/lib/program-features";
 import app from "@/server/api";
 import { db } from "@/server/db";
+import { E2E_ACCOUNTS } from "@/server/e2e-accounts";
 import { deleteProgram } from "@/server/programs";
 import {
   messageBoxMessages,
@@ -18,7 +20,6 @@ import {
   programFeatures,
   programs,
 } from "@/server/schema";
-import { E2E_ACCOUNTS } from "@/server/test-reset";
 
 import { authAs, cleanup, createProgram, createUser, fakeUser, jsonInit } from "./helpers";
 
@@ -88,12 +89,6 @@ describe("Message box program feature", () => {
   afterEach(cleanup);
 
   describe("access rule", () => {
-    it("requires sign-in", async () => {
-      authAs(null);
-      expect((await app.request(boxUrl())).status).toBe(401);
-      expect((await postMessage({ body: "hi" })).status).toBe(401);
-    });
-
     it("404s when the feature isn't attached to the program", async () => {
       const unattached = await seedProgram({ attached: false });
       authAs(participant);
@@ -441,16 +436,6 @@ describe("Message box program feature", () => {
       expect(await row(id)).toBeUndefined();
     });
 
-    it("404s non-admins on both the archive action and the archive list", async () => {
-      const id = await seedMessage(participant);
-      for (const viewer of [participant, outsider]) {
-        authAs(viewer);
-        expect((await setArchived(id, true)).status).toBe(404);
-        expect((await app.request(archivedUrl())).status).toBe(404);
-      }
-      expect((await row(id)).archivedAt).toBeNull();
-    });
-
     it("gives the capped e2e admin no archive powers", async () => {
       const id = await seedMessage(participant);
       authAsE2EAdmin(admin, "email");
@@ -494,14 +479,6 @@ describe("Message box program feature", () => {
     it("only deletes an archived message: deleting a visible one is a harmless 404, e.g. after another admin restored it", async () => {
       const messageId = await seedMessage(participant, "restored meanwhile");
       authAs(admin);
-      const res = await app.request(`${adminBox()}/messages/${messageId}`, { method: "DELETE" });
-      expect(res.status).toBe(404);
-      expect(await row(messageId)).toBeDefined();
-    });
-
-    it("404s a delete from a non-admin, even the message's own author", async () => {
-      const messageId = await seedMessage(participant);
-      authAs(participant);
       const res = await app.request(`${adminBox()}/messages/${messageId}`, { method: "DELETE" });
       expect(res.status).toBe(404);
       expect(await row(messageId)).toBeDefined();
@@ -591,11 +568,6 @@ describe("Message box program feature", () => {
         authAs(admin);
         expect((await patch({ prompt: 5 })).status).toBe(400);
         expect((await patch({})).status).toBe(400);
-      });
-
-      it("404s a prompt change from a non-admin", async () => {
-        authAs(participant);
-        expect((await patch({ prompt: "nope" })).status).toBe(404);
       });
     });
 

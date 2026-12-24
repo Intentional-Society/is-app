@@ -5,28 +5,41 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { ivTreasuryKey } from "@/app/iv/query-keys";
+import { HelperText } from "@/components/helper-text";
+import { IVPage } from "@/components/iv/iv-page";
+import { Stat } from "@/components/iv/stat";
 import { LocalTime } from "@/components/local-time";
-import { Button } from "@/components/ui/button";
+import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
-import type { IVAdminMemberRow, IVEntitySummary, IVTreasurySummary, IVViewerTier } from "@/lib/iv/types";
+import { formatMoney } from "@/lib/iv/money";
+import type {
+  IVAdminMemberRow,
+  IVCustodialAccountSummary,
+  IVEntitySummary,
+  IVFundFlowSummary,
+  IVTreasurySummary,
+  IVViewerTier,
+} from "@/lib/iv/types";
+import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 import { IVAdminPanel } from "./iv-admin-panel";
 import { RecordTransactionDialog } from "./record-transaction-dialog";
-import { type CustodialAccountSummary, type FundFlowSummary, TreasuryFlowBreakdown } from "./treasury-flow-breakdown";
+import { TreasuryFlowBreakdown } from "./treasury-flow-breakdown";
 
 export type InitialTreasuryPayload = {
   viewer: { tier: IVViewerTier; isParticipant: boolean; isIVAdmin: boolean };
   treasury: IVTreasurySummary;
-  custodialAccounts: CustodialAccountSummary[];
-  fundFlows: FundFlowSummary[];
+  custodialAccounts: IVCustodialAccountSummary[];
+  fundFlows: IVFundFlowSummary[];
   canRecordTransactions: boolean;
 };
 
-const formatCurrency = (value: number | string, currency = "USD") =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency }).format(Number(value));
-
-const memberHref = (slugOrId: string): `/members/${string}` => `/members/${slugOrId}`;
+const formatCurrency = (value: number | string, currency?: string) =>
+  formatMoney(Number(value), currency, { cents: true });
 
 export function SystemClient({
   initialTreasuryData,
@@ -48,51 +61,37 @@ export function SystemClient({
   const { viewer, treasury, custodialAccounts, fundFlows, canRecordTransactions } = data;
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">IV System & Dual-Layer Treasury</h1>
-          <p className="text-sm text-muted-foreground">
-            Separates physical bank/fiscal-sponsor custody from conceptual fund earmarks.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+    <IVPage
+      title={<>IV System & Dual-Layer Treasury</>}
+      subtitle="Separates physical bank/fiscal-sponsor custody from conceptual fund earmarks."
+      actions={
+        <>
           {canRecordTransactions ? (
             <RecordTransactionDialog entities={initialEntities} onSuccess={() => router.refresh()} />
           ) : null}
-          <Button
-            variant="primary"
-            nativeButton={false}
-            render={<a href="/api/iv/treasury/export.csv" download="iv-treasury-ledger.csv" />}
-          >
+          <a href="/api/iv/treasury/export.csv" download="iv-treasury-ledger.csv" className={buttonVariants()}>
             Export Ledger CSV
-          </Button>
-        </div>
-      </div>
-
+          </a>
+        </>
+      }
+    >
       <section className="grid gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Physical Cash Balance</p>
-          <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.physicalBalance)}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Donor Inflows</p>
-          <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.totalInflows)}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Conceptual Allocations</p>
-          <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.totalConceptualAllocated)}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Disbursed</p>
-          <p className="mt-1 text-2xl font-semibold">{formatCurrency(treasury.totalDisbursed)}</p>
-          {treasury.totalReturned > 0 ? (
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Returned unspent: {formatCurrency(treasury.totalReturned)}
-            </p>
-          ) : null}
-        </div>
+        <Card className="p-4">
+          <Stat label="Physical Cash Balance" value={formatCurrency(treasury.physicalBalance)} />
+        </Card>
+        <Card className="p-4">
+          <Stat label="Donor Inflows" value={formatCurrency(treasury.totalInflows)} />
+        </Card>
+        <Card className="p-4">
+          <Stat label="Conceptual Allocations" value={formatCurrency(treasury.totalConceptualAllocated)} />
+        </Card>
+        <Card className="p-4">
+          <Stat
+            label="Disbursed"
+            value={formatCurrency(treasury.totalDisbursed)}
+            note={treasury.totalReturned > 0 && `Returned unspent: ${formatCurrency(treasury.totalReturned)}`}
+          />
+        </Card>
       </section>
 
       <TreasuryFlowBreakdown
@@ -103,10 +102,10 @@ export function SystemClient({
         fundFlows={fundFlows}
       />
 
-      <section className="rounded-xl border border-border bg-card p-5">
-        <h2 className="mb-3 text-lg font-semibold">Ledger Entries ({treasury.transactions.length})</h2>
+      <Card as="section">
+        <SectionHeading className="mb-3">Ledger Entries ({treasury.transactions.length})</SectionHeading>
         {treasury.transactions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No treasury entries recorded yet.</p>
+          <HelperText>No treasury entries recorded yet.</HelperText>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -125,13 +124,11 @@ export function SystemClient({
                 {treasury.transactions.map((tx) => (
                   <tr key={tx.id}>
                     <td className="py-2.5 pr-3 text-xs text-muted-foreground">
-                      <LocalTime iso={tx.occurredAt} />
+                      <LocalTime iso={tx.occurredAt} day />
                     </td>
                     <td className="py-2.5 pr-3 capitalize">{tx.transactionType.replaceAll("_", " ")}</td>
                     <td className="py-2.5 pr-3">
-                      <span className="rounded-full border border-border px-2 py-0.5 text-xs">
-                        {tx.isPhysicalMovement ? "Physical" : "Conceptual"}
-                      </span>
+                      <Badge variant="pill">{tx.isPhysicalMovement ? "Physical" : "Conceptual"}</Badge>
                     </td>
                     <td className="py-2.5 pr-3 font-mono">{formatCurrency(tx.amount, tx.currency)}</td>
                     <td className="py-2.5 pr-3 text-xs text-muted-foreground">
@@ -140,7 +137,7 @@ export function SystemClient({
                     </td>
                     <td className="py-2.5 pr-3 text-xs text-muted-foreground">
                       {tx.steward ? (
-                        <Link href={memberHref(tx.steward.slug ?? tx.steward.id)} className="hover:underline">
+                        <Link href={memberHref(tx.steward)} className="hover:underline">
                           {tx.steward.displayName ?? tx.steward.slug ?? "Member"}
                         </Link>
                       ) : (
@@ -154,11 +151,11 @@ export function SystemClient({
             </table>
           </div>
         )}
-      </section>
+      </Card>
 
       {viewer.isIVAdmin ? (
         <IVAdminPanel initialMembers={initialAdminMembers ?? []} onAfterWidgetInjection={() => router.refresh()} />
       ) : null}
-    </main>
+    </IVPage>
   );
 }

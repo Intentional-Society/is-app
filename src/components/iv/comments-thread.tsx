@@ -5,11 +5,18 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { ConfirmButton } from "@/components/confirm-button";
+import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import type { IVCommentItem, IVCommentTargetType } from "@/lib/iv/types";
+import { memberHref } from "@/lib/member-href";
+import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 
 export function CommentsThread({
@@ -51,72 +58,70 @@ export function CommentsThread({
         }),
         "iv/comments",
       ),
-    onSuccess: () => {
-      setBody("");
-      setReplyBody("");
-      setReplyTo(null);
+    onSuccess: (_data, { parentCommentId }) => {
+      if (parentCommentId) {
+        setReplyBody("");
+        setReplyTo(null);
+      } else {
+        setBody("");
+      }
       void queryClient.invalidateQueries({ queryKey });
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) =>
-      readJson(await apiClient.api.iv.comments[":id"].$delete({ param: { id } }), "iv/comments"),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey });
-    },
+      readJson(await apiClient.api.iv.comments[":id"].$delete({ param: { id } }), "Couldn't delete the comment."),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   });
 
   const comments: IVCommentItem[] = data?.comments ?? [];
   const canComment = data?.canComment ?? false;
 
-  const topLevel = comments.filter((c) => !c.parentCommentId);
-  const repliesByParent = new Map<string, IVCommentItem[]>();
-  for (const c of comments) {
-    if (!c.parentCommentId) continue;
-    const list = repliesByParent.get(c.parentCommentId) ?? [];
-    list.push(c);
-    repliesByParent.set(c.parentCommentId, list);
-  }
+  // A reply whose parent the viewer can't see stands on its own, and takes no
+  // replies: threads are two levels deep.
+  const visibleIds = new Set(comments.map((c) => c.id));
+  const parentOf = (c: IVCommentItem) =>
+    c.parentCommentId && visibleIds.has(c.parentCommentId) ? c.parentCommentId : null;
+  const repliesByParent = Map.groupBy(comments, parentOf);
+  const topLevel = repliesByParent.get(null) ?? [];
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
+    <Card as="section" className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-base font-semibold text-card-foreground">{heading}</h3>
-        <span className="text-xs text-muted-foreground">{comments.length} comments</span>
+        <SectionHeading as="h3" variant="card">
+          {heading}
+        </SectionHeading>
+        <HelperText as="span" size="xs">
+          {plural(comments.length, "comment")}
+        </HelperText>
       </div>
 
+      <ErrorText>{deleteMutation.error?.message}</ErrorText>
       {isPending ? (
-        <p className="text-sm text-muted-foreground">Loading discussion…</p>
-      ) : isError ? (
-        <p className="text-sm text-destructive">Could not load comments.</p>
+        <HelperText>Loading discussion…</HelperText>
+      ) : isError && !data ? (
+        <ErrorText>Could not load comments.</ErrorText>
       ) : topLevel.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No comments yet.</p>
+        <HelperText>No comments yet.</HelperText>
       ) : (
         <ul className="flex flex-col gap-3">
           {topLevel.map((comment) => {
             const replies = repliesByParent.get(comment.id) ?? [];
             return (
-              <li key={comment.id} className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
+              <Card as="li" tone="inset" key={comment.id} className="flex flex-col gap-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Avatar
-                      name={comment.author.displayName}
-                      url={comment.author.avatarUrl}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-                    />
-                    <Link
-                      href={`/members/${comment.author.slug ?? comment.author.id}`}
-                      className="text-xs font-semibold hover:underline"
-                    >
+                    <Avatar name={comment.author.displayName} url={comment.author.avatarUrl} size="6" />
+                    <Link href={memberHref(comment.author)} className="text-xs font-semibold hover:underline">
                       {comment.author.displayName ?? "IS Member"}
                     </Link>
-                    <span className="text-xs text-muted-foreground">
+                    <HelperText as="span" size="xs">
                       <LocalTime iso={comment.createdAt} withTime />
-                    </span>
+                    </HelperText>
                   </div>
                   <div className="flex items-center gap-2">
-                    {canComment ? (
+                    {canComment && !comment.parentCommentId ? (
                       <Button
                         type="button"
                         variant="ghost"
@@ -130,15 +135,16 @@ export function CommentsThread({
                       </Button>
                     ) : null}
                     {comment.canDelete ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
+                      <ConfirmButton
+                        label="Delete"
+                        confirmLabel={replies.length > 0 ? "Delete with its replies" : "Confirm delete"}
+                        pendingLabel="Deleting…"
+                        pending={deleteMutation.isPending}
+                        onConfirm={() => deleteMutation.mutateAsync(comment.id)}
                         size="xs"
-                        disabled={deleteMutation.isPending}
-                        onClick={() => deleteMutation.mutate(comment.id)}
-                      >
-                        Delete
-                      </Button>
+                        triggerVariant="ghost"
+                        cancelVariant="ghost"
+                      />
                     ) : null}
                   </div>
                 </div>
@@ -152,20 +158,21 @@ export function CommentsThread({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold">{reply.author.displayName ?? "IS Member"}</span>
-                            <span className="text-xs text-muted-foreground">
+                            <HelperText as="span" size="xs">
                               <LocalTime iso={reply.createdAt} withTime />
-                            </span>
+                            </HelperText>
                           </div>
                           {reply.canDelete ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
+                            <ConfirmButton
+                              label="Delete"
+                              confirmLabel="Confirm delete"
+                              pendingLabel="Deleting…"
+                              pending={deleteMutation.isPending}
+                              onConfirm={() => deleteMutation.mutateAsync(reply.id)}
                               size="xs"
-                              disabled={deleteMutation.isPending}
-                              onClick={() => deleteMutation.mutate(reply.id)}
-                            >
-                              Delete
-                            </Button>
+                              triggerVariant="ghost"
+                              cancelVariant="ghost"
+                            />
                           ) : null}
                         </div>
                         <p className="whitespace-pre-wrap text-sm text-foreground">{reply.body}</p>
@@ -199,7 +206,7 @@ export function CommentsThread({
                     </div>
                   </form>
                 ) : null}
-              </li>
+              </Card>
             );
           })}
         </ul>
@@ -221,7 +228,7 @@ export function CommentsThread({
             placeholder="Share a question, feedback, or update…"
           />
           {postMutation.isError ? (
-            <p className="text-xs text-destructive">Failed to post comment. Please try again.</p>
+            <ErrorText className="text-xs">Failed to post comment. Please try again.</ErrorText>
           ) : null}
           <div className="flex justify-end">
             <Button type="submit" variant="secondary" size="sm" disabled={postMutation.isPending || !body.trim()}>
@@ -230,6 +237,6 @@ export function CommentsThread({
           </div>
         </form>
       ) : null}
-    </section>
+    </Card>
   );
 }

@@ -1,8 +1,10 @@
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
 import { and, asc, desc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 
-import { isUuid } from "./auth-middleware";
+import { isUuid } from "@/lib/guards";
+
 import { attachAvatarUrls } from "./avatars";
+import { isCurrentMembership, isParticipantOf } from "./conditions";
 import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { listAttachedFeatureKeys, programExists } from "./program-features";
@@ -36,10 +38,6 @@ export const autoSubscribeNewMember = async (userId: string): Promise<void> => {
     .values(rows.map((r) => ({ profileId: userId, programId: r.id })))
     .onConflictDoNothing();
 };
-
-// "Member" means currently joined (left_at IS NULL). Left rows are kept so a
-// rejoin preserves the first assigned_at, but they count nowhere.
-const isCurrent = isNull(profilePrograms.leftAt);
 
 const programColumns = {
   id: programs.id,
@@ -93,7 +91,7 @@ export const listPrograms = async (userId: string) => {
                 profilePrograms.programId,
                 rows.map((r) => r.id),
               ),
-              isCurrent,
+              isCurrentMembership,
             ),
           )
           .orderBy(desc(profilePrograms.assignedAt))
@@ -125,7 +123,7 @@ const listParticipants = async (programId: string) => {
     })
     .from(profilePrograms)
     .innerJoin(profiles, eq(profiles.id, profilePrograms.profileId))
-    .where(and(eq(profilePrograms.programId, programId), isCurrent))
+    .where(isParticipantOf(programId))
     .orderBy(asc(profiles.displayName));
   return (await attachAvatarUrls(rows)).map((r) => ({ ...r, assignedAt: r.assignedAt.toISOString() }));
 };
@@ -155,7 +153,7 @@ const setMembershipEnded = async (profileId: string, programId: string): Promise
   const result = await db
     .update(profilePrograms)
     .set({ leftAt: sql`now()` })
-    .where(and(eq(profilePrograms.profileId, profileId), eq(profilePrograms.programId, programId), isCurrent))
+    .where(and(eq(profilePrograms.profileId, profileId), isParticipantOf(programId)))
     .returning({ profileId: profilePrograms.profileId });
   return result.length > 0;
 };
@@ -388,12 +386,7 @@ export const deleteProgram = async (
     .where(
       and(
         eq(programs.id, programId),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(profilePrograms)
-            .where(and(eq(profilePrograms.programId, programId), isCurrent)),
-        ),
+        notExists(db.select({ one: sql`1` }).from(profilePrograms).where(isParticipantOf(programId))),
       ),
     )
     .returning({ id: programs.id });

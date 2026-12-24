@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -17,6 +16,8 @@ import { ProgramSlugDetail } from "@/app/programs/[slug]/program-slug-detail";
 import { programQueryKey } from "@/app/programs/[slug]/query-keys";
 import { apiClient } from "@/lib/api";
 
+import { renderWithQuery, reply, testQueryClient } from "./helpers";
+
 const $get = vi.mocked(apiClient.api.programs["by-slug"][":slug"].$get);
 const $leave = vi.mocked(apiClient.api.programs[":id"].leave.$post);
 const $join = vi.mocked(apiClient.api.programs[":id"].join.$post);
@@ -33,23 +34,18 @@ const program = (joined: boolean) => ({
   joinedAt: joined ? "2026-01-01T00:00:00.000Z" : null,
   members: [],
 });
-const getResponse = (joined: boolean) =>
-  ({ ok: true, status: 200, json: async () => ({ program: program(joined) }) }) as never;
+const getResponse = (joined: boolean) => reply({ program: program(joined) });
 
 const renderDetail = (joined = true) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = testQueryClient();
   queryClient.setQueryData(programQueryKey("book-club"), program(joined));
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ProgramSlugDetail slug="book-club" />
-    </QueryClientProvider>,
-  );
+  return renderWithQuery(<ProgramSlugDetail slug="book-club" />, queryClient);
 };
 
 describe("ProgramSlugDetail leave confirmation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    $leave.mockResolvedValue({ ok: true, json: async () => ({}) } as never);
+    $leave.mockResolvedValue(reply());
   });
 
   it("does not leave on the first click, and Cancel backs out", () => {
@@ -78,7 +74,7 @@ describe("ProgramSlugDetail leave confirmation", () => {
   });
 
   it("shows the error and returns to the Leave button when leaving fails", async () => {
-    $leave.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+    $leave.mockResolvedValue(reply({}, 500));
     renderDetail();
     fireEvent.click(screen.getByRole("button", { name: "Leave program" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, leave program" }));
@@ -86,7 +82,7 @@ describe("ProgramSlugDetail leave confirmation", () => {
     expect(await screen.findByRole("button", { name: "Leave program" })).toBeEnabled();
   });
   it("refetches after a failed leave, so a stale page corrects itself", async () => {
-    $leave.mockResolvedValue({ ok: false, status: 409, json: async () => ({}) } as never);
+    $leave.mockResolvedValue(reply({}, 409));
     $get.mockResolvedValue(getResponse(false));
     renderDetail();
     fireEvent.click(screen.getByRole("button", { name: "Leave program" }));
@@ -96,8 +92,8 @@ describe("ProgramSlugDetail leave confirmation", () => {
   });
 
   it("shows the latest action's error, not a stale one from the other action", async () => {
-    $join.mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: "already_joined" }) } as never);
-    $leave.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+    $join.mockResolvedValue(reply({ error: "already_joined" }, 409));
+    $leave.mockResolvedValue(reply({}, 500));
     // After the failed join, the refetch shows the user as joined.
     $get.mockResolvedValue(getResponse(true));
     renderDetail(false);
@@ -112,7 +108,7 @@ describe("ProgramSlugDetail leave confirmation", () => {
     expect(screen.queryByText("You've already joined this program.")).not.toBeInTheDocument();
   });
   it("shows a failed leave at once and holds the buttons until the refetch lands", async () => {
-    $leave.mockResolvedValue({ ok: false, status: 409, json: async () => ({}) } as never);
+    $leave.mockResolvedValue(reply({}, 409));
     let finishRefetch: (value: never) => void = () => {};
     $get.mockReturnValue(new Promise<never>((resolve) => (finishRefetch = resolve)));
     renderDetail();

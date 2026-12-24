@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,7 +20,7 @@ import {
   profilePrograms,
 } from "@/server/schema";
 
-import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("IV meetings & decision logs API", () => {
@@ -30,8 +29,6 @@ describe("IV meetings & decision logs API", () => {
   let ivOtherMemberUser: string;
   let nonParticipantUser: string;
   let ivProgramId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "IV Admin" });
@@ -345,6 +342,54 @@ describe("IV meetings & decision logs API", () => {
     const republished = ((await republishRes.json()) as { document: { id: string; markdownContent: string } }).document;
     expect(republished.id).toBe(published.id);
     expect(republished.markdownContent).toContain("Updated summary.");
+  });
+
+  it("publishes beside a document someone else made about the meeting", async () => {
+    authAs(ivHostUser);
+    const event = await createEvent({ title: "Budget sync", minutesMarkdown: "We agreed." });
+    authAs(ivOtherMemberUser);
+    const made = await app.request(
+      "/api/iv/commons",
+      jsonInit("POST", { title: "My notes", docType: "meeting_summary", eventId: event.id, markdownContent: "Mine" }),
+    );
+    const { document: notes } = (await made.json()) as { document: { slug: string } };
+
+    authAs(ivHostUser);
+    await app.request(`/api/iv/meetings/events/${event.id}/publish-to-commons`, jsonInit("POST", {}));
+    const after = await app.request(`/api/iv/commons/${notes.slug}`);
+    expect(((await after.json()) as { document: { markdownContent: string } }).document.markdownContent).toBe("Mine");
+  });
+
+  it("publishes the description when the minutes are empty", async () => {
+    authAs(ivHostUser);
+    const event = await createEvent({ title: "Short sync", description: "Agenda: budgets", minutesMarkdown: "" });
+    const res = await app.request(`/api/iv/meetings/events/${event.id}/publish-to-commons`, jsonInit("POST", {}));
+    expect(res.status).toBe(200);
+    const { document } = (await res.json()) as { document: { markdownContent: string } };
+    expect(document.markdownContent).toBe("Agenda: budgets");
+  });
+
+  it("keeps a space, and a decision tagged with it, to the space's members when asked to", async () => {
+    authAs(ivHostUser);
+    // Naming no space means the new one itself, and for a decision the tagged ones.
+    const access = { audience: "entities" };
+    const created = await app.request("/api/iv/ventures", jsonInit("POST", { title: "Closed Circle", access }));
+    expect(created.status).toBe(201);
+    const { entity } = (await created.json()) as { entity: { id: string; slug: string } };
+    const logged = await app.request(
+      "/api/iv/meetings/decisions",
+      jsonInit("POST", { summary: "Between us", taggedEntityIds: [entity.id], access }),
+    );
+    expect(logged.status).toBe(201);
+
+    const seenBy = async (user: string) => {
+      authAs(user);
+      const page = await app.request(`/api/iv/entities/${entity.slug}`);
+      const list = (await (await app.request("/api/iv/meetings")).json()) as { decisions: { summary: string }[] };
+      return [page.status, list.decisions.some((d) => d.summary === "Between us")];
+    };
+    expect(await seenBy(ivHostUser)).toEqual([200, true]);
+    expect(await seenBy(ivOtherMemberUser)).toEqual([404, false]);
   });
 
   it("logs decisions and surfaces them on GET /api/iv/entities/:slug", async () => {

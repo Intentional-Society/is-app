@@ -7,6 +7,7 @@ import { db } from "@/server/db";
 import {
   getProfileForMember,
   getProfileForSelf,
+  listCurrentIntentions,
   listHiddenMembers,
   listMembers,
   setProfileHidden,
@@ -15,7 +16,15 @@ import {
 } from "@/server/profiles";
 import { profiles } from "@/server/schema";
 
-import { cleanup, createUser, deleteUserAndProfile, fakeUser, insertAuthUser } from "./helpers";
+import {
+  cleanup,
+  createUser,
+  deleteUsersAndProfiles,
+  failedQuery,
+  fakeUser,
+  insertAuthUser,
+  insertUserAndProfile,
+} from "./helpers";
 
 // Unique per run, as in api-me.test.ts.
 const TEST_DISPLAY_NAME = `Test User ${randomUUID().slice(0, 8)}z`;
@@ -35,7 +44,7 @@ describe("upsertProfile", () => {
     await insertAuthUser(testUserId);
   });
 
-  afterEach(() => deleteUserAndProfile(testUserId));
+  afterEach(() => deleteUsersAndProfiles(testUserId));
 
   it("is idempotent, reporting created=true on the first call only", async () => {
     expect(await upsertProfile(signingIn())).toEqual({ created: true });
@@ -69,9 +78,7 @@ describe("withSlugPermutation", () => {
   const fakeWrite = (taken: string[], calls: (string | null)[]) => async (slug: string | null) => {
     calls.push(slug);
     if (slug !== null && taken.includes(slug)) {
-      throw Object.assign(new Error("duplicate key"), {
-        cause: { code: "23505", constraint_name: "profiles_slug_unique" },
-      });
+      throw failedQuery({ code: "23505", constraint_name: "profiles_slug_unique" });
     }
     return slug;
   };
@@ -80,6 +87,12 @@ describe("withSlugPermutation", () => {
     // Permuting "" would make "-2" the member's whole URL.
     const calls: (string | null)[] = [];
     expect(await withSlugPermutation("", fakeWrite([], calls))).toBeNull();
+    expect(calls).toEqual([null]);
+  });
+
+  it("writes a null slug when the name looks like a member ID", async () => {
+    const calls: (string | null)[] = [];
+    expect(await withSlugPermutation(randomUUID(), fakeWrite([], calls))).toBeNull();
     expect(calls).toEqual([null]);
   });
 
@@ -164,6 +177,16 @@ describe("profile views", () => {
     );
     expect(await getProfileForMember(randomUUID())).toBeNull();
   });
+
+  it("getProfileForMember reads a UUID as an id, never as another member's slug", async () => {
+    const id = randomUUID();
+    // First, so an unordered query that matched both would find it.
+    await createUser({ displayName: "Squatter", slug: id });
+    await insertUserAndProfile(id, { displayName: "Real Owner" });
+    const found = await getProfileForMember(id);
+    await deleteUsersAndProfiles(id);
+    expect(found?.displayName).toBe("Real Owner");
+  });
 });
 
 describe("profiles.hidden", () => {
@@ -199,6 +222,30 @@ describe("profiles.hidden", () => {
     expect(await setProfileHidden({ profileId: visibleId, hidden: false })).toEqual({ ok: true });
     expect(await getProfileForMember(visibleId)).not.toBeNull();
     expect(await setProfileHidden({ profileId: randomUUID(), hidden: true })).toEqual({ error: "not_found" });
+  });
+});
+
+describe("current intentions", () => {
+  it("lists members with an intention, freshest first, leaving out hidden and deactivated ones", async () => {
+    const intention = (hoursAgo: number, opts = {}) =>
+      createUser({
+        displayName: "Intender",
+        currentIntention: "Listen more",
+        intentionUpdatedAt: new Date(Date.now() - hoursAgo * 60 * 60 * 1000),
+        ...opts,
+      });
+    const older = await intention(2);
+    const newer = await intention(1);
+    const excluded = [
+      await intention(1, { hidden: true }),
+      await intention(1, { deactivatedAt: new Date() }),
+      await intention(1, { currentIntention: "  " }),
+    ];
+
+    const ids = (await listCurrentIntentions()).map((i) => i.id);
+    expect(ids.indexOf(newer)).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf(newer)).toBeLessThan(ids.indexOf(older));
+    for (const id of excluded) expect(ids).not.toContain(id);
   });
 });
 

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { apiClient } from "@/lib/api";
 import { markdownHasContent } from "@/lib/markdown";
 import { readJson } from "@/lib/read-json";
+import { useFormStatus } from "@/lib/use-form-status";
 
 export type ProfileFormValues = {
   displayName: string;
@@ -15,9 +16,6 @@ export type ProfileFormValues = {
   currentIntention: string;
 };
 
-export type ProfileFormStatus =
-  { kind: "idle" } | { kind: "submitting" } | { kind: "success" } | { kind: "error"; message: string };
-
 export function useProfileForm(initial: ProfileFormValues) {
   const [displayName, setDisplayName] = useState(initial.displayName);
   const [bio, setBio] = useState(initial.bio);
@@ -25,18 +23,17 @@ export function useProfileForm(initial: ProfileFormValues) {
   const [location, setLocation] = useState(initial.location);
   const [supplementaryInfo, setSupplementaryInfo] = useState(initial.supplementaryInfo);
   const [currentIntention, setCurrentIntention] = useState(initial.currentIntention);
-  const [status, setStatus] = useState<ProfileFormStatus>({ kind: "idle" });
+  const { status, submitting, run, fail } = useFormStatus();
 
   const submit = async (): Promise<boolean> => {
     // Bio is the one required prose field. The editor is a WYSIWYG surface with
     // no native `required`, and a cleared editor can still hold whitespace or
     // empty markup — so gate on the rendered output, not the raw string length.
     if (!markdownHasContent(bio)) {
-      setStatus({ kind: "error", message: "Bio is required." });
+      fail("Bio is required.");
       return false;
     }
-    setStatus({ kind: "submitting" });
-    try {
+    return run(async () => {
       const keywords = keywordsText
         .split(",")
         .map((k) => k.trim())
@@ -53,15 +50,7 @@ export function useProfileForm(initial: ProfileFormValues) {
         },
       });
       await readJson(res, "Failed to save profile.");
-      setStatus({ kind: "success" });
-      return true;
-    } catch (err) {
-      setStatus({
-        kind: "error",
-        message: err instanceof Error ? err.message : "Unexpected error while saving.",
-      });
-      return false;
-    }
+    });
   };
 
   return {
@@ -75,8 +64,7 @@ export function useProfileForm(initial: ProfileFormValues) {
       setCurrentIntention,
     },
     status,
-    setStatus,
     submit,
-    disabled: status.kind === "submitting",
+    disabled: submitting,
   };
 }

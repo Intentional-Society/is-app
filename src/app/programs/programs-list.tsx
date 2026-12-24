@@ -1,22 +1,25 @@
 "use client";
 
 import type { UrlObject } from "node:url";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { MarkdownInline } from "@/components/markdown";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { Program } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
+import { plural } from "@/lib/plural";
+import { readJson } from "@/lib/read-json";
 import { useIdSet } from "@/lib/use-id-set";
 
 import { joinProgram, leaveProgram } from "./membership";
-
-type ListState = { kind: "loading" } | { kind: "loaded"; programs: Program[] } | { kind: "error"; message: string };
 
 function ProgramCard({
   program,
@@ -53,19 +56,19 @@ function ProgramCard({
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           {statusBlip}
-          <h2 className="text-lg font-semibold">
+          <SectionHeading>
             <Link
               href={{ pathname: `/programs/${program.slug}` } satisfies UrlObject}
               className="hover:underline focus-visible:underline"
             >
               {program.name}
             </Link>
-          </h2>
+          </SectionHeading>
         </div>
-        <p className="text-xs text-muted-foreground">
-          {program.memberCount} {program.memberCount === 1 ? "member" : "members"}
+        <HelperText size="xs">
+          {plural(program.memberCount, "member")}
           {program.joined && program.joinedAt && <> · Joined {formatDate(program.joinedAt)}</>}
-        </p>
+        </HelperText>
       </div>
 
       {cardText && (
@@ -89,12 +92,15 @@ function ProgramCard({
                   name={member.displayName}
                   url={member.avatarUrl}
                   sizes="28px"
-                  className="flex h-full w-full items-center justify-center overflow-hidden rounded-full text-[10px] font-semibold text-muted-foreground"
+                  size="6"
+                  className="size-full bg-transparent"
                 />
               </div>
             ))}
             {program.memberCount > 5 && (
-              <span className="ml-1 text-xs text-muted-foreground">+{program.memberCount - 5}</span>
+              <HelperText as="span" size="xs" className="ml-1">
+                +{program.memberCount - 5}
+              </HelperText>
             )}
           </div>
         )}
@@ -142,61 +148,21 @@ function ProgramCard({
   );
 }
 
-async function fetchPrograms(): Promise<ListState> {
-  try {
-    const res = await apiClient.api.programs.$get();
-    if (!res.ok) return { kind: "error", message: `Failed to load programs (${res.status}).` };
-    const body = await res.json();
-    return { kind: "loaded", programs: body.programs };
-  } catch {
-    return { kind: "error", message: "Network error loading programs." };
-  }
-}
-function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div className="flex items-center gap-3">
-      <ErrorText>{message}</ErrorText>
-      <Button type="button" size="sm" onClick={onRetry}>
-        Retry
-      </Button>
-    </div>
-  );
-}
 export function ProgramsList() {
-  const [state, setState] = useState<ListState>({ kind: "loading" });
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: ["programs", "list"],
+    queryFn: async () => (await readJson(await apiClient.api.programs.$get(), "Failed to load programs.")).programs,
+    // The error has its own Retry button.
+    retry: false,
+  });
   // Programs with a join or leave in flight, tracked per card so one card's
   // action never unlocks another card that is still mid-request.
   const [pendingIds, setPending] = useIdSet();
   const [actionError, setActionError] = useState<string | null>(null);
-  // Why the last fetch failed, until a later one succeeds.
-  const [loadError, setLoadError] = useState<string | null>(null);
-  // Only the newest fetch may set state. A join or leave on another card can
-  // start a second fetch before the first returns, and a slow older response
-  // landing last would otherwise roll the list back to a stale snapshot.
-  const latestRequest = useRef<Promise<void>>(Promise.resolve());
-  const reload = useCallback(async () => {
-    const request: Promise<void> = fetchPrograms().then((next) => {
-      if (request !== latestRequest.current) return;
-      setLoadError(next.kind === "error" ? next.message : null);
-      // Once programs have loaded, a failed refetch must not replace them: a
-      // dropped connection would wipe the list along with the message explaining
-      // it. Keep the last good programs; `loadError` reports the failure.
-      setState((prev) => (next.kind === "error" && prev.kind === "loaded" ? prev : next));
-    });
-    latestRequest.current = request;
-    // A superseded fetch changes nothing, so its caller must wait for the
-    // newest one: the data that reflects its action is in that response.
-    let waited: Promise<void>;
-    do {
-      waited = latestRequest.current;
-      await waited;
-    } while (waited !== latestRequest.current);
-  }, []);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-  // Join and leave hold their pending id until `reload` resolves, so a card
-  // never re-enables its button over membership data the action just made stale.
+
+  // A card stays pending until the list reflects its action. If another card's
+  // action supersedes this one's refetch, the wait carries on to the newer one.
   const act = async (programId: string, action: (id: string) => Promise<unknown>) => {
     setPending(programId, true);
     setActionError(null);
@@ -206,30 +172,38 @@ export function ProgramsList() {
       setActionError((err as Error).message);
     } finally {
       // Whatever happened to the request, the server's state may have changed.
-      await reload();
+      await queryClient.invalidateQueries({ queryKey: ["programs"] });
       setPending(programId, false);
     }
   };
 
-  if (state.kind === "loading") return <p className="text-sm text-muted-foreground">Loading programs…</p>;
-  if (state.kind === "error") return <LoadError message={state.message} onRetry={() => void reload()} />;
-  if (state.programs.length === 0) return <p className="text-sm text-muted-foreground">No programs available yet.</p>;
+  if (query.isPending) return <HelperText>Loading programs…</HelperText>;
 
   return (
     <div className="flex w-full max-w-5xl flex-col gap-4">
       <ErrorText>{actionError}</ErrorText>
-      {loadError && <LoadError message={loadError} onRetry={() => void reload()} />}
-      <ul className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {state.programs.map((program) => (
-          <ProgramCard
-            key={program.id}
-            program={program}
-            onJoin={(id) => act(id, joinProgram)}
-            onLeave={(id) => act(id, leaveProgram)}
-            pending={pendingIds.has(program.id)}
-          />
-        ))}
-      </ul>
+      {query.isError && (
+        <div className="flex items-center gap-3">
+          <ErrorText>{query.error.message}</ErrorText>
+          <Button type="button" size="sm" onClick={() => void query.refetch()}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {query.data?.length === 0 && <HelperText>No programs available yet.</HelperText>}
+      {query.data && (
+        <ul className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {query.data.map((program) => (
+            <ProgramCard
+              key={program.id}
+              program={program}
+              onJoin={(id) => act(id, joinProgram)}
+              onLeave={(id) => act(id, leaveProgram)}
+              pending={pendingIds.has(program.id)}
+            />
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

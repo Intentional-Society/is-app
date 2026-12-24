@@ -1,4 +1,9 @@
-import type { IVWidgetInstance, IVWidgetRuntimeContext } from "@/lib/iv/widgets";
+import type { ComponentType } from "react";
+
+import { HelperText } from "@/components/helper-text";
+import { SectionHeading } from "@/components/section-heading";
+import { Card } from "@/components/ui/card";
+import type { IVWidgetInstance, IVWidgetProps, IVWidgetRuntimeContext, IVWidgetType } from "@/lib/iv/widgets";
 
 import { ActivityFeedWidget } from "./widgets/activity-feed-widget";
 import { AtAGlanceWidget } from "./widgets/at-a-glance-widget";
@@ -10,125 +15,35 @@ import { MarkdownCalloutWidget } from "./widgets/markdown-callout-widget";
 import { MeetingsListWidget } from "./widgets/meetings-list-widget";
 import { MembersRosterWidget } from "./widgets/members-roster-widget";
 import { NetworkMiniMapWidget } from "./widgets/network-mini-map-widget";
-import { OrangeStubsWidget } from "./widgets/orange-stubs-widget";
+import { WishesLinkWidget } from "./widgets/wishes-link-widget";
 
-function renderWidgetBody(
-  widget: IVWidgetInstance,
-  context: IVWidgetRuntimeContext,
-  isEditing?: boolean,
-  onUpdateWidgetConfig?: (widgetId: string, nextConfig: unknown) => void | Promise<void>,
-) {
-  const onUpdateConfig = onUpdateWidgetConfig
-    ? (nextConfig: unknown) => onUpdateWidgetConfig(widget.id, nextConfig)
-    : undefined;
+// Every widget type's component. A type added to IV_WIDGET_TYPES has to be added
+// here to compile.
+const WIDGETS: { [T in IVWidgetType]: ComponentType<IVWidgetProps<T>> } = {
+  activity_feed: ActivityFeedWidget,
+  at_a_glance: AtAGlanceWidget,
+  financial_summary: FinancialSummaryWidget,
+  linked_projects: EntityCardsWidget,
+  members_roster: MembersRosterWidget,
+  decision_log: DecisionLogWidget,
+  kanban_board: KanbanWidget,
+  meetings_list: MeetingsListWidget,
+  offers_needs_stub: WishesLinkWidget,
+  markdown_callout: MarkdownCalloutWidget,
+  network_mini_map: NetworkMiniMapWidget,
+};
 
-  switch (widget.type) {
-    case "activity_feed":
-      return (
-        <ActivityFeedWidget
-          widget={widget as IVWidgetInstance<"activity_feed">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    case "at_a_glance":
-      return (
-        <AtAGlanceWidget
-          widget={widget as IVWidgetInstance<"at_a_glance">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    case "financial_summary":
-      return (
-        <FinancialSummaryWidget
-          widget={widget as IVWidgetInstance<"financial_summary">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    case "linked_projects":
-      return (
-        <EntityCardsWidget
-          widget={widget as IVWidgetInstance<"linked_projects">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    case "members_roster":
-      return (
-        <MembersRosterWidget
-          widget={widget as IVWidgetInstance<"members_roster">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    case "decision_log":
-      return (
-        <DecisionLogWidget
-          widget={widget as IVWidgetInstance<"decision_log">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    case "kanban_board":
-      return (
-        <KanbanWidget
-          widget={widget as IVWidgetInstance<"kanban_board">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    case "meetings_list":
-      return (
-        <MeetingsListWidget
-          widget={widget as IVWidgetInstance<"meetings_list">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    case "offers_needs_stub":
-      return (
-        <OrangeStubsWidget
-          widget={widget as IVWidgetInstance<"offers_needs_stub">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    case "markdown_callout":
-      return (
-        <MarkdownCalloutWidget
-          widget={widget as IVWidgetInstance<"markdown_callout">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    case "network_mini_map":
-      return (
-        <NetworkMiniMapWidget
-          widget={widget as IVWidgetInstance<"network_mini_map">}
-          context={context}
-          isEditing={isEditing}
-          onUpdateConfig={onUpdateConfig}
-        />
-      );
-    default:
-      return (
-        <p className="text-xs text-muted-foreground">
-          Unsupported widget type: <code>{String((widget as { type: unknown }).type)}</code>
-        </p>
-      );
+function WidgetBody({ widget, ...props }: IVWidgetProps) {
+  // A stored page can hold a type the code has since dropped.
+  const Body = WIDGETS[widget.type] as ComponentType<IVWidgetProps> | undefined;
+  if (!Body) {
+    return (
+      <HelperText size="xs">
+        Unsupported widget type: <code>{widget.type}</code>
+      </HelperText>
+    );
   }
+  return <Body widget={widget} {...props} />;
 }
 
 export function WidgetRenderer({
@@ -149,10 +64,19 @@ export function WidgetRenderer({
   return (
     <div className="flex flex-col gap-4">
       {widgets.map((widget) => (
-        <section key={widget.id} className="rounded-xl border border-border bg-card p-5">
-          {widget.title ? <h3 className="mb-3 text-base font-semibold text-card-foreground">{widget.title}</h3> : null}
-          {renderWidgetBody(widget, context, isEditing, onUpdateWidgetConfig)}
-        </section>
+        <Card as="section" key={widget.id}>
+          {widget.title ? (
+            <SectionHeading as="h3" variant="card" className="mb-3">
+              {widget.title}
+            </SectionHeading>
+          ) : null}
+          <WidgetBody
+            widget={widget}
+            context={context}
+            isEditing={isEditing}
+            onUpdateConfig={onUpdateWidgetConfig && ((config) => onUpdateWidgetConfig(widget.id, config))}
+          />
+        </Card>
       ))}
     </div>
   );

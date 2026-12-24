@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +7,7 @@ vi.mock("@supabase/ssr", () => ({
 
 vi.mock(import("@/server/iv/access"), { spy: true });
 
+import type { IVPortalOverview } from "@/lib/iv/types";
 import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 import app from "@/server/api";
 import { db } from "@/server/db";
@@ -24,7 +24,7 @@ import {
   programFeatures,
 } from "@/server/schema";
 
-import { authAs, cleanup, createProgram, createUser } from "./helpers";
+import { authAs, cleanup, createProgram, createUser, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("Intentional Ventures (IV) platform API", () => {
@@ -32,8 +32,6 @@ describe("Intentional Ventures (IV) platform API", () => {
   let ivMemberUser: string;
   let nonParticipantUser: string;
   let ivProgramId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "IV Admin" });
@@ -98,6 +96,33 @@ describe("Intentional Ventures (IV) platform API", () => {
 
     const treasuryRes = await app.request("/api/iv/treasury");
     expect(treasuryRes.status).toBe(403);
+  });
+
+  it("gives a member outside the program no figures, spaces or dashboard", async () => {
+    await db.insert(ivEntities).values({
+      programId: ivProgramId,
+      entityType: "fund",
+      slug: uniqueSlug("open-fund"),
+      title: "Open Fund",
+      stage: "active",
+      visibleTo: ["web"],
+      metadata: { totalCommitted: 5000 },
+    });
+    const portalFor = async (userId: string) => {
+      authAs(userId);
+      return (await (await app.request("/api/iv/portal")).json()) as IVPortalOverview;
+    };
+    expect((await portalFor(ivMemberUser)).stats).toMatchObject({
+      activeMembers: 2,
+      fundsCount: 1,
+      totalCommitted: 5000,
+    });
+
+    const outside = await portalFor(nonParticipantUser);
+    expect(Object.values(outside.stats).every((n) => n === 0)).toBe(true);
+    expect(outside.myEntities).toEqual([]);
+    // The page still needs the program's slug, to link to it.
+    expect(outside.viewer.programSlug).toMatch(/^iv/);
   });
 
   it("enforces entity_restricted Learning Commons ACLs for IV participants and admins", async () => {

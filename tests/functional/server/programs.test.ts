@@ -6,14 +6,6 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-// ESM module namespaces aren't configurable, so vi.spyOn on the
-// @sentry/nextjs export fails. Mocking the module up front lets the
-// missing-program test assert on calls to captureException.
-vi.mock("@sentry/nextjs", () => ({
-  captureException: vi.fn(),
-  flush: vi.fn().mockResolvedValue(true),
-}));
-
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
 
 import app from "@/server/api";

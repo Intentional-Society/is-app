@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +25,7 @@ function SentView({ email, origin }: { email: string; origin: string }) {
   const [secondsLeft, setSecondsLeft] = useState(RESEND_COOLDOWN_SECONDS);
   const [sending, setSending] = useState(false);
   const [resent, setResent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -33,8 +35,9 @@ function SentView({ email, origin }: { email: string; origin: string }) {
 
   const handleResend = async () => {
     setSending(true);
+    setError(null);
     const supabase = createClient();
-    await supabase.auth.signInWithOtp({
+    const { error: failure } = await supabase.auth.signInWithOtp({
       email,
       options: {
         emailRedirectTo: `${origin}/auth/callback?type=email`,
@@ -42,8 +45,8 @@ function SentView({ email, origin }: { email: string; origin: string }) {
       },
     });
     setSending(false);
-    setResent(true);
-    setSecondsLeft(RESEND_COOLDOWN_SECONDS);
+    if (failure) setError(failure.message);
+    else setResent(true);
   };
 
   const canResend = secondsLeft <= 0 && !sending && !resent;
@@ -65,6 +68,7 @@ function SentView({ email, origin }: { email: string; origin: string }) {
           {sending ? "Resending…" : secondsLeft > 0 ? `Resend available in ${secondsLeft}s` : "Resend email"}
         </button>
       )}
+      <ErrorText className="text-base">{error}</ErrorText>
     </div>
   );
 }
@@ -179,11 +183,11 @@ export function SigninForm() {
             onChange={(event) => setPassword(event.target.value)}
             disabled={state.status === "submitting"}
           />
-          <p className="text-sm text-muted-foreground">
+          <HelperText>
             <Link href="/forgot-password" className="underline hover:text-foreground">
               Forgot your password?
             </Link>
-          </p>
+          </HelperText>
         </>
       )}
 

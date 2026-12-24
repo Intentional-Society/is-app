@@ -1,15 +1,17 @@
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
 import type { User } from "@supabase/supabase-js";
-import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
+import { isUuid } from "@/lib/guards";
 import { nextSlug, toSlug } from "@/lib/slug";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
-import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
+import { isListed } from "./conditions";
 import { db } from "./db";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
+import { pgError } from "./pg-error";
 import { authUsers, profiles } from "./schema";
 
 // No avatar field: avatars go through POST /api/me/avatar.
@@ -67,7 +69,11 @@ export const parseEditableProfile = (body: unknown): Parsed<EditableProfileInput
       if (typeof value !== "string" || toSlug(value) === "") {
         return { error: "slug must contain at least one letter or number" };
       }
-      out.slug = toSlug(value);
+      const slug = toSlug(value);
+      // /members/<uuid> always means an id, so such a slug would open nobody, or
+      // somebody else.
+      if (isUuid(slug)) return { error: "Please choose a profile URL that isn't a member ID." };
+      out.slug = slug;
     } else {
       if (!isNullableString(value)) {
         return { error: `${key} must be a string or null` };
@@ -79,10 +85,8 @@ export const parseEditableProfile = (body: unknown): Parsed<EditableProfileInput
   return out;
 };
 
-export const isSlugUniqueViolation = (err: unknown): boolean => {
-  const cause = (err as { cause?: { code?: string; constraint_name?: string } }).cause;
-  return cause?.code === "23505" && cause.constraint_name === "profiles_slug_unique";
-};
+export const isSlugUniqueViolation = (err: unknown): boolean =>
+  pgError(err)?.constraint_name === "profiles_slug_unique";
 
 // Matters only under a pile-up of same-name members.
 const MAX_SLUG_ATTEMPTS = 9;
@@ -91,9 +95,10 @@ const MAX_SLUG_ATTEMPTS = 9;
 // name twin still gets a readable URL (#188). Past the cap it writes a null
 // slug (a UUID URL). Explicitly chosen slugs never come through here.
 export const withSlugPermutation = async <T>(slug: string, write: (slug: string | null) => Promise<T>): Promise<T> => {
-  // Permuting "" would make "-2" the whole URL.
-  if (slug === "") return write(null);
-  let candidate = slug;
+  // Permuting "" would make "-2" the whole URL, and /members/<uuid> always means
+  // an id.
+  if (slug === "" || isUuid(slug)) return write(null);
+  let candidate: string = slug;
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt++) {
     try {
       return await write(candidate);
@@ -239,13 +244,12 @@ export type ProfileForMember = {
   createdAt: Date;
 };
 
-// By UUID or slug, so /members/aria-chen and /members/<uuid> both work. Never
-// returns hidden or deactivated profiles, even to admins.
+// By UUID or slug, so /members/aria-chen and /members/<uuid> both work. A UUID
+// is only ever an id. Never returns hidden or deactivated profiles, even to
+// admins.
 export const getProfileForMember = async (idOrSlug: string): Promise<ProfileForMember | null> => {
-  const match = isUuid(idOrSlug)
-    ? or(eq(profiles.id, idOrSlug), eq(profiles.slug, idOrSlug))
-    : eq(profiles.slug, idOrSlug);
-  const where = and(match, eq(profiles.hidden, false), isNull(profiles.deactivatedAt));
+  const match = eq(isUuid(idOrSlug) ? profiles.id : profiles.slug, idOrSlug);
+  const where = and(match, isListed);
 
   const [row] = await db
     .select({
@@ -301,9 +305,7 @@ export const listMembers = async (): Promise<MemberSummary[]> => {
   const rows = await db
     .select(memberSummaryColumns)
     .from(profiles)
-    .where(
-      and(isNotNull(profiles.displayName), hasSetUpProfile, eq(profiles.hidden, false), isNull(profiles.deactivatedAt)),
-    )
+    .where(and(isNotNull(profiles.displayName), hasSetUpProfile, isListed))
     .orderBy(asc(profiles.displayName));
   return (await attachAvatarUrls(rows)) as MemberSummary[];
 };
@@ -318,13 +320,8 @@ export type IntentionSummary = {
 };
 
 // Freshest first: the /intentions cloud draws the newest on top and largest.
-// Hidden profiles are excluded, even for admins.
 export const listCurrentIntentions = async (): Promise<IntentionSummary[]> => {
-  const where = and(
-    isNotNull(profiles.displayName),
-    sql`btrim(${profiles.currentIntention}) <> ''`,
-    eq(profiles.hidden, false),
-  );
+  const where = and(isNotNull(profiles.displayName), sql`btrim(${profiles.currentIntention}) <> ''`, isListed);
   const rows = await db
     .select({
       id: profiles.id,

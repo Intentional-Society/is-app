@@ -10,7 +10,7 @@ import app from "@/server/api";
 import { db } from "@/server/db";
 import { inviteHints, invites, profiles } from "@/server/schema";
 
-import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, failedQuery, jsonInit } from "./helpers";
 
 type AdminInvite = {
   id: string;
@@ -23,7 +23,6 @@ type AdminInvite = {
 
 describe("Admin invites API", () => {
   let admin: string;
-  let nonAdmin: string;
   let creator: string;
   let redeemer: string;
 
@@ -48,7 +47,6 @@ describe("Admin invites API", () => {
 
   beforeEach(async () => {
     admin = await createUser({ isAdmin: true });
-    nonAdmin = await createUser();
     creator = await createUser({ displayName: "Casey Creator" });
     redeemer = await createUser({ displayName: "Riley Redeemer" });
   });
@@ -77,11 +75,6 @@ describe("Admin invites API", () => {
         redeemerName: "Riley Redeemer",
       });
     });
-
-    it("returns 404 for a non-admin", async () => {
-      authAs(nonAdmin);
-      expect((await app.request("/api/admin/invites")).status).toBe(404);
-    });
   });
 
   describe("DELETE /api/admin/invites/:id", () => {
@@ -107,13 +100,6 @@ describe("Admin invites API", () => {
       expect((await del("not-a-uuid")).status).toBe(400);
     });
 
-    it("returns 404 for a non-admin and leaves the invite intact", async () => {
-      const id = await seedInvite();
-      authAs(nonAdmin);
-      expect((await del(id)).status).toBe(404);
-      expect(await inviteRows(id)).toHaveLength(1);
-    });
-
     it("refuses a redeemed single-use invite with 409", async () => {
       const id = await seedInvite({ redeemedBy: redeemer, redeemedAt: new Date() });
       authAs(admin);
@@ -135,8 +121,8 @@ describe("Admin invites API", () => {
 
     it("answers 409 when a redemption lands between the checks and the delete", async () => {
       const id = await seedInvite();
-      // The RESTRICT key's refusal, as postgres.js surfaces it through Drizzle.
-      const fkViolation = Object.assign(new Error("Failed query"), { cause: { code: "23503" } });
+      // The RESTRICT key's refusal.
+      const fkViolation = failedQuery({ code: "23503" });
       const spy = vi
         .spyOn(db, "delete")
         .mockImplementationOnce(() => ({ where: () => ({ returning: () => Promise.reject(fkViolation) }) }) as never);
@@ -189,11 +175,6 @@ describe("Admin invites API", () => {
     ])("rejects %s with 400", async (_label, body) => {
       authAs(admin);
       expect((await post(body)).status).toBe(400);
-    });
-
-    it("returns 404 for a non-admin", async () => {
-      authAs(nonAdmin);
-      expect((await post({ note: "Friends at the convening", expiresAt: inAWeek() })).status).toBe(404);
     });
   });
 

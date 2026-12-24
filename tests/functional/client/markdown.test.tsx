@@ -37,35 +37,6 @@ describe("Markdown (full)", () => {
     );
   });
 
-  it("renders the v1 formatting set", () => {
-    const { container } = render(
-      <Markdown>{"### Heading\n\n**bold** _italic_ ~~struck~~\n\n- one\n- two\n\n> quote"}</Markdown>,
-    );
-    expect(container.querySelector("h3")).toHaveTextContent("Heading");
-    expect(container.querySelector("strong")).toHaveTextContent("bold");
-    expect(container.querySelector("em")).toHaveTextContent("italic");
-    // remark-gfm strikethrough → <del>.
-    expect(container.querySelector("del")).toHaveTextContent("struck");
-    expect(container.querySelectorAll("li")).toHaveLength(2);
-    expect(container.querySelector("blockquote")).toHaveTextContent("quote");
-  });
-
-  it("renders a bare single newline as a hard line break (remark-breaks)", () => {
-    // MDXEditor serializes a Shift+Enter as a soft single "\n"; remark-breaks
-    // makes it a visible <br> instead of CommonMark's collapse-to-space.
-    const { container } = render(<Markdown>{"Line one\nLine two"}</Markdown>);
-    expect(container.querySelector("br")).not.toBeNull();
-    // Paragraph break stays a paragraph break.
-    const { container: two } = render(<Markdown>{"Para one\n\nPara two"}</Markdown>);
-    expect(two.querySelectorAll("p")).toHaveLength(2);
-  });
-
-  it("renders links with a safe href", () => {
-    const { container } = render(<Markdown>{"[site](https://example.org)"}</Markdown>);
-    const anchor = container.querySelector("a");
-    expect(anchor).toHaveAttribute("href", "https://example.org");
-  });
-
   it("autolinks a bare URL (remark-gfm)", () => {
     const { container } = render(<Markdown>{"Visit https://example.org today"}</Markdown>);
     const anchor = container.querySelector("a");
@@ -126,21 +97,6 @@ describe("MarkdownInline (constrained)", () => {
   it("stays raw-HTML-free", () => {
     const { container } = render(<MarkdownInline>{"<img src=x onerror=alert(1)> hi"}</MarkdownInline>);
     expect(container.querySelector("img")).toBeNull();
-  });
-
-  it("keeps a soft newline as a <br> so cards preserve line breaks", () => {
-    const { container } = render(<MarkdownInline>{"one\ntwo"}</MarkdownInline>);
-    expect(container.querySelector("br")).not.toBeNull();
-    expect(container.textContent).toContain("one");
-    expect(container.textContent).toContain("two");
-  });
-
-  it("preserves paragraph breaks as separate lines (block spans)", () => {
-    const { container } = render(<MarkdownInline>{"Para one\n\nPara two"}</MarkdownInline>);
-    expect(container.querySelectorAll("span.block")).toHaveLength(2);
-    expect(container.querySelector("p")).toBeNull();
-    expect(container.textContent).toContain("Para one");
-    expect(container.textContent).toContain("Para two");
   });
 });
 

@@ -2,6 +2,8 @@
 // profile UIs. The reactions table's CHECK constraint lists the same reaction
 // keys; a new key needs a migration as well as an entry here.
 
+import { isOneOf } from "@/lib/guards";
+
 export const WISH_ACTIVE_LIMIT = 30;
 export const WISH_TITLE_MAX = 200;
 export const WISH_DESCRIPTION_MAX = 5000;
@@ -18,7 +20,7 @@ export const WISH_REACTIONS = [
 ] as const;
 export type WishReactionKey = (typeof WISH_REACTIONS)[number]["key"];
 
-export const isWishStatus = (value: unknown): value is WishStatus => WISH_STATUSES.some((status) => status === value);
+export const isWishStatus = (value: unknown): value is WishStatus => isOneOf(WISH_STATUSES, value);
 
 export const isWishReactionKey = (value: unknown): value is WishReactionKey =>
   WISH_REACTIONS.some((reaction) => reaction.key === value);

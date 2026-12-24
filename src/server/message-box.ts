@@ -1,14 +1,15 @@
 import { and, desc, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 
+import { isOneOf, isUuid } from "@/lib/guards";
 import {
   MESSAGE_BOX_MAX_LENGTH,
   MESSAGE_BOX_MAX_PROMPT_LENGTH,
   MESSAGE_BOX_VISIBILITIES,
   type MessageBoxVisibility,
-} from "@/lib/program-features";
+} from "@/lib/message-box";
 
-import { isUuid } from "./auth-middleware";
 import { attachAvatarUrls } from "./avatars";
+import { isListed } from "./conditions";
 import { db } from "./db";
 import { asObject, fieldParser, isBoolean, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { programExists } from "./program-features";
@@ -37,8 +38,7 @@ export type MessageBoxMessage = {
   };
 };
 
-export const isVisibility = (v: unknown): v is MessageBoxVisibility =>
-  typeof v === "string" && (MESSAGE_BOX_VISIBILITIES as readonly string[]).includes(v);
+export const isVisibility = (v: unknown): v is MessageBoxVisibility => isOneOf(MESSAGE_BOX_VISIBILITIES, v);
 
 export const parseMessageBody = (body: unknown): Parsed<{ body: string }> => {
   const obj = asObject(body);
@@ -146,7 +146,7 @@ export const listMessages = async (
 ): Promise<MessageBoxMessage[]> => {
   const conditions: SQL[] = [eq(messageBoxMessages.programId, programId), isNull(messageBoxMessages.archivedAt)];
   if (!viewer.isAdmin) {
-    conditions.push(isNull(profiles.deactivatedAt), eq(profiles.hidden, false));
+    conditions.push(isListed);
   }
   const rows = await fetchMessages(conditions, desc(messageBoxMessages.createdAt), MESSAGE_LIMIT);
   return rows.map((r) => ({ ...toMessage(r), mine: r.authorId === viewer.id }));

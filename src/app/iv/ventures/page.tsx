@@ -1,8 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
+import { FilterLink } from "@/components/iv/filter-pill";
+import { IVPage } from "@/components/iv/iv-page";
 import { CreateVentureWizard } from "@/components/iv/ventures/create-venture-wizard";
+import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, cardVariants } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import { requireUser, serverApiClient } from "@/lib/api-server";
+import { isOneOf } from "@/lib/guards";
+import { AFFILIATION_LABELS, VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
+import { formatMoney } from "@/lib/iv/money";
 import {
   IV_AFFILIATIONS,
   IV_ENTITY_STAGES,
@@ -11,22 +22,10 @@ import {
   type IVEntitySummary,
 } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
+import { plural } from "@/lib/plural";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: titleFor("/iv/ventures") };
-
-const formatUsd = (value: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
-
-const isOneOf = <T extends string>(allowed: readonly T[], value: string | undefined): value is T =>
-  value !== undefined && (allowed as readonly string[]).includes(value);
-
-const STAGE_LABELS: Record<IVEntityStage, string> = {
-  idea: "Idea",
-  proposal: "Proposal (Seeking Funding)",
-  active: "Active",
-  closed: "Closed",
-};
 
 function VentureCard({ venture }: { venture: IVEntitySummary }) {
   const approved = venture.approvedFunding ?? 0;
@@ -34,49 +33,46 @@ function VentureCard({ venture }: { venture: IVEntitySummary }) {
   const fundingGoal = venture.metadata.fundingGoal;
 
   return (
-    <Link
-      href={`/iv/ventures/${venture.slug}`}
-      className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-accent"
-    >
+    <Link href={`/iv/ventures/${venture.slug}`} className={cn(cardVariants({ link: true }), "flex flex-col gap-2.5")}>
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-lg font-semibold leading-snug">{venture.title}</h3>
-        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs capitalize text-muted-foreground">
+        <SectionHeading as="h3" className="leading-snug">
+          {venture.title}
+        </SectionHeading>
+        <Badge variant="pill" className="shrink-0 capitalize text-muted-foreground">
           {venture.stage === "proposal" ? "Seeking Funding" : venture.stage}
-        </span>
+        </Badge>
       </div>
 
-      {venture.subtitleOrThesis ? (
-        <p className="line-clamp-2 text-sm text-muted-foreground">{venture.subtitleOrThesis}</p>
-      ) : null}
+      {venture.subtitleOrThesis ? <HelperText className="line-clamp-2">{venture.subtitleOrThesis}</HelperText> : null}
 
       {approved > 0 || disbursed > 0 || venture.metadata.revenueGenerating || fundingGoal ? (
         <div className="flex flex-wrap gap-1.5 text-xs">
           {approved > 0 ? (
             <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-medium text-primary">
-              Approved: {formatUsd(approved)}
+              Approved: {formatMoney(approved)}
             </span>
           ) : null}
           {disbursed > 0 ? (
-            <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-medium text-foreground">
-              Disbursed: {formatUsd(disbursed)}
-            </span>
+            <Badge variant="pill" className="bg-muted font-medium text-foreground">
+              Disbursed: {formatMoney(disbursed)}
+            </Badge>
           ) : null}
           {typeof fundingGoal === "number" && fundingGoal > 0 ? (
-            <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
-              Goal: {formatUsd(fundingGoal)}
-            </span>
+            <Badge variant="pill" className="text-muted-foreground">
+              Goal: {formatMoney(fundingGoal)}
+            </Badge>
           ) : null}
           {venture.metadata.revenueGenerating ? (
-            <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
+            <Badge variant="pill" className="text-muted-foreground">
               Revenue-generating
-            </span>
+            </Badge>
           ) : null}
         </div>
       ) : null}
 
       <div className="mt-auto flex flex-wrap gap-3 pt-2 text-xs text-muted-foreground">
-        <span>{venture.affiliation === "internal_iv" ? "Internal IV" : "External / Peripheral"}</span>
-        <span>{venture.memberCount} members</span>
+        <span>{AFFILIATION_LABELS[venture.affiliation]}</span>
+        <span>{plural(venture.memberCount, "member")}</span>
       </div>
     </Link>
   );
@@ -116,75 +112,48 @@ export default async function IVVenturesPage({
   const isSeekingFundingActive = stageFilter === "proposal" && !affiliationFilter;
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Ventures & Projects</h1>
-          <p className="text-sm text-muted-foreground">
-            Internal IV initiatives prioritized above external/peripheral member projects.
-          </p>
-        </div>
-        {viewer.isParticipant || viewer.isIVAdmin ? <CreateVentureWizard currentUserId={me.id} /> : null}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+    <IVPage
+      title={<>Ventures & Projects</>}
+      subtitle="Internal IV initiatives prioritized above external/peripheral member projects."
+      actions={viewer.isParticipant || viewer.isIVAdmin ? <CreateVentureWizard currentUserId={me.id} /> : null}
+    >
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/iv/ventures"
-            className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              !hasFilters
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
+          <FilterLink href="/iv/ventures" active={!hasFilters}>
             All Ventures
-          </Link>
-          <Link
-            href={{ pathname: "/iv/ventures", query: { stage: "proposal" } }}
-            className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              isSeekingFundingActive
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
+          </FilterLink>
+          <FilterLink href={{ pathname: "/iv/ventures", query: { stage: "proposal" } }} active={isSeekingFundingActive}>
             Seeking Funding
-          </Link>
+          </FilterLink>
         </div>
 
         <form method="get" action="/iv/ventures" className="flex flex-wrap items-center gap-2">
-          <select
-            name="stage"
-            defaultValue={stageFilter ?? ""}
-            aria-label="Filter by stage"
-            className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
+          <Select name="stage" defaultValue={stageFilter ?? ""} aria-label="Filter by stage" className="text-xs">
             <option value="">All stages</option>
             {IV_ENTITY_STAGES.map((st) => (
               <option key={st} value={st}>
-                {STAGE_LABELS[st]}
+                {VENTURE_STAGE_LABELS[st]}
               </option>
             ))}
-          </select>
+          </Select>
 
-          <select
+          <Select
             name="affiliation"
             defaultValue={affiliationFilter ?? ""}
             aria-label="Filter by affiliation"
-            className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="text-xs"
           >
             <option value="">All affiliations</option>
-            <option value="internal_iv">Internal IV</option>
-            <option value="external_peripheral">External / Peripheral</option>
-          </select>
+            {IV_AFFILIATIONS.map((affiliation) => (
+              <option key={affiliation} value={affiliation}>
+                {AFFILIATION_LABELS[affiliation]}
+              </option>
+            ))}
+          </Select>
 
-          <button
-            type="submit"
-            className="h-8 rounded-lg border border-border bg-background px-3 text-xs font-medium hover:border-primary/40 hover:bg-accent"
-          >
+          <Button type="submit" size="sm">
             Filter
-          </button>
+          </Button>
 
           {hasFilters ? (
             <Link href="/iv/ventures" className="px-2 text-xs text-muted-foreground underline hover:text-foreground">
@@ -192,16 +161,16 @@ export default async function IVVenturesPage({
             </Link>
           ) : null}
         </form>
-      </div>
+      </Card>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Internal IV Ventures ({internal.length})</h2>
+        <SectionHeading>Internal IV Ventures ({internal.length})</SectionHeading>
         {internal.length === 0 ? (
-          <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
+          <Card as="p" className="text-sm text-muted-foreground">
             {affiliationFilter === "external_peripheral"
               ? "Hidden by the External / Peripheral affiliation filter."
               : "No internal IV ventures match the current filters."}
-          </p>
+          </Card>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             {internal.map((v) => (
@@ -216,11 +185,11 @@ export default async function IVVenturesPage({
           External / Peripheral Member Projects ({external.length})
         </summary>
         {external.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">
+          <HelperText className="mt-3">
             {affiliationFilter === "internal_iv"
               ? "Hidden by the Internal IV affiliation filter."
               : "No external peripheral projects match the current filters."}
-          </p>
+          </HelperText>
         ) : (
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {external.map((v) => (
@@ -229,6 +198,6 @@ export default async function IVVenturesPage({
           </div>
         )}
       </details>
-    </main>
+    </IVPage>
   );
 }

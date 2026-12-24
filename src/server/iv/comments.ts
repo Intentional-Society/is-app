@@ -1,19 +1,19 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
-import { validator } from "hono/validator";
 
+import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_COMMENT_TARGETS, type IVCommentItem, type IVCommentTargetType } from "@/lib/iv/types";
 
-import { type ApiVariables, isUuid } from "../auth-middleware";
 import { attachAvatarUrls } from "../avatars";
 import { db } from "../db";
+import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { comments, events, profiles } from "../schema";
-import { canSeeIV, type ResolvedIVViewer, resolveIVProgram, resolveIVViewer } from "./access";
+import { canSeeIV, type ResolvedIVViewer } from "./access";
 import { isIVProgramEvent } from "./meetings";
+import type { IVVariables } from "./route-helpers";
 import { ivDecisions, ivDocuments, ivEntities } from "./schema";
 
-const JSON_MEDIA_TYPE = /^application\/([\w.-]+\+)?json$/i;
 const MAX_COMMENT_LENGTH = 4000;
 
 // IV comments live in the shared `comments` table, whose commentable_type is
@@ -28,17 +28,7 @@ export const COMMENTABLE_TYPE = {
 export const targetTypeOf = (commentableType: string): IVCommentTargetType | undefined =>
   IV_COMMENT_TARGETS.find((t) => COMMENTABLE_TYPE[t] === commentableType);
 
-const jsonBody = <T extends object>(parse: (body: unknown) => Parsed<T>) =>
-  validator("json", (body, c) => {
-    const mediaType = c.req.header("content-type")?.split(";")[0].trim() ?? "";
-    if (!JSON_MEDIA_TYPE.test(mediaType)) return c.json({ error: "Content-Type must be application/json" }, 400);
-    const parsed = parse(body);
-    if ("error" in parsed) return c.json({ error: (parsed as { error: string }).error }, 400);
-    return parsed;
-  });
-
-const isTargetType = (v: unknown): v is IVCommentTargetType =>
-  typeof v === "string" && (IV_COMMENT_TARGETS as readonly string[]).includes(v);
+const isTargetType = (v: unknown): v is IVCommentTargetType => isOneOf(IV_COMMENT_TARGETS, v);
 
 async function canAccessCommentTarget(
   viewer: ResolvedIVViewer,
@@ -106,7 +96,7 @@ function parseCreateComment(body: unknown): Parsed<{
   };
 }
 
-export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
+export const commentsRoutes = new Hono<{ Variables: IVVariables }>()
   .get("/", async (c) => {
     const targetTypeParam = c.req.query("targetType");
     const targetIdParam = c.req.query("targetId");
@@ -114,12 +104,10 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
       return c.json({ error: "targetType and valid targetId are required" }, 400);
     }
 
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     if (!(await canAccessCommentTarget(viewer, targetTypeParam, targetIdParam))) {
       return c.json({ error: "not_found" as const }, 404);
     }
-    if (!viewer.programId) return c.json({ comments: [] as IVCommentItem[], canComment: false });
 
     const rows = await db
       .select({
@@ -158,7 +146,7 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
         slug: r.authorSlug,
         avatarUrl: r.avatarUrl,
       },
-      canDelete: viewer.isIVAdmin || (viewer.userId !== null && r.authorId === viewer.userId),
+      canDelete: viewer.isIVAdmin || r.authorId === viewer.userId,
     }));
 
     return c.json({
@@ -167,13 +155,9 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
     });
   })
   .post("/", jsonBody(parseCreateComment), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     if (!viewer.isParticipant && !viewer.isIVAdmin) {
       return c.json({ error: "not_participant" as const }, 403);
-    }
-    if (!viewer.programId || !viewer.userId) {
-      return c.json({ error: "not_found" as const }, 404);
     }
 
     const data = c.req.valid("json");
@@ -212,9 +196,7 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
 
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
-    if (!viewer.programId || !viewer.userId) return c.json({ error: "not_found" as const }, 404);
+    const viewer = c.get("ivViewer");
 
     const [existing] = await db
       .select({

@@ -1,3 +1,5 @@
+import { HelperText } from "@/components/helper-text";
+
 // Bump AGREEMENTS_UPDATED_AT with any change to the text. It is kept for a
 // version gate that would re-prompt members, not yet built
 // (docs/design-welcome.md).
@@ -84,11 +86,9 @@ export function AgreementsContent({ hasProfile }: { hasProfile: boolean }) {
     <div className="flex w-full max-w-xl flex-col gap-8">
       <div className="flex flex-col items-center gap-3 text-center">
         <h1 className="text-4xl font-bold">Welcome to the Web</h1>
-        <p className="text-base text-muted-foreground">First, what we all share: intentions and agreements</p>
+        <HelperText size="base">First, what we all share: intentions and agreements</HelperText>
         {hasProfile && (
-          <p className="text-base text-muted-foreground">
-            (You’ve agreed to these before, so this is just a review for you.)
-          </p>
+          <HelperText size="base">(You’ve agreed to these before, so this is just a review for you.)</HelperText>
         )}
       </div>
 
@@ -140,9 +140,9 @@ export function AgreementsContent({ hasProfile }: { hasProfile: boolean }) {
         </ul>
       </section>
 
-      <p className="text-center text-sm text-muted-foreground">
+      <HelperText className="text-center">
         Clicking “I agree” records your acceptance of these intentions and agreements.
-      </p>
+      </HelperText>
     </div>
   );
 }

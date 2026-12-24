@@ -5,8 +5,13 @@ import { useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
+import { Panel } from "@/components/panel";
+import { QueryView } from "@/components/query-view";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { readJson } from "@/lib/read-json";
@@ -52,11 +57,11 @@ export function AdminHidden() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 rounded border border-border p-3">
-        <p className="text-sm text-muted-foreground">
+      <Panel>
+        <HelperText>
           Hide an account so it stops showing up in the directory, the web, and the suggestion feed — for everyone,
           admins included. Hidden accounts surface only here and on the admin members page.
-        </p>
+        </HelperText>
         <MemberTypeahead
           label="Account to hide"
           triggerLabel="Pick a member…"
@@ -69,40 +74,34 @@ export function AdminHidden() {
           {toggleMutation.isPending ? "Hiding…" : "Hide"}
         </Button>
         <ErrorText>{errorMessage}</ErrorText>
-      </div>
+      </Panel>
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Hidden accounts</h3>
-        {hiddenQuery.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : hiddenQuery.isError ? (
-          <ErrorText>Couldn't load hidden accounts.</ErrorText>
-        ) : hiddenQuery.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No hidden accounts.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {hiddenQuery.data.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 rounded border border-border p-2 text-sm">
-                <Avatar
-                  name={m.displayName}
-                  url={m.avatarUrl}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-                />
-                <span>{m.displayName ?? "—"}</span>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="xs"
-                  className="ml-auto"
-                  disabled={toggleMutation.isPending}
-                  onClick={() => toggleMutation.mutate({ id: m.id, hidden: false })}
-                >
-                  Unhide
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <SectionHeading as="h3" variant="label">
+          Hidden accounts
+        </SectionHeading>
+        <QueryView query={hiddenQuery} error="Couldn't load hidden accounts." empty="No hidden accounts.">
+          {(hidden) => (
+            <ul className="flex flex-col gap-2">
+              {hidden.map((m) => (
+                <Card as="li" tone="row" key={m.id}>
+                  <Avatar name={m.displayName} url={m.avatarUrl} size="6" />
+                  <span>{m.displayName ?? "—"}</span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    className="ml-auto"
+                    disabled={toggleMutation.isPending}
+                    onClick={() => toggleMutation.mutate({ id: m.id, hidden: false })}
+                  >
+                    Unhide
+                  </Button>
+                </Card>
+              ))}
+            </ul>
+          )}
+        </QueryView>
       </div>
     </div>
   );

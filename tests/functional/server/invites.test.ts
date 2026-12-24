@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import { eq, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
@@ -8,6 +8,12 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
+// Lets a test choose the next invite code.
+vi.mock(import("node:crypto"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, randomInt: vi.fn(actual.randomInt) as unknown as typeof actual.randomInt };
+});
+
 import app from "@/server/api";
 import { db } from "@/server/db";
 import {
@@ -16,7 +22,7 @@ import {
   createInvite,
   createMultiUseInvite,
   getInvitesForCreator,
-  redeemInvite,
+  redeemSingleUseInvite,
   revokeInvite,
 } from "@/server/invites";
 import { inviteHints, invites } from "@/server/schema";
@@ -52,6 +58,22 @@ describe("invites module", () => {
     expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
   });
 
+  it.each([
+    ["createInvite", () => createInvite({ createdBy: creatorId, note: "note text" })],
+    [
+      "createMultiUseInvite",
+      () => createMultiUseInvite({ createdBy: creatorId, note: "note text", expiresAt: IN_30_DAYS }),
+    ],
+  ])("%s draws another code when the first is taken", async (_name, create) => {
+    const { code: taken } = await mintInvite(creatorId);
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    for (const char of taken) vi.mocked(randomInt).mockImplementationOnce(() => alphabet.indexOf(char));
+
+    const invite = await create();
+    expect(invite).toMatchObject({ code: expect.stringMatching(/^[A-HJ-NP-Z2-9]{10}$/) });
+    expect(invite).not.toMatchObject({ code: taken });
+  });
+
   it("enforces the 50-active-invite cap", async () => {
     await seedActiveInvites(creatorId, 50);
     expect(await createInvite({ createdBy: creatorId, note: "one too many friends" })).toEqual({
@@ -72,7 +94,7 @@ describe("invites module", () => {
     expect(await checkInvite(code)).toEqual({ valid: true, note: "friends at the convening" });
     expect(await getInvitesForCreator(creatorId)).toEqual([]);
     expect(await countActiveInvitesForCreator(creatorId)).toBe(0);
-    expect(await redeemInvite({ code, userId: creatorId })).toEqual({ error: "invalid" });
+    expect(await redeemSingleUseInvite({ code, userId: creatorId, displayName: null })).toBeNull();
   });
 
   it("redeeming an invite frees the slot so the creator can mint another", async () => {
@@ -288,18 +310,17 @@ describe("GET /api/invites/:code/check (public)", () => {
   });
 });
 
-describe("redeemInvite atomic contention", () => {
+describe("redeemSingleUseInvite atomic contention", () => {
   it("two concurrent redemptions of the same code — exactly one wins", async () => {
     const { code } = await mintInvite(await createUser());
     const redeemerA = await createUser();
     const redeemerB = await createUser();
 
     const results = await Promise.all([
-      redeemInvite({ code, userId: redeemerA }),
-      redeemInvite({ code, userId: redeemerB }),
+      redeemSingleUseInvite({ code, userId: redeemerA, displayName: null }),
+      redeemSingleUseInvite({ code, userId: redeemerB, displayName: null }),
     ]);
-    expect(results.filter((x) => "ok" in x)).toHaveLength(1);
-    expect(results.filter((x) => "error" in x)).toHaveLength(1);
+    expect(results.filter((x) => x === null)).toHaveLength(1);
 
     // DB reflects the winner.
     const [row] = await db

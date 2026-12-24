@@ -13,7 +13,7 @@ import { db } from "@/server/db";
 import { ensureCommonsBucket, IV_COMMONS_BUCKET, MAX_COMMONS_UPLOAD_BYTES } from "@/server/iv/commons-storage";
 import { ivEntities, ivEntityMembers, ivProfileExtensions, profilePrograms } from "@/server/schema";
 
-import { authAs, cleanup, createUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, jsonInit, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 describe("IV Learning Commons & storage API", () => {
@@ -25,8 +25,6 @@ describe("IV Learning Commons & storage API", () => {
   let ivProgramId: string;
   let fundEntityId: string;
   let ventureEntityId: string;
-
-  const uniqueSlug = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
   beforeEach(async () => {
     ivAdminUser = await createUser({ displayName: "Commons Admin" });
@@ -251,6 +249,7 @@ describe("IV Learning Commons & storage API", () => {
     const createBucketSpy = vi
       .spyOn(supabaseAdmin.storage, "createBucket")
       .mockResolvedValue({ data: { name: IV_COMMONS_BUCKET }, error: null } as never);
+    const removeMock = vi.fn().mockResolvedValue({ data: [], error: null });
     const uploadMock = vi.fn().mockResolvedValue({ data: { path: "mock-path" }, error: null });
     const createSignedUrlMock = vi
       .fn()
@@ -258,6 +257,7 @@ describe("IV Learning Commons & storage API", () => {
 
     vi.spyOn(supabaseAdmin.storage, "from").mockReturnValue({
       upload: uploadMock,
+      remove: removeMock,
       createSignedUrl: createSignedUrlMock,
     } as never);
 
@@ -302,6 +302,18 @@ describe("IV Learning Commons & storage API", () => {
     expect(uploadedBody.document.downloadUrl).toBe("https://storage.local/signed/notes.md?token=abc");
     expect(uploadedBody.document.markdownContent).toBe(mdText);
 
+    // A replacement takes the old file away. A UTF-16 one is kept as a file only.
+    await app.request(`/api/iv/commons/${document.slug}`, jsonInit("PATCH", { markdownContent: "" }));
+    const utf16 = new FormData();
+    utf16.append("file", new File([Buffer.from("\ufeffnotes", "utf16le")], "v2.txt"));
+    const replaceRes = await app.request(`/api/iv/commons/${document.slug}/file`, { method: "POST", body: utf16 });
+    expect(replaceRes.status).toBe(200);
+    expect(((await replaceRes.json()) as typeof uploadedBody).document).toMatchObject({
+      fileName: "v2.txt",
+      markdownContent: "",
+    });
+    expect(removeMock).toHaveBeenCalledExactlyOnceWith([`${ivProgramId}/${document.id}/session-notes.md`]);
+
     // Rejects oversize uploads cleanly without calling storage.
     const bigForm = new FormData();
     bigForm.append("file", new File([new Uint8Array(MAX_COMMONS_UPLOAD_BYTES + 1)], "huge.bin"));
@@ -310,6 +322,22 @@ describe("IV Learning Commons & storage API", () => {
       body: bigForm,
     });
     expect(bigRes.status).toBe(400);
+  });
+
+  it("lists an excerpt of each document, and opens the whole", async () => {
+    authAs(ivUploaderUser);
+    const markdownContent = "word ".repeat(1000);
+    const title = `Long transcript ${ivProgramId}`;
+    const created = await app.request("/api/iv/commons", jsonInit("POST", { title, markdownContent }));
+    const { document } = (await created.json()) as { document: { slug: string } };
+
+    const list = await app.request("/api/iv/commons");
+    const { documents } = (await list.json()) as { documents: { slug: string; markdownContent: string }[] };
+    expect(documents.find((d) => d.slug === document.slug)?.markdownContent).toHaveLength(500);
+    const one = await app.request(`/api/iv/commons/${document.slug}`);
+    expect(((await one.json()) as { document: { markdownContent: string } }).document.markdownContent).toBe(
+      markdownContent,
+    );
   });
 
   it("exports accessible documents as text/markdown attachment via GET /api/iv/commons/:slug/export.md", async () => {

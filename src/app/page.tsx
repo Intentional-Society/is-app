@@ -1,11 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { ComponentProps, ReactNode } from "react";
 
 import { AppWordmark } from "@/components/app-wordmark";
+import { HelperText } from "@/components/helper-text";
+import { CenteredPage } from "@/components/page";
 import { RefreshOnStale } from "@/components/refresh-on-stale";
-import { Button } from "@/components/ui/button";
+import { SectionHeading } from "@/components/section-heading";
+import { TextLink } from "@/components/text-link";
+import { buttonVariants } from "@/components/ui/button";
+import { cardVariants } from "@/components/ui/card";
 import { loadMe } from "@/lib/api-server";
+import { cn } from "@/lib/utils";
 import { welcomeEntryStep } from "@/lib/welcomeEntryStep";
 
 // Public landing page — opt back in to indexing (root layout is noindex by default).
@@ -13,53 +20,52 @@ export const metadata: Metadata = { robots: { index: true, follow: true } };
 
 function LoggedOutHome() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-8 p-8">
+    <CenteredPage className="gap-8">
       <AppWordmark />
-      <p className="w-full max-w-sm text-center text-base text-muted-foreground">
+      <HelperText size="base" className="w-full max-w-sm text-center">
         This site is for network members. Don&apos;t have an invite?{" "}
-        <a
-          href="https://www.intentionalsociety.org/connect#connection-calls"
-          className="underline text-muted-foreground hover:text-foreground"
-        >
-          Join a Connection Call
-        </a>{" "}
+        <TextLink href="https://www.intentionalsociety.org/connect#connection-calls">Join a Connection Call</TextLink>{" "}
         to introduce yourself! In the meantime,{" "}
-        <a
-          href="https://www.intentionalsociety.org/web"
-          className="underline text-muted-foreground hover:text-foreground"
-        >
-          read more here
-        </a>
-        .
-      </p>
+        <TextLink href="https://www.intentionalsociety.org/web">read more here</TextLink>.
+      </HelperText>
 
       <div className="flex w-full max-w-sm flex-col gap-3">
-        <Button className="w-full" render={<Link href="/signin" />}>
+        <Link href="/signin" className={buttonVariants({ className: "w-full" })}>
           Sign in
-        </Button>
-        <Button className="w-full" render={<Link href="/signup" />}>
+        </Link>
+        <Link href="/signup" className={buttonVariants({ className: "w-full" })}>
           Join with an invite code
-        </Button>
+        </Link>
       </div>
-    </main>
+    </CenteredPage>
   );
 }
 
-type NavCardProps = {
-  href: React.ComponentProps<typeof Link>["href"];
-  title: string;
-  description: string;
-};
+type NavCardProps = ComponentProps<typeof Link> & { title: string; description: string };
 
-function NavCard({ href, title, description }: NavCardProps) {
+function NavCard({ title, description, ...link }: NavCardProps) {
   return (
     <Link
-      href={href}
-      className="group flex flex-col gap-2 rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:bg-accent hover:shadow-sm"
+      {...link}
+      className={cn(cardVariants({ link: true }), "group flex flex-col gap-2 transition-all hover:shadow-sm")}
     >
-      <h3 className="text-lg font-semibold text-card-foreground group-hover:text-accent-foreground">{title}</h3>
-      <p className="text-sm text-muted-foreground">{description}</p>
+      <SectionHeading as="h3" className="text-card-foreground group-hover:text-accent-foreground">
+        {title}
+      </SectionHeading>
+      <HelperText>{description}</HelperText>
     </Link>
+  );
+}
+
+function HomeSection({ title, children }: { title: string; children: ReactNode }) {
+  const id = `home-${title.toLowerCase()}`;
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <SectionHeading id={id} variant="label" className="text-sm">
+        {title}
+      </SectionHeading>
+      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+    </section>
   );
 }
 
@@ -74,79 +80,44 @@ function LoggedInHome({ displayName }: { displayName: string | null }) {
       <div className="flex flex-col items-center gap-2">
         <h1 className="text-4xl font-bold">The IS Web App</h1>
         <p className="font-serif italic text-muted-foreground">{greeting}. What would you like to do?</p>
-        <p className="mt-2 max-w-md text-center text-base text-muted-foreground">
+        <HelperText size="base" className="mt-2 max-w-md text-center">
           We&apos;re actively building across this app still, but please try everything here — especially setting up
           your Web connections! Send any feedback to{" "}
-          <a
-            href="mailto:devteam@mail.intentionalsociety.org"
-            className="underline text-muted-foreground hover:text-foreground"
-          >
-            devteam@mail.intentionalsociety.org
-          </a>
-        </p>
+          <TextLink href="mailto:devteam@mail.intentionalsociety.org">devteam@mail.intentionalsociety.org</TextLink>
+        </HelperText>
       </div>
 
       <div className="flex w-full max-w-lg flex-col gap-6">
-        <section aria-label="Community" className="flex flex-col gap-3">
-          <p
-            className="font-sans text-sm font-semibold uppercase tracking-wide text-muted-foreground"
-            aria-hidden="true"
-          >
-            Community
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <NavCard href="/programs" title="Programs" description="Explore and join IS Web programs." />
-            <NavCard href="/members" title="Member directory" description="Browse and find other members." />
-            <NavCard
-              href="/intentions"
-              title="Current intentions"
-              description="See what the whole network is working toward."
-            />
-            <NavCard href="/wishes" title="Wishes" description="Share what you're wishing for and discover others'." />
-          </div>
-        </section>
+        <HomeSection title="Community">
+          <NavCard href="/programs" title="Programs" description="Explore and join IS Web programs." />
+          <NavCard href="/members" title="Member directory" description="Browse and find other members." />
+          <NavCard
+            href="/intentions"
+            title="Current intentions"
+            description="See what the whole network is working toward."
+          />
+          <NavCard href="/wishes" title="Wishes" description="Share what you're wishing for and discover others'." />
+        </HomeSection>
 
-        <section aria-label="Personal" className="flex flex-col gap-3">
-          <p
-            className="font-sans text-sm font-semibold uppercase tracking-wide text-muted-foreground"
-            aria-hidden="true"
-          >
-            Personal
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <NavCard href="/myweb" title="My web" description="Build your relational map by adding connections!" />
-            <NavCard href="/me" title="My page" description="Edit your profile and app settings." />
-          </div>
-        </section>
+        <HomeSection title="Personal">
+          <NavCard href="/myweb" title="My web" description="Build your relational map by adding connections!" />
+          <NavCard href="/me" title="My page" description="Edit your profile and app settings." />
+        </HomeSection>
 
-        <section aria-label="System" className="flex flex-col gap-3">
-          <p
-            className="font-sans text-sm font-semibold uppercase tracking-wide text-muted-foreground"
-            aria-hidden="true"
-          >
-            System
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <NavCard
-              href="/invites"
-              title="Invite a friend"
-              description="Generate an invite code to bring someone into the network."
-            />
-            <a
-              href="https://docs.google.com/forms/d/e/1FAIpQLScXhdSxbQ3LxjiYhqN2fmuyy66SK292rTYEZV3QaHgzn1eVjA/viewform?usp=dialog"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex flex-col gap-2 rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:bg-accent hover:shadow-sm"
-            >
-              <h3 className="text-lg font-semibold text-card-foreground group-hover:text-accent-foreground">
-                Give Feedback
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                Share your thoughts, suggestions, or report issues with the app.
-              </p>
-            </a>
-          </div>
-        </section>
+        <HomeSection title="System">
+          <NavCard
+            href="/invites"
+            title="Invite a friend"
+            description="Generate an invite code to bring someone into the network."
+          />
+          <NavCard
+            href="https://docs.google.com/forms/d/e/1FAIpQLScXhdSxbQ3LxjiYhqN2fmuyy66SK292rTYEZV3QaHgzn1eVjA/viewform?usp=dialog"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Give Feedback"
+            description="Share your thoughts, suggestions, or report issues with the app."
+          />
+        </HomeSection>
       </div>
     </main>
   );

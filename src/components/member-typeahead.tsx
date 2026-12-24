@@ -2,12 +2,13 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { type ComponentProps, useId, useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { Field } from "@/components/field";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
@@ -18,6 +19,8 @@ const MEMBERS_QUERY_KEY = ["members"] as const;
 
 const fetchMembers = async (): Promise<MemberSummary[]> =>
   (await readJson(await apiClient.api.members.$get(), "members")).members;
+
+export type MemberRef = Pick<MemberSummary, "id" | "displayName">;
 
 export function MemberTypeahead({
   label,
@@ -51,8 +54,7 @@ export function MemberTypeahead({
   const visible = useMemo(() => (members ?? []).filter((m) => !hidden.has(m.id)), [members, hidden]);
 
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={triggerId}>{label}</Label>
+    <Field label={label} htmlFor={triggerId} className="gap-2">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
@@ -93,14 +95,14 @@ export function MemberTypeahead({
                       setOpen(false);
                     }}
                   >
-                    <Avatar
-                      name={m.displayName}
-                      url={m.avatarUrl}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
-                    />
+                    <Avatar name={m.displayName} url={m.avatarUrl} size="6" />
                     <span className="flex flex-col">
                       <span className="text-sm font-semibold">{m.displayName ?? "—"}</span>
-                      {m.location && <span className="text-xs text-muted-foreground">{m.location}</span>}
+                      {m.location && (
+                        <HelperText as="span" size="xs">
+                          {m.location}
+                        </HelperText>
+                      )}
                     </span>
                   </CommandItem>
                 ))}
@@ -109,18 +111,16 @@ export function MemberTypeahead({
           </Command>
         </PopoverContent>
       </Popover>
-    </div>
+    </Field>
   );
 }
 
-// Small chip with an X to remove. Pulled out so the invite form and the
-// admin-hint UI render the same chip.
-export function MemberChip({
+function MemberChip({
   member,
   onRemove,
   disabled,
 }: {
-  member: Pick<MemberSummary, "id" | "displayName">;
+  member: MemberRef;
   onRemove: (id: string) => void;
   disabled?: boolean;
 }) {
@@ -137,5 +137,41 @@ export function MemberChip({
         ×
       </button>
     </span>
+  );
+}
+
+// Picks several members: a typeahead, with a removable chip for each one picked.
+export function MembersPicker({
+  value,
+  onChange,
+  max = Number.POSITIVE_INFINITY,
+  disabled,
+  ...typeahead
+}: {
+  value: MemberRef[];
+  onChange: (members: MemberRef[]) => void;
+  max?: number;
+} & Pick<ComponentProps<typeof MemberTypeahead>, "label" | "triggerLabel" | "excludeIds" | "disabled">) {
+  return (
+    <div className="flex flex-col gap-2">
+      <MemberTypeahead
+        {...typeahead}
+        selectedIds={value.map((m) => m.id)}
+        onSelect={({ id, displayName }) => onChange([...value, { id, displayName }])}
+        disabled={disabled || value.length >= max}
+      />
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {value.map((member) => (
+            <MemberChip
+              key={member.id}
+              member={member}
+              disabled={disabled}
+              onRemove={(id) => onChange(value.filter((m) => m.id !== id))}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

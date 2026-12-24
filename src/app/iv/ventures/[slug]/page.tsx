@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
-import { type AvailableFundOption, VentureDetailClient } from "@/components/iv/ventures/venture-detail-client";
+import type { FundOption } from "@/components/iv/ventures/propose-to-fund-dialog";
+import { VentureDetailClient } from "@/components/iv/ventures/venture-detail-client";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 
 const loadEntity = cache(async (slug: string) => {
@@ -33,16 +34,16 @@ export default async function IVVentureDetailPage({ params }: { params: Promise<
   const { entity } = result;
   if (!entity || entity.entityType === "fund") notFound();
 
-  let availableFunds: AvailableFundOption[] = [];
+  let availableFunds: FundOption[] = [];
   if (entity.canEdit) {
     const fundsRes = await serverApiClient.api.iv.entities.$get({ query: { type: "fund" } });
     if (fundsRes.ok) {
       const { entities } = await fundsRes.json();
       availableFunds = entities.map((f) => ({
         id: f.id,
-        slug: f.slug,
         title: f.title,
         stage: f.stage,
+        currency: f.metadata.currency ?? "USD",
       }));
     }
   }

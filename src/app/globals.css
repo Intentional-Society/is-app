@@ -50,6 +50,23 @@
   --color-canvas-foreground: var(--canvas-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-wt-surface: var(--wt-surface);
+  --color-wt-heading: var(--wt-heading);
+  --color-wt-text: var(--wt-text);
+  --color-wt-control: var(--wt-control);
+  --color-wt-notice: var(--wt-notice);
+  --color-wt-lilac: var(--wt-lilac);
+  --color-wt-lilac-ink: var(--wt-lilac-ink);
+  --color-wt-blush: var(--wt-blush);
+  --color-wt-blush-ink: var(--wt-blush-ink);
+  --color-wt-periwinkle: var(--wt-periwinkle);
+  --color-wt-periwinkle-ink: var(--wt-periwinkle-ink);
+  --color-wt-sunlight: var(--wt-sunlight);
+  --color-wt-sunlight-ink: var(--wt-sunlight-ink);
+  --color-wt-mint: var(--wt-mint);
+  --color-wt-mint-ink: var(--wt-mint-ink);
+  --color-wt-faded: var(--wt-faded);
+  --color-wt-paper-edge: var(--wt-paper-edge);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -79,7 +96,7 @@
   --canvas: #fafafa;
   --canvas-foreground: #050505;
 
-  /* Card — elevated surface. Unused today; kept for future panels. */
+  /* Card — elevated surface: home cards, program cards, IV panels. */
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.18 0.012 250);
 
@@ -146,15 +163,26 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  /* Wishing tree illustration tokens */
-  --wt-wood: #7a5230;
-  --wt-wood-dark: #5c3d20;
-  --wt-leaf-sage: #6b8f5a;
-  --wt-leaf-teal: #3d7a6e;
-  --wt-leaf-light: #a8c496;
-  --wt-blossom: #c97b8a;
-  --wt-blossom-light: #e8b4be;
-  --wt-ground: #9b7a52;
+  /* Wishing tree — the /wishes panel's own greens. */
+  --wt-surface: #f8f8ef;
+  --wt-heading: #415b49;
+  --wt-text: #89958a;
+  --wt-control: #3d4f39;
+  --wt-notice: oklch(0.473 0.137 46.2);
+
+  /* Wish papers, each with the ink written on it. */
+  --wt-lilac: #e2d9f5;
+  --wt-lilac-ink: #34333d;
+  --wt-blush: #f9dfe6;
+  --wt-blush-ink: #34333d;
+  --wt-periwinkle: #d8e4fa;
+  --wt-periwinkle-ink: #34333d;
+  --wt-sunlight: #fbedbe;
+  --wt-sunlight-ink: #34333d;
+  --wt-mint: #d7eddf;
+  --wt-mint-ink: #34333d;
+  --wt-faded: oklch(0.93 0.004 250);
+  --wt-paper-edge: #d8d4de;
 }
 
 .dark {
@@ -194,15 +222,23 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
 
-  /* Wishing tree illustration tokens — dark */
-  --wt-wood: #a07848;
-  --wt-wood-dark: #7a5830;
-  --wt-leaf-sage: #7fab6a;
-  --wt-leaf-teal: #4d9080;
-  --wt-leaf-light: #b8d4a8;
-  --wt-blossom: #d98a98;
-  --wt-blossom-light: #f0c4cc;
-  --wt-ground: #b08a60;
+  --wt-surface: #172820;
+  --wt-heading: #dbe8d6;
+  --wt-text: #9fb3a0;
+  --wt-control: #b8cdb0;
+  --wt-notice: oklch(0.879 0.169 91.6);
+
+  --wt-lilac: #403453;
+  --wt-lilac-ink: #e5d8fa;
+  --wt-blush: #50343f;
+  --wt-blush-ink: #f5d6e2;
+  --wt-periwinkle: #303f5c;
+  --wt-periwinkle-ink: #d7e3ff;
+  --wt-sunlight: #50462d;
+  --wt-sunlight-ink: #f7e6b3;
+  --wt-mint: #2d473e;
+  --wt-mint-ink: #d0efdf;
+  --wt-faded: oklch(0.32 0.012 80);
 }
 
 /* React Flow's zoom controls (the only xyflow chrome we render) follow
@@ -256,13 +292,10 @@
 
 /* Wishing tree widget ------------------------------------------------------ */
 .wt-container {
-  background: #f8f8ef;
+  background: var(--wt-surface);
   border-radius: 1rem;
   overflow: hidden;
   transition: background 500ms ease;
-}
-.dark .wt-container {
-  background: #172820;
 }
 .dark .wt-canopy {
   opacity: 0.78;
@@ -418,58 +451,6 @@
   }
 }
 
-@keyframes wish-hang-in {
-  0% {
-    opacity: 0;
-    transform: rotate(-40deg);
-  }
-  55% {
-    opacity: 1;
-    transform: rotate(10deg);
-  }
-  75% {
-    transform: rotate(-5deg);
-  }
-  90% {
-    transform: rotate(3deg);
-  }
-  100% {
-    opacity: 1;
-    transform: rotate(0deg);
-  }
-}
-
-@keyframes wish-hang-off {
-  0% {
-    opacity: 1;
-    transform: rotate(0deg);
-  }
-  30% {
-    transform: rotate(25deg);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(85deg) translateY(50%);
-  }
-}
-
-@keyframes wish-hang-off-fulfill {
-  0% {
-    opacity: 1;
-    transform: rotate(0deg) scale(1);
-  }
-  20% {
-    transform: rotate(-8deg) scale(1.03);
-  }
-  70% {
-    transform: rotate(30deg) scale(0.9);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(20deg) scale(0.7) translateY(40%);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   @keyframes wish-emerge {
     from,
@@ -509,30 +490,6 @@
     to {
       opacity: 1;
       transform: none;
-    }
-  }
-  @keyframes wish-hang-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-  @keyframes wish-hang-off {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
-  @keyframes wish-hang-off-fulfill {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
     }
   }
 }

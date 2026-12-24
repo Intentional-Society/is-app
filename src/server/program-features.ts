@@ -1,9 +1,15 @@
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 
-import { isProgramFeatureKey, PROGRAM_FEATURES, type ProgramFeatureDefinition } from "@/lib/program-features";
+import { isUuid } from "@/lib/guards";
+import {
+  isProgramFeatureKey,
+  PROGRAM_FEATURES,
+  type ProgramFeatureDefinition,
+  type ProgramFeatureKey,
+} from "@/lib/program-features";
 
-import { type ApiVariables, isUuid } from "./auth-middleware";
+import type { ApiVariables } from "./auth-middleware";
 import { db } from "./db";
 import { profilePrograms, programFeatures, programs } from "./schema";
 
@@ -11,21 +17,18 @@ import { profilePrograms, programFeatures, programs } from "./schema";
 // access check every feature page and route uses, so UI and API agree. The
 // registry is src/lib/program-features.ts.
 
-export type FeatureAccess = { error: "not_found" } | { participant: boolean };
-
 // True when the id names a program, archived or not.
 export const programExists = async (programId: string): Promise<boolean> =>
   isUuid(programId) &&
   (await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId))).length > 0;
 
-// "not_found" for an unknown key, a missing or archived program, or a detached
-// feature. What a non-participant may do is each feature's call.
-export const getFeatureAccess = async (
+// "not_found" for a missing or archived program, or a detached feature. What a non-participant may do is each feature's call.
+const getFeatureAccess = async (
   userId: string,
   programId: string,
-  featureKey: string,
-): Promise<FeatureAccess> => {
-  if (!isProgramFeatureKey(featureKey) || !isUuid(programId)) return { error: "not_found" };
+  featureKey: ProgramFeatureKey,
+): Promise<{ participant: boolean } | { error: "not_found" }> => {
+  if (!isUuid(programId)) return { error: "not_found" };
 
   const [row] = await db
     .select({
@@ -49,22 +52,28 @@ export const getFeatureAccess = async (
   return { participant: row.participant };
 };
 
-export type FeatureVariables = ApiVariables & { featureParticipant: boolean };
+export type FeatureVariables = ApiVariables & { programId: string; featureParticipant: boolean };
 
-// For routes at /programs/:id/<feature-key>: 404 unless attached, else sets
-// the caller's participant flag on the context.
+// For routes at /programs/:id/<feature-key>: 404 unless attached, else puts the
+// program's id and whether the caller takes part in it on the context.
 export const requireProgramFeature =
-  (featureKey: string): MiddlewareHandler<{ Variables: FeatureVariables }> =>
+  (featureKey: ProgramFeatureKey): MiddlewareHandler<{ Variables: FeatureVariables }> =>
   async (c, next) => {
-    const access = await getFeatureAccess(c.get("user").id, c.req.param("id") ?? "", featureKey);
+    const programId = c.req.param("id") ?? "";
+    const access = await getFeatureAccess(c.get("user").id, programId, featureKey);
     if ("error" in access) return c.json({ error: "not_found" as const }, 404);
+    c.set("programId", programId);
     c.set("featureParticipant", access.participant);
     return next();
   };
 
+// After requireProgramFeature, for a route only participants may use.
+export const participantsOnly: MiddlewareHandler<{ Variables: FeatureVariables }> = async (c, next) =>
+  c.get("featureParticipant") ? next() : c.json({ error: "not_participant" }, 403);
+
 // Keys of the features attached to a program that the code still knows
 // about. Retired keys (a row whose key left the registry) are ignored.
-export const listAttachedFeatureKeys = async (programId: string): Promise<string[]> => {
+export const listAttachedFeatureKeys = async (programId: string): Promise<ProgramFeatureKey[]> => {
   const rows = await db
     .select({ featureKey: programFeatures.featureKey })
     .from(programFeatures)
@@ -114,8 +123,7 @@ export const setFeatureAttached = async (
   if (!(await programExists(programId))) return { error: "not_found" };
 
   if (attached) {
-    const alreadyHere = (await listAttachedFeatureKeys(programId)).includes(featureKey);
-    if (alreadyHere) return { ok: true };
+    if ((await listAttachedFeatureKeys(programId)).includes(featureKey)) return { ok: true };
     if ((await listKeysTakenElsewhere(programId)).has(featureKey)) return { error: "in_use" };
     await db.insert(programFeatures).values({ programId, featureKey }).onConflictDoNothing();
   } else {

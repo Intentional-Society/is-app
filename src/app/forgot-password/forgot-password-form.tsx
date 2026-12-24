@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,7 +36,11 @@ export function ForgotPasswordForm() {
   };
 
   if (status === "sent") {
-    return <p className="text-base text-muted-foreground text-center">Password reset email sent — check your inbox.</p>;
+    return (
+      <HelperText size="base" className="text-center">
+        Password reset email sent — check your inbox.
+      </HelperText>
+    );
   }
 
   return (

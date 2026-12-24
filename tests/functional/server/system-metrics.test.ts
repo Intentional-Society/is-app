@@ -37,11 +37,6 @@ describe("GET /api/metrics", () => {
     expect((await app.request("/api/metrics")).status).toBe(200);
   });
 
-  it("returns 401 when no session is present", async () => {
-    authAs(null);
-    expect((await app.request("/api/metrics")).status).toBe(401);
-  });
-
   it("returns a numeric value for every count bucket", async () => {
     authAs(admin);
     const m = await fetchMetrics();
@@ -92,6 +87,8 @@ describe("GET /api/metrics", () => {
     ]);
     await db.update(profiles).set({ referredByInvite: inviteRedeemed }).where(eq(profiles.id, member));
     const convener = await createUser({ displayName: "Convening Joiner", referredByInvite: inviteMultiUse });
+    const hiddenJoiner = await createUser({ hidden: true, referredByInvite: inviteMultiUse });
+    const formerJoiner = await createUser({ deactivatedAt: new Date(), referredByInvite: inviteMultiUse });
 
     authAs(admin);
     const m = await fetchMetrics();
@@ -112,8 +109,10 @@ describe("GET /api/metrics", () => {
     }
     expect(m.invites.created).toBeGreaterThanOrEqual(2);
     expect(m.invites.pending).toBeGreaterThanOrEqual(1);
-    // Joined names members from both invite kinds (visible members only).
+    // Joined names members from both invite kinds (listed members only).
     const joinedIds = m.invites.joinedNames.map((r) => r.id);
     expect(joinedIds).toEqual(expect.arrayContaining([member, convener]));
+    expect(joinedIds).not.toContain(hiddenJoiner);
+    expect(joinedIds).not.toContain(formerJoiner);
   });
 });

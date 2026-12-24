@@ -14,5 +14,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/((?!_next/static|_next/image|favicon.ico|api/version|error-handling|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // The proxy alone writes this header (lib/supabase/middleware.ts), and drops one
+    // it is sent. Next reads this list at build time, so the name is spelled out.
+    { source: "/:path*", has: [{ type: "header", key: "x-supabase-user" }] },
   ],
 };

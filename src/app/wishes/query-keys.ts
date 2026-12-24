@@ -5,5 +5,3 @@ export const wishReactionsQueryKey = (wishId: string) => ["wishes", wishId, "rea
 export const wishCommentsQueryKey = (wishId: string) => ["wishes", wishId, "comments"] as const;
 // The author's status changes and deletes on one wish.
 export const wishMutationKey = (wishId: string) => ["wishes", wishId] as const;
-
-export const HYDRATED_STALE_TIME = 30_000;

@@ -1,18 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { HelperText } from "@/components/helper-text";
 import { CirclePackingMap } from "@/components/iv/circle-packing-map";
 import { DashboardCustomizer } from "@/components/iv/dashboard-customizer";
+import { IVPage } from "@/components/iv/iv-page";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
+import { SectionHeading } from "@/components/section-heading";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, cardVariants } from "@/components/ui/card";
 import { requireUser, serverApiClient } from "@/lib/api-server";
+import { ivEntityHref } from "@/lib/iv/entities";
+import { formatMoney } from "@/lib/iv/money";
 import type { IVEntitySummary } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
+import { plural } from "@/lib/plural";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: titleFor("/iv") };
-
-function formatUsd(value: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
-}
 
 export default async function IVHomePage() {
   const me = await requireUser();
@@ -24,18 +30,18 @@ export default async function IVHomePage() {
 
   if (!portal.viewer.isParticipant && !portal.viewer.isIVAdmin) {
     return (
-      <main className="rounded-xl border border-border bg-card p-6">
+      <Card as="main" className="p-6">
         <h1 className="text-xl font-bold">Intentional Ventures</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <HelperText className="mt-2">
           This dashboard is for participants in the Intentional Ventures program.
-        </p>
+        </HelperText>
         <Link
           href={portal.viewer.programSlug ? `/programs/${portal.viewer.programSlug}` : "/programs"}
           className="mt-4 inline-block text-sm underline"
         >
           {portal.viewer.programSlug ? "View the program →" : "View IS Web Programs →"}
         </Link>
-      </main>
+      </Card>
     );
   }
 
@@ -51,26 +57,24 @@ export default async function IVHomePage() {
   }
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">IV Dashboard</h1>
-          <p className="font-serif italic text-muted-foreground">{greeting}.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Link href="/iv/funds" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted">
+    <IVPage
+      title="IV Dashboard"
+      subtitle={<>{greeting}.</>}
+      actions={
+        <>
+          <Link href="/iv/funds" className={buttonVariants({ size: "sm" })}>
             Browse Funds
           </Link>
-          <Link href="/iv/ventures" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted">
+          <Link href="/iv/ventures" className={buttonVariants({ size: "sm" })}>
             Browse Ventures
           </Link>
-          <Link href="/iv/network" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted">
+          <Link href="/iv/network" className={buttonVariants({ size: "sm" })}>
             Network Map
           </Link>
           <DashboardCustomizer initialWidgets={portal.dashboardWidgets} />
-        </div>
-      </div>
-
+        </>
+      }
+    >
       <WidgetRenderer
         widgets={portal.dashboardWidgets}
         context={{
@@ -85,36 +89,38 @@ export default async function IVHomePage() {
 
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Your Active Funds & Ventures</h2>
-          <span className="text-xs text-muted-foreground">Showing {portal.myEntities.length}</span>
+          <SectionHeading>Your Active Funds & Ventures</SectionHeading>
+          <HelperText as="span" size="xs">
+            Showing {portal.myEntities.length}
+          </HelperText>
         </div>
         {portal.myEntities.length === 0 ? (
-          <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
+          <Card as="p" className="p-4 text-sm text-muted-foreground">
             You are not a member of any Funds or Ventures yet.
-          </p>
+          </Card>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             {portal.myEntities.map((entity) => (
               <Link
                 key={entity.id}
-                href={entity.entityType === "fund" ? `/iv/funds/${entity.slug}` : `/iv/ventures/${entity.slug}`}
-                className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-accent"
+                href={ivEntityHref(entity)}
+                className={cn(cardVariants({ link: true }), "flex flex-col gap-1.5")}
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-semibold text-card-foreground">{entity.title}</h3>
-                  <span className="rounded-full border border-border px-2 py-0.5 text-xs uppercase text-muted-foreground">
+                  <Badge variant="pill" className="uppercase text-muted-foreground">
                     {entity.entityType} · {entity.stage}
-                  </span>
+                  </Badge>
                 </div>
                 {entity.subtitleOrThesis ? (
-                  <p className="line-clamp-2 text-sm text-muted-foreground">{entity.subtitleOrThesis}</p>
+                  <HelperText className="line-clamp-2">{entity.subtitleOrThesis}</HelperText>
                 ) : null}
                 <div className="mt-auto flex flex-wrap gap-3 pt-1 text-xs text-muted-foreground">
-                  <span>{entity.memberCount} members</span>
+                  <span>{plural(entity.memberCount, "member")}</span>
                   {entity.entityType === "fund" && entity.financials ? (
-                    <span>{formatUsd(entity.financials.committed)} committed</span>
+                    <span>{formatMoney(entity.financials.committed, entity.financials.currency)} committed</span>
                   ) : entity.approvedFunding ? (
-                    <span>{formatUsd(entity.approvedFunding)} approved</span>
+                    <span>{formatMoney(entity.approvedFunding)} approved</span>
                   ) : null}
                 </div>
               </Link>
@@ -122,6 +128,6 @@ export default async function IVHomePage() {
           </div>
         )}
       </section>
-    </main>
+    </IVPage>
   );
 }

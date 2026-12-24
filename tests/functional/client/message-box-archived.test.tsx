@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -22,6 +21,8 @@ vi.mock("@/lib/api", () => ({
 import { ArchivedMessages } from "@/app/admin/programs/[id]/message-box-archived";
 import { apiClient } from "@/lib/api";
 
+import { renderWithQuery, reply } from "./helpers";
+
 const route = apiClient.api.admin.programs[":id"]["message-box"];
 const $list = vi.mocked(route.archived.$get);
 const $restore = vi.mocked(route.messages[":messageId"].$patch);
@@ -36,17 +37,10 @@ const archived = (id: string, body: string) => ({
 });
 
 const mockList = (messages: ReturnType<typeof archived>[]) => {
-  $list.mockResolvedValue({ ok: true, json: async () => ({ messages }) } as never);
+  $list.mockResolvedValue(reply({ messages }));
 };
 
-const renderArchived = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ArchivedMessages programId="p1" />
-    </QueryClientProvider>,
-  );
-};
+const renderArchived = () => renderWithQuery(<ArchivedMessages programId="p1" />);
 
 describe("ArchivedMessages (admin)", () => {
   beforeEach(() => {
@@ -70,7 +64,7 @@ describe("ArchivedMessages (admin)", () => {
 
   it("restores a message", async () => {
     mockList([archived("a1", "Hidden one")]);
-    $restore.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) } as never);
+    $restore.mockResolvedValue(reply({ ok: true }));
     renderArchived();
     fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
     await waitFor(() =>
@@ -91,7 +85,7 @@ describe("ArchivedMessages (admin)", () => {
 
     const confirmDelete = async () => {
       mockList([archived("a1", "Hidden one"), archived("a2", "Hidden two")]);
-      $delete.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) } as never);
+      $delete.mockResolvedValue(reply({ ok: true }));
       renderArchived();
       fireEvent.click((await screen.findAllByRole("button", { name: "Delete" }))[0]);
       fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
@@ -131,7 +125,7 @@ describe("ArchivedMessages (admin)", () => {
 
     it("shows the error and brings the row back if the delete fails", async () => {
       mockList([archived("a1", "Hidden one")]);
-      $delete.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+      $delete.mockResolvedValue(reply({}, 500));
       renderArchived();
       fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
       fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
@@ -143,7 +137,7 @@ describe("ArchivedMessages (admin)", () => {
 
   it("shows the error when a restore fails", async () => {
     mockList([archived("a1", "Hidden one")]);
-    $restore.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+    $restore.mockResolvedValue(reply({}, 500));
     renderArchived();
     fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't restore the message.");
@@ -151,7 +145,7 @@ describe("ArchivedMessages (admin)", () => {
 
   it("explains a restore that fails because the message is gone, and refreshes the list", async () => {
     mockList([archived("a1", "Hidden one")]);
-    $restore.mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: "not_found" }) } as never);
+    $restore.mockResolvedValue(reply({ error: "not_found" }, 404));
     renderArchived();
     fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("already removed or restored by someone else");
@@ -161,7 +155,7 @@ describe("ArchivedMessages (admin)", () => {
 
   it("keeps the restore error on screen after the refreshed list drops the row", async () => {
     mockList([archived("a1", "Hidden one")]);
-    $restore.mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: "not_found" }) } as never);
+    $restore.mockResolvedValue(reply({ error: "not_found" }, 404));
     renderArchived();
     fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
     mockList([]);
@@ -171,7 +165,7 @@ describe("ArchivedMessages (admin)", () => {
   });
 
   it("shows nothing, not an error, when the viewer isn't allowed the archive (a 404)", async () => {
-    $list.mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: "not_found" }) } as never);
+    $list.mockResolvedValue(reply({ error: "not_found" }, 404));
     renderArchived();
     // The section is on screen while the list loads and goes once the 404
     // has settled. TanStack Query delivers that result in a timer, so the
@@ -183,7 +177,7 @@ describe("ArchivedMessages (admin)", () => {
   });
 
   it("surfaces a load error", async () => {
-    $list.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as never);
+    $list.mockResolvedValue(reply({}, 500));
     renderArchived();
     expect(await screen.findByText("Couldn't load archived messages.")).toBeInTheDocument();
   });

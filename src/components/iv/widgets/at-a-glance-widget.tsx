@@ -2,85 +2,58 @@
 
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
+import { HelperText } from "@/components/helper-text";
+import { Stat } from "@/components/iv/stat";
+import { cardVariants } from "@/components/ui/card";
+import { formatMoney } from "@/lib/iv/money";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 
-const formatUsd = (value: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
-
-export function AtAGlanceWidget({ widget, context, isEditing, onUpdateConfig }: IVWidgetProps<"at_a_glance">) {
+export function AtAGlanceWidget({ widget, context }: IVWidgetProps<"at_a_glance">) {
   const stats = context.stats;
   if (!stats) {
-    return <p className="text-sm text-muted-foreground">No At-a-Glance metrics available yet.</p>;
+    return <HelperText>No At-a-Glance metrics available yet.</HelperText>;
   }
 
   const showFinancials = widget.config.showFinancials ?? true;
-  const canToggle = Boolean(isEditing && onUpdateConfig) || Boolean(onUpdateConfig);
 
   return (
     <div className="flex flex-col gap-3">
-      {canToggle && onUpdateConfig ? (
-        <div className="flex items-center justify-end">
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => onUpdateConfig({ ...widget.config, showFinancials: !showFinancials })}
-          >
-            {showFinancials ? "Hide financial totals" : "Show financial totals"}
-          </Button>
-        </div>
-      ) : null}
-
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Link
-          href="/iv/network"
-          className="rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary/40 hover:bg-accent"
-        >
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Active IVers</p>
-          <p className="mt-1 text-2xl font-semibold">{stats.activeMembers}</p>
-          <p className="text-xs text-muted-foreground">View network map →</p>
+        <Link href="/iv/network" className={cardVariants({ tone: "inset", link: true })}>
+          <Stat label="Active IVers" value={stats.activeMembers} note="View network map →" />
         </Link>
 
-        <Link
-          href="/iv/funds"
-          className="rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary/40 hover:bg-accent"
-        >
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Funds</p>
-          <p className="mt-1 text-2xl font-semibold">{stats.fundsCount}</p>
-          <p className="text-xs text-muted-foreground">{stats.activeFundsCount} active · Browse →</p>
+        <Link href="/iv/funds" className={cardVariants({ tone: "inset", link: true })}>
+          <Stat label="Funds" value={stats.fundsCount} note={<>{stats.activeFundsCount} active · Browse →</>} />
         </Link>
 
-        <Link
-          href="/iv/ventures"
-          className="rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary/40 hover:bg-accent"
-        >
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Ventures &amp; Projects</p>
-          <p className="mt-1 text-2xl font-semibold">{stats.venturesCount}</p>
-          <p className="text-xs text-muted-foreground">
-            {stats.internalVenturesCount} internal · {stats.externalProjectsCount} external
-          </p>
+        <Link href="/iv/ventures" className={cardVariants({ tone: "inset", link: true })}>
+          <Stat
+            label="Ventures & Projects"
+            value={stats.venturesCount}
+            note={
+              <>
+                {stats.internalVenturesCount} internal · {stats.externalProjectsCount} external
+              </>
+            }
+          />
         </Link>
 
         {showFinancials ? (
-          <Link
-            href="/iv/system"
-            className="rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary/40 hover:bg-accent"
-          >
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Capital Committed</p>
-            <p className="mt-1 text-2xl font-semibold">{formatUsd(stats.totalCommitted)}</p>
-            <p className="text-xs text-muted-foreground">
-              {formatUsd(stats.totalAllocated)} allocated · {formatUsd(stats.totalDisbursed)} disbursed
-            </p>
+          <Link href="/iv/system" className={cardVariants({ tone: "inset", link: true })}>
+            <Stat
+              label="Capital Committed"
+              value={formatMoney(stats.totalCommitted)}
+              note={
+                <>
+                  {formatMoney(stats.totalAllocated)} allocated · {formatMoney(stats.totalDisbursed)} disbursed
+                </>
+              }
+            />
           </Link>
         ) : (
-          <Link
-            href="/iv/ventures"
-            className="rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary/40 hover:bg-accent"
-          >
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Seeking Funding</p>
-            <p className="mt-1 text-2xl font-semibold">{stats.seekingFundingCount}</p>
-            <p className="text-xs text-muted-foreground">Proposal stage →</p>
+          <Link href="/iv/ventures" className={cardVariants({ tone: "inset", link: true })}>
+            <Stat label="Seeking Funding" value={stats.seekingFundingCount} note="Proposal stage →" />
           </Link>
         )}
       </div>

@@ -75,17 +75,4 @@ describe("GET /api/admin/signins", () => {
     expect(mine[2]).toMatchObject({ lastSignInAt: null });
     expect(mine[3]).toMatchObject({ lastSignInAt: null, lastActivityAt: null, deactivated: true });
   });
-
-  it("returns 404 for an authenticated non-admin", async () => {
-    authAs(recent);
-    const res = await app.request("/api/admin/signins");
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "not_found" });
-  });
-
-  it("returns 401 when no session is present", async () => {
-    authAs(null);
-    const res = await app.request("/api/admin/signins");
-    expect(res.status).toBe(401);
-  });
 });

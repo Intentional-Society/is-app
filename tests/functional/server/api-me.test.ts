@@ -13,14 +13,6 @@ vi.mock("@/lib/supabase/admin", () => ({
   },
 }));
 
-// The metadata sync swallows GoTrue failures to Sentry; mock it so the
-// best-effort path is observable and silent.
-vi.mock("@sentry/nextjs", () => ({
-  captureException: vi.fn(),
-  captureMessage: vi.fn(),
-  flush: vi.fn().mockResolvedValue(true),
-}));
-
 // Observes PUT /me's Buttondown hooks. Without a key the real ones no-op too.
 vi.mock("@/server/buttondown-runner", () => ({
   runButtondownSyncForServer: vi.fn().mockResolvedValue({ status: "skipped", reason: "api_key_missing" }),
@@ -31,6 +23,7 @@ vi.mock("@/server/buttondown-runner", () => ({
 vi.mock(import("@/server/iv/access"), { spy: true });
 
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
+import { AuthError } from "@supabase/supabase-js";
 
 import { toSlug } from "@/lib/slug";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -40,7 +33,7 @@ import { db } from "@/server/db";
 import { resolveIVProgram } from "@/server/iv/access";
 import { profilePrograms, profiles } from "@/server/schema";
 
-import { authAs, cleanup, createUser, deleteUserAndProfile, fakeUser, insertAuthUser, jsonInit } from "./helpers";
+import { authAs, cleanup, createUser, deleteUsersAndProfiles, fakeUser, insertAuthUser, jsonInit } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
 
 const mockUpdateUserById = vi.mocked(supabaseAdmin.auth.admin.updateUserById);
@@ -74,7 +67,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await cleanup();
-  await deleteUserAndProfile(testUserId);
+  await deleteUsersAndProfiles(testUserId);
 });
 
 describe("GET /api/me", () => {
@@ -258,6 +251,7 @@ describe("PUT /api/me", () => {
     ["null", null],
     ["empty", ""],
     ["punctuation-only", "!!!"],
+    ["a UUID, which would read as a member's id", "11111111-1111-4111-8111-111111111111"],
   ])("rejects an invalid slug: %s", async (_label, slug) => {
     expect((await putMe({ slug })).status).toBe(400);
   });
@@ -394,6 +388,30 @@ describe("POST /api/me/deactivate and /api/me/reactivate", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
     expect((await profileRow()).deactivatedAt).toBeNull();
+  });
+});
+
+describe("the member's password", () => {
+  const removePassword = () => app.request("/api/me/password", { method: "DELETE" });
+
+  it("is recorded once set, and gone once removed", async () => {
+    await insertProfile();
+    expect((await app.request("/api/me/password-flag", { method: "POST" })).status).toBe(200);
+    expect((await profileRow()).hasPassword).toBe(true);
+
+    expect((await removePassword()).status).toBe(200);
+    expect((await profileRow()).hasPassword).toBe(false);
+    // Replaced with one nobody knows, since GoTrue can't clear it.
+    expect(mockUpdateUserById).toHaveBeenCalledWith(testUserId, { password: expect.stringMatching(/.{36}/) });
+  });
+
+  it("stays recorded when it couldn't be removed, so the member can retry", async () => {
+    await insertProfile({ hasPassword: true });
+    mockUpdateUserById.mockResolvedValueOnce({ data: { user: null }, error: new AuthError("nope", 500) });
+    const res = await removePassword();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "nope" });
+    expect((await profileRow()).hasPassword).toBe(true);
   });
 });
 
