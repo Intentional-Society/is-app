@@ -40,6 +40,8 @@ it("outlines every kind of space in a color that follows the theme", () => {
     [...container.querySelectorAll("circle[stroke]")].map((c) => c.getAttribute("stroke")?.match(/^var\((.+)\)$/)?.[1]),
   );
   expect(outlines.size).toBeGreaterThanOrEqual(3);
+  // A color written out, which can't follow the theme.
+  expect(outlines).not.toContain(undefined);
   for (const token of outlines) {
     expect(valueIn(":root", token ?? ""), token).toBeDefined();
     expect(valueIn(".dark", token ?? ""), token).not.toBe(valueIn(":root", token ?? ""));
