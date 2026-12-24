@@ -5,11 +5,10 @@ import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_ENTITY_STAGES, type IVEntityStage, type IVFundMetadata } from "@/lib/iv/types";
 import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
-import type { ApiVariables } from "../auth-middleware";
 import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
-import { resolveIVProgram, resolveIVViewer } from "./access";
 import { createIVEntity, sanitizeWidgets } from "./entities";
+import { type IVVariables, ivError } from "./route-helpers";
 
 type CreateFundBody = {
   title: string;
@@ -116,9 +115,8 @@ function parseCreateFund(body: unknown): Parsed<CreateFundBody> {
   return out;
 }
 
-export const fundsRoutes = new Hono<{ Variables: ApiVariables }>().post("/", jsonBody(parseCreateFund), async (c) => {
-  const program = await resolveIVProgram();
-  const viewer = await resolveIVViewer(program, c.get("user"));
+export const fundsRoutes = new Hono<{ Variables: IVVariables }>().post("/", jsonBody(parseCreateFund), async (c) => {
+  const viewer = c.get("ivViewer");
   const input = c.req.valid("json");
 
   const result = await createIVEntity(viewer, {
@@ -133,9 +131,7 @@ export const fundsRoutes = new Hono<{ Variables: ApiVariables }>().post("/", jso
     metadata: input.metadata,
   });
 
-  if ("error" in result) {
-    return c.json({ error: result.error }, result.error === "forbidden" ? 403 : 400);
-  }
+  if ("error" in result) return ivError(c, result);
 
   return c.json({ entity: result.entity }, 201);
 });

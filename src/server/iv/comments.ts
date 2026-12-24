@@ -4,14 +4,14 @@ import { Hono } from "hono";
 import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_COMMENT_TARGETS, type IVCommentItem, type IVCommentTargetType } from "@/lib/iv/types";
 
-import type { ApiVariables } from "../auth-middleware";
 import { attachAvatarUrls } from "../avatars";
 import { db } from "../db";
 import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
 import { comments, events, profiles } from "../schema";
-import { canSeeIV, type ResolvedIVViewer, resolveIVProgram, resolveIVViewer } from "./access";
+import { canSeeIV, type ResolvedIVViewer } from "./access";
 import { isIVProgramEvent } from "./meetings";
+import type { IVVariables } from "./route-helpers";
 import { ivDecisions, ivDocuments, ivEntities } from "./schema";
 
 const MAX_COMMENT_LENGTH = 4000;
@@ -96,7 +96,7 @@ function parseCreateComment(body: unknown): Parsed<{
   };
 }
 
-export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
+export const commentsRoutes = new Hono<{ Variables: IVVariables }>()
   .get("/", async (c) => {
     const targetTypeParam = c.req.query("targetType");
     const targetIdParam = c.req.query("targetId");
@@ -104,8 +104,7 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
       return c.json({ error: "targetType and valid targetId are required" }, 400);
     }
 
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     if (!(await canAccessCommentTarget(viewer, targetTypeParam, targetIdParam))) {
       return c.json({ error: "not_found" as const }, 404);
     }
@@ -157,8 +156,7 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
     });
   })
   .post("/", jsonBody(parseCreateComment), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     if (!viewer.isParticipant && !viewer.isIVAdmin) {
       return c.json({ error: "not_participant" as const }, 403);
     }
@@ -202,8 +200,7 @@ export const commentsRoutes = new Hono<{ Variables: ApiVariables }>()
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
 
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     if (!viewer.programId || !viewer.userId) return c.json({ error: "not_found" as const }, 404);
 
     const [existing] = await db

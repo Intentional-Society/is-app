@@ -18,10 +18,8 @@ import {
   type IVRelationType,
 } from "@/lib/iv/types";
 
-import type { ApiVariables } from "../auth-middleware";
 import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
-import { resolveIVProgram, resolveIVViewer } from "./access";
 import {
   createIVEntityRelation,
   getIVEntityBySlug,
@@ -35,6 +33,7 @@ import {
   updateIVEntityRelation,
   upsertIVEntityMember,
 } from "./entities";
+import { type IVVariables, ivError, viewerSummary } from "./route-helpers";
 
 function parseEntityUpdate(body: unknown): Parsed<UpdateIVEntityInput> {
   const obj = asObject(body);
@@ -156,10 +155,9 @@ function parseRelationUpdate(body: unknown): Parsed<{
   return out;
 }
 
-export const entitiesRoutes = new Hono<{ Variables: ApiVariables }>()
+export const entitiesRoutes = new Hono<{ Variables: IVVariables }>()
   .get("/", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const typeParam = c.req.query("type");
     const stageParam = c.req.query("stage");
     const affiliationParam = c.req.query("affiliation");
@@ -172,91 +170,64 @@ export const entitiesRoutes = new Hono<{ Variables: ApiVariables }>()
 
     const entities = await listIVEntities({ viewer, entityType, stage, affiliation });
     return c.json({
-      viewer: { tier: viewer.tier, isParticipant: viewer.isParticipant, isIVAdmin: viewer.isIVAdmin },
+      viewer: viewerSummary(viewer),
       entities,
     });
   })
   .get("/:slug", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await getIVEntityBySlug(viewer, c.req.param("slug"));
-    if ("error" in result) return c.json({ error: "not_found" as const }, 404);
+    if ("error" in result) return ivError(c, result);
     return c.json({
-      viewer: { tier: viewer.tier, isParticipant: viewer.isParticipant, isIVAdmin: viewer.isIVAdmin },
+      viewer: viewerSummary(viewer),
       entity: result.entity,
     });
   })
   .patch("/:slug", jsonBody(parseEntityUpdate), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await updateIVEntityBySlug(viewer, c.req.param("slug"), c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ entity: result.entity });
   })
   .get("/:slug/versions", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await listIVEntityVersions(viewer, c.req.param("slug"));
-    if ("error" in result) return c.json({ error: "not_found" as const }, 404);
+    if ("error" in result) return ivError(c, result);
     return c.json({ versions: result.versions });
   })
   .post("/:slug/versions/:versionId/restore", async (c) => {
     const versionId = c.req.param("versionId");
     if (!isUuid(versionId)) return c.json({ error: "versionId must be a UUID" }, 400);
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await restoreIVEntityVersion(viewer, c.req.param("slug"), versionId);
-    if ("error" in result) {
-      return c.json({ error: result.error }, result.error === "forbidden" ? 403 : 404);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ entity: result.entity });
   })
   .post("/:slug/members", jsonBody(parseMemberUpsert), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await upsertIVEntityMember(viewer, c.req.param("slug"), c.req.valid("json"));
-    if ("error" in result) {
-      return c.json(
-        { error: result.error },
-        ({ forbidden: 403, invalid_input: 400, not_found: 404, last_owner: 409 } as const)[result.error],
-      );
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ ok: true });
   })
   .delete("/:slug/members/:profileId", async (c) => {
     const profileId = c.req.param("profileId");
     if (!isUuid(profileId)) return c.json({ error: "profileId must be a UUID" }, 400);
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await removeIVEntityMember(viewer, c.req.param("slug"), profileId);
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "last_owner" ? 409 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ ok: true });
   })
   .post("/:slug/relations", jsonBody(parseRelationCreate), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await createIVEntityRelation(viewer, c.req.param("slug"), c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ id: result.id }, 201);
   })
   .patch("/:slug/relations/:relationId", jsonBody(parseRelationUpdate), async (c) => {
     const relationId = c.req.param("relationId");
     if (!isUuid(relationId)) return c.json({ error: "relationId must be a UUID" }, 400);
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await updateIVEntityRelation(viewer, c.req.param("slug"), relationId, c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ ok: true });
   });

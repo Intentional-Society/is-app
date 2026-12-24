@@ -4,10 +4,8 @@ import { parseAccessInput } from "@/lib/access";
 import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_DOCUMENT_TYPES, type IVDocumentType } from "@/lib/iv/types";
 
-import type { ApiVariables } from "../auth-middleware";
 import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
-import { resolveIVProgram, resolveIVViewer } from "./access";
 import {
   attachIVDocumentFile,
   type CreateIVDocumentInput,
@@ -19,6 +17,7 @@ import {
   updateIVDocumentBySlug,
 } from "./commons";
 import { MAX_COMMONS_UPLOAD_BYTES } from "./commons-storage";
+import { type IVVariables, ivError, viewerSummary } from "./route-helpers";
 
 function parseUuidArray(value: unknown, field: string): Parsed<string[]> {
   if (!Array.isArray(value)) return { error: `${field} must be an array of UUIDs` };
@@ -131,10 +130,9 @@ function parseDocumentUpdate(body: unknown): Parsed<UpdateIVDocumentInput> {
   return out;
 }
 
-export const commonsRoutes = new Hono<{ Variables: ApiVariables }>()
+export const commonsRoutes = new Hono<{ Variables: IVVariables }>()
   .get("/", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const q = c.req.query("q");
     const docTypeParam = c.req.query("docType");
     const entityIdParam = c.req.query("entityId");
@@ -144,35 +142,26 @@ export const commonsRoutes = new Hono<{ Variables: ApiVariables }>()
 
     const documents = await listIVDocuments({ viewer, query: q, docType, entityId });
     return c.json({
-      viewer: { tier: viewer.tier, isParticipant: viewer.isParticipant, isIVAdmin: viewer.isIVAdmin },
+      viewer: viewerSummary(viewer),
       documents,
     });
   })
   .post("/", jsonBody(parseDocumentCreate), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await createIVDocument(viewer, c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "not_configured" ? 404 : 400;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ document: result.document }, 201);
   })
   .get("/:slug", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await getIVDocumentBySlug(viewer, c.req.param("slug"));
-    if ("error" in result) return c.json({ error: "not_found" as const }, 404);
+    if ("error" in result) return ivError(c, result);
     return c.json({ document: result.document });
   })
   .patch("/:slug", jsonBody(parseDocumentUpdate), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await updateIVDocumentBySlug(viewer, c.req.param("slug"), c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ document: result.document });
   })
   .post("/:slug/file", async (c) => {
@@ -188,25 +177,20 @@ export const commonsRoutes = new Hono<{ Variables: ApiVariables }>()
       return c.json({ error: "File exceeds the 20 MB upload limit" }, 400);
     }
 
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const bytes = new Uint8Array(await file.arrayBuffer());
     const result = await attachIVDocumentFile(viewer, c.req.param("slug"), {
       name: file.name || "artifact",
       type: file.type || "application/octet-stream",
       bytes,
     });
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ document: result.document });
   })
   .get("/:slug/export.md", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await exportIVDocumentMarkdown(viewer, c.req.param("slug"));
-    if ("error" in result) return c.json({ error: "not_found" as const }, 404);
+    if ("error" in result) return ivError(c, result);
     return c.body(result.markdown, 200, {
       "Content-Type": "text/markdown; charset=utf-8",
       "Content-Disposition": `attachment; filename="${result.filename}"`,

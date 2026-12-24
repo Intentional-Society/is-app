@@ -4,10 +4,8 @@ import { parseAccessInput } from "@/lib/access";
 import { type EventVisibility, isEventVisibility, isValidTimeZone } from "@/lib/events";
 import { isOneOf, isUuid } from "@/lib/guards";
 
-import type { ApiVariables } from "../auth-middleware";
 import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
-import { resolveIVProgram, resolveIVViewer } from "./access";
 import {
   type CreateIVDecisionInput,
   type CreateIVEventInput,
@@ -19,6 +17,7 @@ import {
   type UpdateIVEventInput,
   updateIVEvent,
 } from "./meetings";
+import { type IVVariables, ivError, viewerSummary } from "./route-helpers";
 
 const PUBLISH_DOC_TYPES = ["meeting_summary", "meeting_transcript"] as const;
 
@@ -200,57 +199,40 @@ function parseCreateDecision(body: unknown): Parsed<CreateIVDecisionInput> {
   };
 }
 
-export const meetingsRoutes = new Hono<{ Variables: ApiVariables }>()
+export const meetingsRoutes = new Hono<{ Variables: IVVariables }>()
   .get("/", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const data = await listIVEventsAndDecisions(viewer);
     return c.json({
-      viewer: { tier: viewer.tier, isParticipant: viewer.isParticipant, isIVAdmin: viewer.isIVAdmin },
+      viewer: viewerSummary(viewer),
       ...data,
     });
   })
   .post("/events", jsonBody(parseCreateEvent), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await createIVEvent(viewer, c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ event: result.event }, 201);
   })
   .patch("/events/:id", jsonBody(parseUpdateEvent), async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await updateIVEvent(viewer, id, c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ event: result.event });
   })
   .post("/events/:id/publish-to-commons", jsonBody(parsePublishToCommons, { optional: true }), async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await publishEventToCommons(viewer, id, c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ document: result.document });
   })
   .post("/decisions", jsonBody(parseCreateDecision), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await createIVDecision(viewer, c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ decision: result.decision }, 201);
   });

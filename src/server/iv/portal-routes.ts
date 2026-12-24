@@ -3,13 +3,12 @@ import { Hono } from "hono";
 import { isUuid } from "@/lib/guards";
 import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
-import type { ApiVariables } from "../auth-middleware";
 import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
-import { resolveIVProgram, resolveIVViewer } from "./access";
 import { sanitizeWidgets } from "./entities";
 import { getIVNetworkGraph } from "./network";
 import { getIVPortalOverview, updateIVDashboardWidgets } from "./overview";
+import { type IVVariables, ivError } from "./route-helpers";
 
 function parseDashboardUpdate(body: unknown): Parsed<{ widgets: IVWidgetInstance[] }> {
   const obj = asObject(body);
@@ -19,20 +18,16 @@ function parseDashboardUpdate(body: unknown): Parsed<{ widgets: IVWidgetInstance
   return { widgets };
 }
 
-export const portalRoutes = new Hono<{ Variables: ApiVariables }>()
+export const portalRoutes = new Hono<{ Variables: IVVariables }>()
   .get("/", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     return c.json(await getIVPortalOverview(viewer));
   })
   .patch("/dashboard", jsonBody(parseDashboardUpdate), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const { widgets } = c.req.valid("json");
     const result = await updateIVDashboardWidgets(viewer, widgets);
-    if ("error" in result) {
-      return c.json({ error: result.error }, result.error === "forbidden" ? 403 : 404);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ widgets: result.widgets });
   })
   .get("/network", async (c) => {
@@ -40,7 +35,6 @@ export const portalRoutes = new Hono<{ Variables: ApiVariables }>()
     if (entityIdParam !== undefined && entityIdParam !== "" && !isUuid(entityIdParam)) {
       return c.json({ error: "entityId must be a UUID" }, 400);
     }
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     return c.json(await getIVNetworkGraph(viewer, entityIdParam || undefined));
   });

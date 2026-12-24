@@ -11,11 +11,10 @@ import {
 } from "@/lib/iv/types";
 import type { IVWidgetInstance } from "@/lib/iv/widgets";
 
-import type { ApiVariables } from "../auth-middleware";
 import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
-import { resolveIVProgram, resolveIVViewer } from "./access";
 import { createIVEntity, sanitizeWidgets } from "./entities";
+import { type IVVariables, ivError } from "./route-helpers";
 
 const isHttpUrl = (value: string): boolean => /^https?:\/\/\S+$/i.test(value.trim());
 
@@ -149,12 +148,11 @@ function parseVentureCreate(body: unknown): Parsed<CreateVentureBody> {
   return out;
 }
 
-export const venturesRoutes = new Hono<{ Variables: ApiVariables }>().post(
+export const venturesRoutes = new Hono<{ Variables: IVVariables }>().post(
   "/",
   jsonBody(parseVentureCreate),
   async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const input = c.req.valid("json");
 
     const result = await createIVEntity(viewer, {
@@ -162,10 +160,7 @@ export const venturesRoutes = new Hono<{ Variables: ApiVariables }>().post(
       ...input,
     });
 
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "invalid_input" ? 400 : 404;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
 
     return c.json({ entity: result.entity }, 201);
   },

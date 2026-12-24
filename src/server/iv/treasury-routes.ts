@@ -4,11 +4,10 @@ import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_ROLES, IV_TRANSACTION_TYPES, type IVRole, type IVTransactionType } from "@/lib/iv/types";
 import { IV_WIDGET_TYPES, type IVWidgetType } from "@/lib/iv/widgets";
 
-import type { ApiVariables } from "../auth-middleware";
 import { jsonBody } from "../http";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "../parse";
-import { resolveIVProgram, resolveIVViewer } from "./access";
 import { enrollIVMember, injectWidgetGlobally, listIVAdminMembers, updateIVMemberRole } from "./admin";
+import { type IVVariables, ivError, viewerSummary } from "./route-helpers";
 import {
   type CreateIVTransactionInput,
   exportIVTreasuryCsv,
@@ -160,14 +159,13 @@ function parseInjectWidget(
   };
 }
 
-export const treasuryRoutes = new Hono<{ Variables: ApiVariables }>()
+export const treasuryRoutes = new Hono<{ Variables: IVVariables }>()
   .get("/", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await getIVTreasurySummary(viewer);
-    if ("error" in result) return c.json({ error: result.error }, 403);
+    if ("error" in result) return ivError(c, result);
     return c.json({
-      viewer: { tier: viewer.tier, isParticipant: viewer.isParticipant, isIVAdmin: viewer.isIVAdmin },
+      viewer: viewerSummary(viewer),
       treasury: result.treasury,
       custodialAccounts: result.custodialAccounts,
       fundFlows: result.fundFlows,
@@ -175,62 +173,43 @@ export const treasuryRoutes = new Hono<{ Variables: ApiVariables }>()
     });
   })
   .post("/transactions", jsonBody(parseCreateTransaction), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await recordIVTransaction(viewer, c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : 400;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ transaction: result.transaction }, 201);
   })
   .get("/export.csv", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await exportIVTreasuryCsv(viewer);
-    if ("error" in result) return c.json({ error: result.error }, 403);
+    if ("error" in result) return ivError(c, result);
     return c.body(result.csv, 200, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": 'attachment; filename="iv-treasury-ledger.csv"',
     });
   })
   .get("/admin/members", async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await listIVAdminMembers(viewer);
-    if ("error" in result) {
-      return c.json({ error: result.error }, result.error === "forbidden" ? 403 : 400);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ members: result.members });
   })
   .post("/admin/members", jsonBody(parseEnrollMember), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await enrollIVMember(viewer, c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "not_found" ? 404 : 400;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ member: result.member });
   })
   .patch("/admin/members/:profileId", jsonBody(parseUpdateMemberRole), async (c) => {
     const profileId = c.req.param("profileId");
     if (!isUuid(profileId)) return c.json({ error: "profileId must be a UUID" }, 400);
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await updateIVMemberRole(viewer, profileId, c.req.valid("json"));
-    if ("error" in result) {
-      const status = result.error === "forbidden" ? 403 : result.error === "not_found" ? 404 : 400;
-      return c.json({ error: result.error }, status);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ member: result.member });
   })
   .post("/admin/inject-widget", jsonBody(parseInjectWidget), async (c) => {
-    const program = await resolveIVProgram();
-    const viewer = await resolveIVViewer(program, c.get("user"));
+    const viewer = c.get("ivViewer");
     const result = await injectWidgetGlobally(viewer, c.req.valid("json"));
-    if ("error" in result) {
-      return c.json({ error: result.error }, result.error === "forbidden" ? 403 : 400);
-    }
+    if ("error" in result) return ivError(c, result);
     return c.json({ updatedCount: result.updatedCount });
   });
