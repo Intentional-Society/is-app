@@ -321,9 +321,8 @@ export async function updateIVEvent(
   return { event: mapIVEvent(updated) };
 }
 
-// Whether eventId names one of the IV program's events, for links from
-// decisions and documents.
-export async function isIVEventId(programId: string, eventId: string): Promise<boolean> {
+// Whether eventId names one of the IV program's events, for a decision's link.
+async function isIVEventId(programId: string, eventId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: events.id })
     .from(events)

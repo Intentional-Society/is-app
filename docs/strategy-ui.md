@@ -56,7 +56,8 @@ These components carry the app's recurring looks, so a restyle is one edit. Reac
 | ---------------- | --------------------------------------------------------------------------------------------------------- |
 | `Page`           | A signed-in page: the title band, breadcrumb and centred column                                           |
 | `CenteredPage`   | A page without the site header: signing in, the 404                                                       |
-| `SectionHeading` | A section's heading: `variant="title"`, or the quieter uppercase `"label"`                                |
+| `SectionHeading` | A section's heading: `variant="title"`, the quieter uppercase `"label"`, a card's `"card"`, or `"small"`  |
+| `IVPage`         | A page inside the IV frame: its title, a line under it, and its actions (`src/components/iv/iv-page.tsx`) |
 | `Panel`          | A bordered box of controls, with an optional title                                                        |
 | `Field`          | One form control with its label and hint                                                                  |
 | `FormStatusLine` | What a form's save came to, with `useFormStatus`                                                          |

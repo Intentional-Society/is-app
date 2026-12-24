@@ -146,7 +146,7 @@ export const getRelationSuggestions = async (userId: string) => {
       ...row,
       reason: { type: "hint", hintedBy: hintedBy ? (personById.get(hintedBy) ?? null) : null },
     })),
-    // If the inviter row is missing (the FK says it isn't), source 3 is dropped.
+    // A hidden or deactivated inviter isn't in personById, so source 3 is dropped.
     ...(inviter ? collect(inviterConnections, (row) => ({ ...row, reason: { type: "viaInviter", inviter } })) : []),
     ...collect(recentlyActive, (row) => ({ ...row, reason: { type: "recentlyActive" } })),
   ];
