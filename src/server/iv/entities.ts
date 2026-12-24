@@ -536,7 +536,6 @@ export async function createIVEntityRelation(
     targetEntityId: string;
     relationType: IVRelationType;
     amount?: string | null;
-    status?: IVRelationStatus;
     notes?: string | null;
   },
 ): Promise<{ id: string } | { error: "not_found" | "forbidden" | "invalid_input" }> {
@@ -553,7 +552,7 @@ export async function createIVEntityRelation(
     (await canEdit(viewer, target)) || (input.relationType !== "funded_by" && (await canEdit(viewer, source)));
   if (!allowed) return { error: "forbidden" };
 
-  const desiredStatus: IVRelationStatus = input.status ?? (input.relationType === "funded_by" ? "approved" : "pending");
+  const status: IVRelationStatus = input.relationType === "funded_by" ? "approved" : "pending";
 
   const [created] = await db
     .insert(ivEntityRelations)
@@ -562,7 +561,7 @@ export async function createIVEntityRelation(
       targetEntityId: target.id,
       relationType: input.relationType,
       amount: input.amount,
-      status: desiredStatus,
+      status,
       notes: input.notes?.trim() || null,
     })
     .returning({ id: ivEntityRelations.id });

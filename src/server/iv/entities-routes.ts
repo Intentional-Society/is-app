@@ -32,14 +32,11 @@ import { type IVVariables, ivError, viewerSummary } from "./route-helpers";
 
 const parseMemberUpsert = objectParser({ profileId: uuid, role: oneOf(IV_MEMBER_ROLES) }, {});
 
-const RELATION_FIELDS = {
-  amount: nullable(amount),
-  status: oneOf(IV_RELATION_STATUSES),
-  notes: nullable(text),
-};
+const RELATION_FIELDS = { amount: nullable(amount), notes: nullable(text) };
 const relationType = oneOf(IV_RELATION_TYPES);
+// The type decides a new relation's status: only the fund's side approves one.
 const parseRelationCreate = objectParser({ targetEntityId: uuid, relationType }, RELATION_FIELDS);
-const parseRelationUpdate = objectParser({}, { relationType, ...RELATION_FIELDS });
+const parseRelationUpdate = objectParser({}, { relationType, status: oneOf(IV_RELATION_STATUSES), ...RELATION_FIELDS });
 
 // POST creates a fund or a venture. Everything after that is under /entities.
 export const createEntityRoute = <T extends "fund" | "venture">(entityType: T) =>

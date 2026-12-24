@@ -10,7 +10,7 @@ vi.mock(import("@/server/iv/access"), { spy: true });
 
 import app from "@/server/api";
 import { db } from "@/server/db";
-import { ivEntities, ivEntityMembers, ivEntityVersions, profilePrograms } from "@/server/schema";
+import { ivEntities, ivEntityMembers, ivEntityRelations, ivEntityVersions, profilePrograms } from "@/server/schema";
 
 import { authAs, cleanup, createUser, jsonInit, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
@@ -269,6 +269,14 @@ describe("IV funds & proposals API", () => {
       }),
     );
     expect(selfApproveRes.status).toBe(403);
+    // Nor propose it as already approved.
+    const second = await app.request(
+      `/api/iv/entities/${venture.slug}/relations`,
+      jsonInit("POST", { targetEntityId: fund.id, relationType: "proposed_to", status: "approved", amount: "50000" }),
+    );
+    const { id: secondId } = (await second.json()) as { id: string };
+    const [secondRow] = await db.select().from(ivEntityRelations).where(eq(ivEntityRelations.id, secondId));
+    expect(secondRow.status).toBe("pending");
     // Nor record funding from the Fund outright.
     const selfFundRes = await app.request(
       `/api/iv/entities/${venture.slug}/relations`,
