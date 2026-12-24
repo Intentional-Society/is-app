@@ -6,7 +6,7 @@
 // API. CI never runs this — prod's two users are seeded by hand via
 // the Supabase dashboard per docs/doc-supabase.md.
 //
-// The same accounts are listed in src/server/test-reset.ts
+// The same accounts are listed in src/server/e2e-accounts.ts
 // (E2E_ACCOUNTS) and tests/e2e/helpers/accounts.ts (ACCOUNTS); an
 // account added here goes in all three.
 
@@ -29,7 +29,7 @@ const USERS = [
   },
 ];
 
-// Marks the account for isE2EAccount (src/server/auth-middleware.ts).
+// Marks the account for isE2EAccount (src/server/e2e-accounts.ts).
 const E2E_APP_METADATA = { e2e_account: true };
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

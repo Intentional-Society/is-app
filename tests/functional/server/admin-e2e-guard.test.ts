@@ -31,9 +31,9 @@ import app from "@/server/api";
 import { E2E_ADMIN_READS } from "@/server/auth-middleware";
 import { runButtondownSyncForServer } from "@/server/buttondown-runner";
 import { db } from "@/server/db";
+import { E2E_ACCOUNTS } from "@/server/e2e-accounts";
 import { createInvite } from "@/server/invites";
 import { invites, profiles, relations } from "@/server/schema";
-import { E2E_ACCOUNTS } from "@/server/test-reset";
 
 import { authAs, cleanup, createUser, fakeUser, jsonInit } from "./helpers";
 

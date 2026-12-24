@@ -8,8 +8,8 @@ vi.mock("@supabase/ssr", () => ({
 
 import app from "@/server/api";
 import { db } from "@/server/db";
+import { E2E_ACCOUNTS, E2E_EMAILS } from "@/server/e2e-accounts";
 import { profilePrograms, profiles } from "@/server/schema";
-import { E2E_ACCOUNTS, E2E_EMAILS } from "@/server/test-reset";
 
 import { authAs, cleanup, createProgram, createUser, insertAuthUser } from "./helpers";
 

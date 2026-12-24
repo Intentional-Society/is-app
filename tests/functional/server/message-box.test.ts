@@ -9,6 +9,7 @@ vi.mock("@supabase/ssr", () => ({
 import { MESSAGE_BOX_FEATURE, MESSAGE_BOX_MAX_LENGTH, MESSAGE_BOX_MAX_PROMPT_LENGTH } from "@/lib/program-features";
 import app from "@/server/api";
 import { db } from "@/server/db";
+import { E2E_ACCOUNTS } from "@/server/e2e-accounts";
 import { deleteProgram } from "@/server/programs";
 import {
   messageBoxMessages,
@@ -18,7 +19,6 @@ import {
   programFeatures,
   programs,
 } from "@/server/schema";
-import { E2E_ACCOUNTS } from "@/server/test-reset";
 
 import { authAs, cleanup, createProgram, createUser, fakeUser, jsonInit } from "./helpers";
 

@@ -7,12 +7,12 @@ import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 import { decodeUser, SUPABASE_USER_HEADER } from "@/lib/supabase/server-user";
 
 import { db } from "./db";
+import { isE2EAccount } from "./e2e-accounts";
 import { profiles } from "./schema";
-import { E2E_EMAILS } from "./test-reset";
 
 export type ApiVariables = { user: User };
 
-export const isAdmin = async (userId: string): Promise<boolean> => {
+const isAdmin = async (userId: string): Promise<boolean> => {
   const [row] = await db.select({ isAdmin: profiles.isAdmin }).from(profiles).where(eq(profiles.id, userId));
   return row?.isAdmin ?? false;
 };
@@ -27,12 +27,9 @@ export const E2E_ADMIN_READS: readonly string[] = [
   "/api/admin/programs",
 ];
 
-// Keyed on the `e2e_account` app_metadata flag, which only the service role
-// can write. A password holder can move the account off its testfake.local
-// email ("Confirm email" is off), so the email match only covers accounts not
-// yet flagged.
-export const isE2EAccount = (user: User): boolean =>
-  user.app_metadata?.e2e_account === true || (E2E_EMAILS as readonly string[]).includes(user.email ?? "");
+// Whether to give `user` an admin's powers outside the /admin routes. e2e-admin
+// is an ordinary member there.
+export const hasAdminPowers = async (user: User): Promise<boolean> => !isE2EAccount(user) && (await isAdmin(user.id));
 
 // For /api/admin/* and the admin-only routes outside it, after requireAuth. 404,
 // not 403, so the surface isn't advertised, as the /admin page does.

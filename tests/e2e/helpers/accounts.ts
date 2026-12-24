@@ -2,7 +2,7 @@ import path from "node:path";
 
 // Types only, erased before the suite runs (CI doesn't install the server's
 // packages), so `tsc` fails if the two account lists differ.
-import type { E2E_ACCOUNTS, E2EAccountKey } from "../../../src/server/test-reset";
+import type { E2E_ACCOUNTS, E2EAccountKey } from "../../../src/server/e2e-accounts";
 
 // Seeded locally by scripts/seed-e2e-users.mjs (via `npm run dev:db`), and by
 // hand in prod, which CI's previews share (docs/doc-supabase.md).

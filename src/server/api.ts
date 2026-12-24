@@ -20,7 +20,7 @@ import { flushSentry } from "@/lib/sentry-flush";
 import { toSlug } from "@/lib/slug";
 
 import { getAppSettings } from "./app-settings";
-import { type ApiVariables, isAdmin, isE2EAccount, requireAdmin, requireAuth } from "./auth-middleware";
+import { type ApiVariables, hasAdminPowers, requireAdmin, requireAuth } from "./auth-middleware";
 import { clearAvatar, encodeAvatar, MAX_AVATAR_UPLOAD_BYTES, replaceAvatar } from "./avatars";
 import {
   type ProfileResyncReason,
@@ -339,10 +339,7 @@ const messageBoxRoutes = new Hono<{ Variables: FeatureVariables }>()
   .get("/", async (c) => {
     const user = c.get("user");
     const programId = c.req.param("id") ?? "";
-    // The e2e admin's password is reachable from unreviewed branch code, so it
-    // reads as a plain member here (see E2E_ADMIN_READS in auth-middleware.ts).
-    const [{ visibility, prompt }, adminFlag] = await Promise.all([getSettings(programId), isAdmin(user.id)]);
-    const admin = adminFlag && !isE2EAccount(user);
+    const [{ visibility, prompt }, admin] = await Promise.all([getSettings(programId), hasAdminPowers(user)]);
     const canRead = visibility === "members" || admin;
     return c.json({
       visibility,
@@ -555,9 +552,11 @@ const api = new Hono<{ Variables: ApiVariables }>()
   .get("/invites/mine", async (c) => c.json({ invites: await getInvitesForCreator(c.get("user").id) }))
   .post("/invites/:code/revoke", async (c) => {
     const user = c.get("user");
-    // e2e-admin revokes only its own invites (see isE2EAccount).
-    const adminFlag = !isE2EAccount(user) && (await isAdmin(user.id));
-    const result = await revokeInvite({ code: c.req.param("code"), userId: user.id, isAdmin: adminFlag });
+    const result = await revokeInvite({
+      code: c.req.param("code"),
+      userId: user.id,
+      isAdmin: await hasAdminPowers(user),
+    });
     if ("error" in result) {
       return c.json(result, ({ not_found: 404, forbidden: 403, already_redeemed: 409 } as const)[result.error]);
     }

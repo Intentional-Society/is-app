@@ -44,7 +44,7 @@ The suite runs one Playwright worker per account, and each worker drives the mem
 
 Both accounts are `hidden` (`profiles.hidden = true`), so their test data never shows in the member directory, the web, or a typeahead. The reset endpoint sets the flag on every reset.
 
-Both users also carry `app_metadata.e2e_account = true`, which `isE2EAccount` (`src/server/auth-middleware.ts`) reads to limit them to the reads in `E2E_ADMIN_READS`. Only the service role can write `app_metadata`, so set it in the SQL editor:
+Both users also carry `app_metadata.e2e_account = true`, which `isE2EAccount` (`src/server/e2e-accounts.ts`) reads to limit them to the reads in `E2E_ADMIN_READS`. Only the service role can write `app_metadata`, so set it in the SQL editor:
 
 ```sql
 UPDATE auth.users

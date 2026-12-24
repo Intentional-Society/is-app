@@ -67,7 +67,7 @@ Who sees an entity, decision, document or meeting follows its `visible_to` keys 
 
 **Public homepage (not built).** A signed-out `/iv` is a later feature. Until then, items shared as `public` reach signed-in members only. The public page needs its own payload: totals computed from public funds alone, no names of hidden or deactivated members, and no meeting location, board, notes or recording links.
 
-Note: Site admins flagged as E2E accounts (`isE2EAccount`) are capped so unreviewed branch tests cannot escalate privileges (`src/server/auth-middleware.ts`).
+Note: Site admins flagged as E2E accounts (`isE2EAccount`) are capped so unreviewed branch tests cannot escalate privileges (`src/server/e2e-accounts.ts`).
 
 ---
 

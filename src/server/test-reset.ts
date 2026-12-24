@@ -3,23 +3,10 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { type WelcomeStep, welcomeEntryStep } from "@/lib/welcomeEntryStep";
 
 import { db } from "./db";
+import { E2E_ACCOUNT_KEYS, E2E_ACCOUNTS, type E2EAccountKey } from "./e2e-accounts";
 import { asObject, NOT_AN_OBJECT, type Parsed } from "./parse";
 import { invites, profiles } from "./schema";
 import { deleteWishesByAuthors } from "./wishes";
-
-// The long-lived e2e accounts, seeded by hand in prod (docs/doc-supabase.md)
-// and by scripts/seed-e2e-users.mjs locally. Signing in with a password keeps
-// the service-role key out of CI. The reset endpoint accepts no other target.
-export const E2E_ACCOUNTS = {
-  regular: "e2e-regular@testfake.local",
-  admin: "e2e-admin@testfake.local",
-} as const;
-
-export type E2EAccountKey = keyof typeof E2E_ACCOUNTS;
-
-export const E2E_ACCOUNT_KEYS = Object.keys(E2E_ACCOUNTS) as E2EAccountKey[];
-
-export const E2E_EMAILS: readonly string[] = Object.values(E2E_ACCOUNTS);
 
 //   fresh     — an empty profile: `/` enters the welcome flow at step one.
 //   onboarded — the welcome markers stamped and a minimal profile saved:

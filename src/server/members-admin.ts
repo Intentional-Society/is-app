@@ -5,8 +5,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 import { attachAvatarUrls, clearAvatar } from "./avatars";
 import { db } from "./db";
+import { E2E_EMAILS } from "./e2e-accounts";
 import { profiles } from "./schema";
-import { E2E_EMAILS } from "./test-reset";
 import { deleteWishesByAuthors } from "./wishes";
 
 export type AdminMember = {

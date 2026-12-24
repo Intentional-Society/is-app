@@ -7,9 +7,9 @@ import type { IVDashboardConfig, IVViewerContext, IVViewerTier } from "@/lib/iv/
 import { INTENTIONAL_VENTURES_FEATURE } from "@/lib/program-features";
 
 import { canSee, resolveAccessKeys, visibleToViewer } from "../access";
-import { isE2EAccount } from "../auth-middleware";
+import { hasAdminPowers } from "../auth-middleware";
 import { db } from "../db";
-import { profilePrograms, profiles, programFeatures, programs } from "../schema";
+import { profilePrograms, programFeatures, programs } from "../schema";
 import { ivEntities, ivProfileExtensions } from "./schema";
 
 export type ResolvedIVProgram = {
@@ -71,16 +71,7 @@ export async function resolveIVViewer(program: ResolvedIVProgram | null, user: U
   }
 
   const accessKeys = await resolveAccessKeys(user.id);
-  const [profile] = await db
-    .select({
-      isAdmin: profiles.isAdmin,
-      hidden: profiles.hidden,
-      deactivatedAt: profiles.deactivatedAt,
-    })
-    .from(profiles)
-    .where(eq(profiles.id, user.id));
-
-  const isSiteAdmin = Boolean(profile?.isAdmin) && !isE2EAccount(user);
+  const isSiteAdmin = await hasAdminPowers(user);
 
   if (!program) {
     return {
