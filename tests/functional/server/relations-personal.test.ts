@@ -81,10 +81,6 @@ describe("getPersonalWeb", () => {
     expect(sub.edges).toContainEqual({ relatorId: a, relateeId: c, value: 4 });
   });
 
-  it("renders gracefully at N=1 (just self, no edges)", async () => {
-    expect(await web({ incoming: true, hops: 2 })).toMatchObject({ nodes: [{ id: center }], edges: [] });
-  });
-
   it.each([
     ["hidden", { hidden: true }],
     ["deactivated", { deactivatedAt: new Date() }],

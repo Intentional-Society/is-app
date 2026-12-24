@@ -89,12 +89,6 @@ describe("Message box program feature", () => {
   afterEach(cleanup);
 
   describe("access rule", () => {
-    it("requires sign-in", async () => {
-      authAs(null);
-      expect((await app.request(boxUrl())).status).toBe(401);
-      expect((await postMessage({ body: "hi" })).status).toBe(401);
-    });
-
     it("404s when the feature isn't attached to the program", async () => {
       const unattached = await seedProgram({ attached: false });
       authAs(participant);

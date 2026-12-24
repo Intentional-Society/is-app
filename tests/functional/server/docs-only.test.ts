@@ -8,18 +8,20 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DOCS_ONLY_PATHS, isDocsOnly, parseArgs } from "../../../scripts/docs-only.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const PROJECT_ROOT = resolve(HERE, "..", "..", "..");
 
-const tempRoots: string[] = [];
+let root: string;
 
-afterEach(() => {
-  for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true });
+// One repo for the file, since each case compares only its own last commit.
+beforeAll(() => {
+  root = makeRepo();
 });
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 // Setup commits ignore the user's global signing and hooks config, which would
 // otherwise prompt for a passphrase or run personal hooks in the temp repo.
@@ -39,7 +41,6 @@ function write(root: string, path: string, content = "content\n") {
 // agent files.
 function makeRepo() {
   const root = mkdtempSync(join(tmpdir(), "is-app-docs-only-"));
-  tempRoots.push(root);
   git(root, ["init", "-q", "-b", "main"]);
   git(root, ["config", "user.email", "test@example.com"]);
   git(root, ["config", "user.name", "test"]);
@@ -60,7 +61,6 @@ function commitAll(root: string) {
 
 describe("isDocsOnly", () => {
   it("is true when only docs/, AGENTS.md and CLAUDE.md change", () => {
-    const root = makeRepo();
     write(root, "docs/guide.md", "edited\n");
     write(root, "docs/new/nested.md");
     write(root, "AGENTS.md", "edited\n");
@@ -70,15 +70,13 @@ describe("isDocsOnly", () => {
   });
 
   it("is false when a code path changes alongside docs", () => {
-    const root = makeRepo();
-    write(root, "docs/guide.md", "edited\n");
+    write(root, "docs/guide.md", "edited again\n");
     write(root, "src/app.ts", "changed\n");
     commitAll(root);
     expect(isDocsOnly(["HEAD~1", "HEAD"], { cwd: root })).toBe(false);
   });
 
   it("counts a nested AGENTS.md or CLAUDE.md as code; only the root files are docs", () => {
-    const root = makeRepo();
     write(root, "src/AGENTS.md");
     write(root, ".claude/skills/x/CLAUDE.md");
     commitAll(root);
@@ -86,7 +84,6 @@ describe("isDocsOnly", () => {
   });
 
   it("counts a rename from code into docs/ as code (the src/ deletion still shows)", () => {
-    const root = makeRepo();
     mkdirSync(join(root, "docs"), { recursive: true });
     git(root, ["mv", "src/app.ts", "docs/app.md"]);
     git(root, ["commit", "-q", "-m", "rename"]);
@@ -94,7 +91,6 @@ describe("isDocsOnly", () => {
   });
 
   it("throws on a git error rather than calling it docs-only", () => {
-    const root = makeRepo();
     expect(() => isDocsOnly(["no-such-ref", "HEAD"], { cwd: root })).toThrow();
   });
 });

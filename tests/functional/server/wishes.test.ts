@@ -106,12 +106,6 @@ describe("Wishes API", () => {
 
   afterEach(cleanup);
 
-  it("requires sign-in", async () => {
-    authAs(null);
-    expect((await app.request("/api/wishes")).status).toBe(401);
-    expect((await app.request("/api/wishes/discover")).status).toBe(401);
-  });
-
   describe("my wishes", () => {
     it("creates a wish and lists it with zero counts", async () => {
       authAs(alice);

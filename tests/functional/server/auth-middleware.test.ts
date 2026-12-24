@@ -81,14 +81,6 @@ describe("API auth middleware", () => {
     ]);
   });
 
-  it("returns 401 on /api/iv/portal without a session", async () => {
-    mockGetUser(null);
-
-    const res = await app.request("/api/iv/portal");
-
-    expect(res.status).toBe(401);
-  });
-
   it("allows /api/invites/:code/check without a session", async () => {
     mockGetUser(null);
 

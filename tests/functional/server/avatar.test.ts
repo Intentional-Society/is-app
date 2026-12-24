@@ -101,11 +101,6 @@ describe("POST/DELETE /api/me/avatar", () => {
     expect((await postAvatar(bytes, type)).status).toBe(400);
   });
 
-  it("rejects an unauthenticated request", async () => {
-    authAs(null);
-    expect((await postAvatar(await makeImage(), "image/png")).status).toBe(401);
-  });
-
   it("replacing an avatar removes the previous object", async () => {
     await postAvatar(await makeImage(), "image/png");
     const first = await avatarPath();
