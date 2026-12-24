@@ -1,333 +1,19 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { accessLabel } from "@/components/iv/access-select";
-import { CommentsThread } from "@/components/iv/comments-thread";
 import { CreateDecisionDialog } from "@/components/iv/meetings/create-decision-dialog";
 import { CreateEventDialog } from "@/components/iv/meetings/create-event-dialog";
+import { SpaceTags } from "@/components/iv/space-tags";
 import { LocalTime } from "@/components/local-time";
-import { Markdown } from "@/components/markdown";
-import { MarkdownEditor } from "@/components/markdown-editor";
 import { SectionHeading } from "@/components/section-heading";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { apiClient } from "@/lib/api";
-import { EVENT_VISIBILITY_LABELS } from "@/lib/events";
-import { isHttpUrl } from "@/lib/guards";
 import { ORANGE_FEATURE_DEPENDENCIES } from "@/lib/iv/adapters";
-import { ivEntityHref } from "@/lib/iv/entities";
 import type { IVDecisionSummary, IVEntitySummary, IVEventSummary, IVViewerTier } from "@/lib/iv/types";
-import { readJson } from "@/lib/read-json";
 
-function EntityTagBadge({ entity }: { entity: IVEntitySummary }) {
-  if (entity.entityType !== "org") {
-    return (
-      <Link
-        href={ivEntityHref(entity)}
-        className="rounded-full border border-border bg-background px-2 py-0.5 text-xs hover:border-primary/40 hover:bg-accent"
-      >
-        {entity.title}
-      </Link>
-    );
-  }
-  return (
-    <Badge variant="pill" className="bg-background text-muted-foreground">
-      {entity.title}
-    </Badge>
-  );
-}
-
-function EventCard({
-  event,
-  entityById,
-  canEdit,
-  canPublish,
-  onUpdated,
-}: {
-  event: IVEventSummary;
-  entityById: Map<string, IVEntitySummary>;
-  canEdit: boolean;
-  canPublish: boolean;
-  onUpdated: (updated: IVEventSummary) => void;
-}) {
-  const router = useRouter();
-  const [expanded, setExpanded] = useState(false);
-  const [minutesDraft, setMinutesDraft] = useState(event.minutesMarkdown ?? "");
-  const [recordingDraft, setRecordingDraft] = useState(event.recordingUrl ?? "");
-  const [saving, setSaving] = useState(false);
-  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
-  const [publishing, setPublishing] = useState(false);
-  const [publishDocType, setPublishDocType] = useState<"meeting_summary" | "meeting_transcript">("meeting_summary");
-  const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
-  const [publishError, setPublishError] = useState<string | null>(null);
-
-  const taggedEntities = event.taggedEntityIds
-    .map((id) => entityById.get(id))
-    .filter((entity): entity is IVEntitySummary => Boolean(entity));
-
-  async function handleSaveMinutes(e: React.FormEvent) {
-    e.preventDefault();
-    setSaveFeedback(null);
-    setSaving(true);
-    try {
-      const data = await readJson(
-        await apiClient.api.iv.meetings.events[":id"].$patch({
-          param: { id: event.id },
-          json: {
-            minutesMarkdown: minutesDraft,
-            recordingUrl: recordingDraft.trim() || null,
-          },
-        }),
-        "Failed to save meeting minutes.",
-      );
-      onUpdated(data.event);
-      setSaveFeedback("Minutes saved.");
-      router.refresh();
-    } catch (err) {
-      setSaveFeedback(err instanceof Error ? err.message : "Failed to save meeting minutes.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handlePublishToCommons() {
-    setPublishError(null);
-    setPublishedSlug(null);
-    setPublishing(true);
-    try {
-      const data = await readJson(
-        await apiClient.api.iv.meetings.events[":id"]["publish-to-commons"].$post({
-          param: { id: event.id },
-          json: {
-            docType: publishDocType,
-            // Without text of our own, the server uses the saved minutes, or the
-            // description.
-            ...(canEdit && minutesDraft.trim() ? { markdownContent: minutesDraft } : {}),
-          },
-        }),
-        "Could not publish to Learning Commons.",
-      );
-      setPublishedSlug(data.document.slug);
-      router.refresh();
-    } catch (err) {
-      setPublishError(err instanceof Error ? err.message : "Could not publish to Learning Commons.");
-    } finally {
-      setPublishing(false);
-    }
-  }
-
-  return (
-    <Card as="article" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold">{event.title}</h3>
-            <Badge variant="pill" className="text-muted-foreground">
-              {EVENT_VISIBILITY_LABELS[event.visibility]}
-            </Badge>
-          </div>
-          <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-            <span>
-              <LocalTime iso={event.startsAt} withTime /> – <LocalTime iso={event.endsAt} withTime />
-            </span>
-            {event.createdBy?.displayName ? <span>Host: {event.createdBy.displayName}</span> : null}
-          </div>
-        </div>
-
-        <Button type="button" variant="primary" size="sm" onClick={() => setExpanded((prev) => !prev)}>
-          {expanded ? "Collapse" : "Details & Minutes"}
-        </Button>
-      </div>
-
-      {event.description ? <HelperText>{event.description}</HelperText> : null}
-
-      {taggedEntities.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <HelperText as="span" size="xs">
-            Tagged:
-          </HelperText>
-          {taggedEntities.map((entity) => (
-            <EntityTagBadge key={entity.id} entity={entity} />
-          ))}
-        </div>
-      ) : null}
-
-      {!expanded && event.minutesMarkdown ? (
-        <Card tone="inset" className="text-sm">
-          <Markdown>{event.minutesMarkdown}</Markdown>
-        </Card>
-      ) : null}
-
-      {expanded ? (
-        <div className="flex flex-col gap-4 border-t border-border pt-4">
-          <div className="flex flex-wrap gap-3 text-xs">
-            {event.location ? (
-              isHttpUrl(event.location) ? (
-                <a
-                  href={event.location}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-md border border-border bg-background px-2.5 py-1 font-medium hover:border-primary/40 hover:bg-accent"
-                >
-                  Join Meeting Link ↗
-                </a>
-              ) : (
-                <span className="rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground">
-                  Location: {event.location}
-                </span>
-              )
-            ) : null}
-
-            {event.miroBoardUrl ? (
-              isHttpUrl(event.miroBoardUrl) ? (
-                <a
-                  href={event.miroBoardUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-md border border-border bg-background px-2.5 py-1 font-medium hover:border-primary/40 hover:bg-accent"
-                >
-                  Miro Board ↗
-                </a>
-              ) : (
-                <span className="rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground">
-                  Miro: {event.miroBoardUrl}
-                </span>
-              )
-            ) : null}
-
-            {event.sharedNotesUrl ? (
-              isHttpUrl(event.sharedNotesUrl) ? (
-                <a
-                  href={event.sharedNotesUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-md border border-border bg-background px-2.5 py-1 font-medium hover:border-primary/40 hover:bg-accent"
-                >
-                  Shared Notes ↗
-                </a>
-              ) : (
-                <span className="rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground">
-                  Notes: {event.sharedNotesUrl}
-                </span>
-              )
-            ) : null}
-
-            {event.recordingUrl ? (
-              isHttpUrl(event.recordingUrl) ? (
-                <a
-                  href={event.recordingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-md border border-border bg-background px-2.5 py-1 font-medium hover:border-primary/40 hover:bg-accent"
-                >
-                  Video Recording ↗
-                </a>
-              ) : (
-                <span className="rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground">
-                  Recording: {event.recordingUrl}
-                </span>
-              )
-            ) : null}
-          </div>
-
-          {canEdit ? (
-            <form
-              className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4"
-              onSubmit={handleSaveMinutes}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-sm font-semibold">Collaborative Minutes</h4>
-                <HelperText as="span" size="xs">
-                  Host / Admin editor
-                </HelperText>
-              </div>
-
-              <MarkdownEditor
-                value={minutesDraft}
-                onChange={setMinutesDraft}
-                ariaLabel={`Minutes for ${event.title}`}
-                placeholder="Write collaborative meeting minutes, takeaways, and action items…"
-              />
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`recording-${event.id}`} className="text-xs">
-                  Recording URL or Bunny Stream Video ID
-                </Label>
-                <Input
-                  id={`recording-${event.id}`}
-                  value={recordingDraft}
-                  onChange={(e) => setRecordingDraft(e.target.value)}
-                  placeholder="https://... or video ID"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs text-muted-foreground">{saveFeedback ? <span>{saveFeedback}</span> : null}</div>
-                <Button type="submit" variant="secondary" size="sm" disabled={saving}>
-                  {saving ? "Saving…" : "Save Minutes"}
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <Card tone="inset" className="p-4">
-              <h4 className="mb-2 text-sm font-semibold">Meeting Minutes</h4>
-              {event.minutesMarkdown ? (
-                <div className="text-sm">
-                  <Markdown>{event.minutesMarkdown}</Markdown>
-                </div>
-              ) : (
-                <HelperText>No minutes recorded yet.</HelperText>
-              )}
-            </Card>
-          )}
-
-          {canPublish ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border bg-background p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor={`publish-type-${event.id}`} className="text-xs font-medium text-muted-foreground">
-                  Commons Artifact:
-                </label>
-                <Select
-                  id={`publish-type-${event.id}`}
-                  value={publishDocType}
-                  onValueChange={setPublishDocType}
-                  size="sm"
-                >
-                  <option value="meeting_summary">Meeting Summary</option>
-                  <option value="meeting_transcript">Meeting Transcript</option>
-                </Select>
-                {publishedSlug ? (
-                  <span className="text-xs text-foreground">
-                    Published ({publishedSlug}) ·{" "}
-                    <Link href="/iv/commons" className="underline hover:text-primary">
-                      View in Learning Commons
-                    </Link>
-                  </span>
-                ) : null}
-                <ErrorText className="text-xs">{publishError}</ErrorText>
-              </div>
-
-              <Button type="button" variant="primary" size="sm" onClick={handlePublishToCommons} disabled={publishing}>
-                {publishing ? "Publishing…" : "Publish to Learning Commons"}
-              </Button>
-            </div>
-          ) : null}
-
-          <CommentsThread targetType="event" targetId={event.id} heading="Meeting Discussion" />
-        </div>
-      ) : null}
-    </Card>
-  );
-}
+import { EventCard } from "./event-card";
 
 export function MeetingsClient({
   initialEvents,
@@ -351,7 +37,6 @@ export function MeetingsClient({
   const eventsDep = ORANGE_FEATURE_DEPENDENCIES.find((d) => d.key === "events_calendaring");
   const videoDep = ORANGE_FEATURE_DEPENDENCIES.find((d) => d.key === "video_recordings");
 
-  const entityById = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
   const eventById = useMemo(() => new Map(events.map((s) => [s.id, s])), [events]);
 
   const { upcomingEvents, pastEvents } = useMemo(() => {
@@ -419,7 +104,7 @@ export function MeetingsClient({
               <EventCard
                 key={s.id}
                 event={s}
-                entityById={entityById}
+                spaces={entities}
                 canEdit={viewer.isIVAdmin || s.createdBy?.id === currentUserId}
                 canPublish={canContribute}
                 onUpdated={handleEventUpdated}
@@ -441,7 +126,7 @@ export function MeetingsClient({
               <EventCard
                 key={s.id}
                 event={s}
-                entityById={entityById}
+                spaces={entities}
                 canEdit={viewer.isIVAdmin || s.createdBy?.id === currentUserId}
                 canPublish={canContribute}
                 onUpdated={handleEventUpdated}
@@ -461,10 +146,6 @@ export function MeetingsClient({
           <ul className="flex flex-col gap-3">
             {decisions.map((d) => {
               const linkedEvent = d.eventId ? eventById.get(d.eventId) : undefined;
-              const taggedEntities = d.taggedEntityIds
-                .map((id) => entityById.get(id))
-                .filter((entity): entity is IVEntitySummary => Boolean(entity));
-
               return (
                 <Card as="li" key={d.id} className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -479,13 +160,7 @@ export function MeetingsClient({
                     {d.createdBy?.displayName ? <span>· Logged by {d.createdBy.displayName}</span> : null}
                     {linkedEvent ? <span>· Meeting: {linkedEvent.title}</span> : null}
                   </div>
-                  {taggedEntities.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {taggedEntities.map((entity) => (
-                        <EntityTagBadge key={entity.id} entity={entity} />
-                      ))}
-                    </div>
-                  ) : null}
+                  <SpaceTags ids={d.taggedEntityIds} spaces={entities} />
                 </Card>
               );
             })}

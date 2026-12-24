@@ -78,7 +78,7 @@ Every Fund, Venture, and Personal Dashboard renders:
 1. A Markdown body (`Markdown` / `MarkdownEditor`)
 2. An ordered `widgets: IVWidgetInstance[]` JSONB array rendered by `WidgetRenderer` (`src/components/iv/widget-renderer.tsx`)
 
-Each widget is a self-contained React component under `src/components/iv/widgets/` implementing `IVWidgetProps<TType>` (`src/lib/iv/widgets.ts`). Adding a new widget touches only two registration points (the type entry in `src/lib/iv/widgets.ts` and the switch case in `src/components/iv/widget-renderer.tsx`), minimizing merge conflicts across parallel builders.
+Each widget is a self-contained React component under `src/components/iv/widgets/` implementing `IVWidgetProps<TType>` (`src/lib/iv/widgets.ts`). A new widget needs its type, settings, catalog entry and defaults in `src/lib/iv/widgets.ts`, and its component in the map in `src/components/iv/widget-renderer.tsx`. The build fails until every one but the catalog entry is there.
 
 ---
 

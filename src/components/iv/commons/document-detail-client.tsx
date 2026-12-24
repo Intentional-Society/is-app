@@ -8,6 +8,7 @@ import { useState } from "react";
 import { HelperText } from "@/components/helper-text";
 import { accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
+import { SpaceTags } from "@/components/iv/space-tags";
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -21,7 +22,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { apiClient } from "@/lib/api";
-import { ivEntityHref } from "@/lib/iv/entities";
 import type { IVDocumentDetail, IVEntitySummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
@@ -92,10 +92,6 @@ export function DocumentDetailClient({
   });
 
   const doc = data?.document ?? initialDocument;
-  const entityMap = new Map(entities.map((e) => [e.id, e]));
-  const taggedEntities = doc.taggedEntityIds
-    .map((id) => entityMap.get(id))
-    .filter((e): e is IVEntitySummary => Boolean(e));
 
   return (
     <main className="flex flex-col gap-6">
@@ -159,26 +155,12 @@ export function DocumentDetailClient({
           </div>
         </div>
 
-        {taggedEntities.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-xs">
-            <span className="text-muted-foreground">Tagged spaces:</span>
-            {taggedEntities.map((entity) =>
-              entity.entityType !== "org" ? (
-                <Link
-                  key={entity.id}
-                  href={ivEntityHref(entity)}
-                  className="rounded-md border border-border bg-background px-2 py-0.5 hover:border-primary/40 hover:underline"
-                >
-                  {entity.title}
-                </Link>
-              ) : (
-                <span key={entity.id} className="rounded-md border border-border bg-background px-2 py-0.5">
-                  {entity.title}
-                </span>
-              ),
-            )}
-          </div>
-        ) : null}
+        <SpaceTags
+          label="Tagged spaces:"
+          ids={doc.taggedEntityIds}
+          spaces={entities}
+          className="border-t border-border pt-3"
+        />
       </Card>
 
       <Card as="section" className="p-6">
