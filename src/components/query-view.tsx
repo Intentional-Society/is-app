@@ -12,20 +12,18 @@ import { HelperText } from "@/components/helper-text";
 // controls must stay mounted, such as an Undo still counting down.
 export function QueryView<T>({
   query,
-  loading = "Loading…",
   error,
   staleError,
   empty,
   children,
 }: {
   query: UseQueryResult<T>;
-  loading?: string;
   error: string;
   staleError?: string;
   empty?: string;
   children: (data: T) => ReactNode;
 }) {
-  if (query.isPending) return <HelperText>{loading}</HelperText>;
+  if (query.isPending) return <HelperText>Loading…</HelperText>;
   if (query.data === undefined || (query.isError && staleError === undefined)) return <ErrorText>{error}</ErrorText>;
   const isEmpty = Array.isArray(query.data) && query.data.length === 0;
   return (
