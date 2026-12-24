@@ -16,7 +16,6 @@ import { renderWithQuery, reply } from "./helpers";
 const $create = vi.mocked(apiClient.api.iv.commons.$post);
 const $update = vi.mocked(apiClient.api.iv.commons[":slug"].$patch);
 const upload = vi.fn();
-const onCreated = vi.fn();
 const DOC = { slug: "deck", title: "Deck" };
 
 beforeEach(() => {
@@ -24,7 +23,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", upload);
   $create.mockResolvedValue(reply({ document: DOC }, 201));
   $update.mockResolvedValue(reply({ document: DOC }));
-  renderWithQuery(<UploadArtifactDialog entities={[]} onCreated={onCreated} />);
+  renderWithQuery(<UploadArtifactDialog entities={[]} />);
   fireEvent.click(screen.getByRole("button", { name: /Upload Artifact/ }));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -32,6 +31,7 @@ afterEach(() => vi.unstubAllGlobals());
 const type = (value: string) => fireEvent.change(screen.getByLabelText("Title"), { target: { value } });
 const attach = () =>
   fireEvent.change(screen.getByLabelText(/Attachment/), { target: { files: [new File(["x"], "deck.pdf")] } });
+const closed = () => waitFor(() => expect(screen.queryByLabelText("Title")).toBeNull());
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Save Artifact" }));
 
 it("creates the document, then attaches the file", async () => {
@@ -39,7 +39,7 @@ it("creates the document, then attaches the file", async () => {
   type("Deck");
   attach();
   save();
-  await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ ...DOC, storagePath: "p" }));
+  await closed();
   expect($create).toHaveBeenCalledOnce();
   expect(upload.mock.calls[0][0]).toBe("/api/iv/commons/deck/file");
 });
@@ -51,9 +51,15 @@ it("retries a failed upload on the same document, with any edits", async () => {
   save();
   expect(await screen.findByText("Storage is down")).toBeInTheDocument();
 
+  // Closing the dialog in between loses nothing.
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await closed();
+  fireEvent.click(screen.getByRole("button", { name: /Upload Artifact/ }));
+  expect(screen.getByLabelText("Title")).toHaveValue("Deck");
+
   type("Deck v2");
   save();
-  await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+  await closed();
   expect($create).toHaveBeenCalledOnce();
   expect($update).toHaveBeenCalledWith({
     param: { slug: "deck" },

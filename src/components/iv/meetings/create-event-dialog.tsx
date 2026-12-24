@@ -5,8 +5,8 @@ import { useId, useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
+import { SpacePicker } from "@/components/iv/space-picker";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -52,12 +52,6 @@ export function CreateEventDialog({
   const [error, setError] = useState<string | null>(null);
 
   const taggableEntities = entities.filter((e) => e.entityType === "fund" || e.entityType === "venture");
-
-  function toggleEntity(entityId: string) {
-    setTaggedEntityIds((prev) =>
-      prev.includes(entityId) ? prev.filter((id) => id !== entityId) : [...prev, entityId],
-    );
-  }
 
   function resetForm() {
     setTitle("");
@@ -240,27 +234,12 @@ export function CreateEventDialog({
           </div>
 
           {taggableEntities.length > 0 ? (
-            <fieldset className="flex flex-col gap-1.5">
-              <legend className="text-sm font-medium">Tag Funds &amp; Ventures</legend>
-              <Card tone="inset" className="grid max-h-36 gap-1.5 overflow-y-auto p-2.5 sm:grid-cols-2">
-                {taggableEntities.map((entity) => {
-                  const checked = taggedEntityIds.includes(entity.id);
-                  return (
-                    <label key={entity.id} className="flex cursor-pointer items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleEntity(entity.id)}
-                        className="h-3.5 w-3.5 accent-primary"
-                      />
-                      <span className="truncate">
-                        {entity.title} <span className="capitalize text-muted-foreground">({entity.entityType})</span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </Card>
-            </fieldset>
+            <SpacePicker
+              legend="Tag Funds & Ventures"
+              spaces={taggableEntities}
+              selectedIds={taggedEntityIds}
+              onChange={setTaggedEntityIds}
+            />
           ) : null}
 
           <ErrorText className="text-xs">{error}</ErrorText>

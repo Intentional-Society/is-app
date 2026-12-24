@@ -5,41 +5,28 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { ErrorText } from "@/components/error-text";
-import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
-import { AccessSelect, accessLabel } from "@/components/iv/access-select";
+import { accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
-import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import { ivEntityHref } from "@/lib/iv/entities";
-import { IV_DOCUMENT_TYPES, type IVDocumentDetail, type IVDocumentType, type IVEntitySummary } from "@/lib/iv/types";
+import type { IVDocumentDetail, IVEntitySummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
 
-import { DOCUMENT_TYPE_LABELS } from "./upload-artifact-dialog";
-
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
-
-function toggleId(current: string[], id: string): string[] {
-  return current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
-}
+import { DOCUMENT_TYPE_LABELS, DocumentForm, draftOf } from "./document-form";
 
 function EditDocumentDialog({
   doc,
@@ -51,98 +38,13 @@ function EditDocumentDialog({
   onSaved: (updated: IVDocumentDetail) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState(doc.title);
-  const [docType, setDocType] = useState<IVDocumentType>(doc.docType);
-  const [visibility, setVisibility] = useState<AccessAudience | "custom">(doc.access.audience);
-  const [externalUrl, setExternalUrl] = useState(doc.externalUrl ?? "");
-  const [markdownContent, setMarkdownContent] = useState(doc.markdownContent);
-  const [allowedEntityIds, setAllowedEntityIds] = useState<string[]>(doc.access.entityIds);
-  const [taggedEntityIds, setTaggedEntityIds] = useState<string[]>(doc.taggedEntityIds);
-  const [replacementFile, setReplacementFile] = useState<File | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const syncFromDoc = (source: IVDocumentDetail) => {
-    setTitle(source.title);
-    setDocType(source.docType);
-    setVisibility(source.access.audience);
-    setExternalUrl(source.externalUrl ?? "");
-    setMarkdownContent(source.markdownContent);
-    setAllowedEntityIds(source.access.entityIds);
-    setTaggedEntityIds(source.taggedEntityIds);
-    setReplacementFile(null);
-    setError(null);
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) {
-      setError("Title cannot be empty.");
-      return;
-    }
-    if (replacementFile && replacementFile.size > MAX_UPLOAD_BYTES) {
-      setError("Selected file exceeds the 20 MB limit.");
-      return;
-    }
-
-    setSaving(true);
-    setError(null);
-
-    try {
-      const updated = await readJson(
-        await apiClient.api.iv.commons[":slug"].$patch({
-          param: { slug: doc.slug },
-          json: {
-            title: trimmedTitle,
-            docType,
-            ...(visibility === "custom"
-              ? {}
-              : {
-                  access: {
-                    audience: visibility,
-                    ...(visibility === "entities" ? { entityIds: allowedEntityIds } : {}),
-                  },
-                }),
-            externalUrl: externalUrl.trim() || null,
-            markdownContent,
-            taggedEntityIds,
-          },
-        }),
-        "Failed to update artifact",
-      );
-
-      let finalDoc = updated.document;
-
-      if (replacementFile) {
-        const formData = new FormData();
-        formData.append("file", replacementFile);
-        const uploadRes = await fetch(`/api/iv/commons/${encodeURIComponent(doc.slug)}/file`, {
-          method: "POST",
-          body: formData,
-        });
-        if (!uploadRes.ok) {
-          const body = (await uploadRes.json().catch(() => null)) as { error?: string } | null;
-          throw new Error(body?.error || "Document updated, but file upload failed.");
-        }
-        const uploaded = (await uploadRes.json()) as { document: IVDocumentDetail };
-        finalDoc = uploaded.document;
-      }
-
-      onSaved(finalDoc);
-      setOpen(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save changes.");
-    } finally {
-      setSaving(false);
-    }
-  };
+  const [draft, setDraft] = useState(() => draftOf(doc));
 
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (nextOpen) syncFromDoc(doc);
+        if (nextOpen) setDraft(draftOf(doc));
         setOpen(nextOpen);
       }}
     >
@@ -152,119 +54,17 @@ function EditDocumentDialog({
           <DialogTitle>Edit Learning Commons Artifact</DialogTitle>
           <DialogDescription>Update the title, access controls, Markdown notes, or attached file.</DialogDescription>
         </DialogHeader>
-
-        <form onSubmit={handleSave} className="flex flex-col gap-4">
-          <Field label="Title" htmlFor="edit-commons-title">
-            <Input
-              id="edit-commons-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              maxLength={200}
-              required
-            />
-          </Field>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Type" htmlFor="edit-commons-doctype">
-              <Select id="edit-commons-doctype" value={docType} onValueChange={setDocType}>
-                {IV_DOCUMENT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {DOCUMENT_TYPE_LABELS[t]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <Field label="Visibility" htmlFor="edit-commons-visibility">
-              <AccessSelect
-                id="edit-commons-visibility"
-                value={visibility}
-                onChange={setVisibility}
-                entitiesLabel="Members of chosen spaces"
-              />
-            </Field>
-          </div>
-
-          {visibility === "entities" ? (
-            <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3">
-              <span className="text-xs font-medium text-foreground">
-                Allowed Funds & Ventures (members of selected spaces can view)
-              </span>
-              {entities.length === 0 ? (
-                <HelperText size="xs">No Funds or Ventures available.</HelperText>
-              ) : (
-                <div className="grid max-h-36 gap-1.5 overflow-y-auto sm:grid-cols-2">
-                  {entities.map((entity) => (
-                    <label key={entity.id} className="flex cursor-pointer items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={allowedEntityIds.includes(entity.id)}
-                        onChange={() => setAllowedEntityIds((prev) => toggleId(prev, entity.id))}
-                      />
-                      <span className="truncate">
-                        {entity.title} ({entity.entityType})
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {entities.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-medium text-muted-foreground">Tagged Funds & Ventures</span>
-              <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto rounded-lg border border-border p-2.5">
-                {entities.map((entity) => (
-                  <label key={entity.id} className="flex cursor-pointer items-center gap-1.5 text-xs">
-                    <input
-                      type="checkbox"
-                      checked={taggedEntityIds.includes(entity.id)}
-                      onChange={() => setTaggedEntityIds((prev) => toggleId(prev, entity.id))}
-                    />
-                    <span>{entity.title}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          <Field label="External URL" htmlFor="edit-commons-url">
-            <Input
-              id="edit-commons-url"
-              type="url"
-              value={externalUrl}
-              onChange={(e) => setExternalUrl(e.target.value)}
-              placeholder="https://..."
-            />
-          </Field>
-
-          <Field
-            label={doc.fileName ? `Replace Attachment (current: ${doc.fileName})` : "Attach File (max 20 MB)"}
-            htmlFor="edit-commons-file"
-          >
-            <Input
-              id="edit-commons-file"
-              type="file"
-              onChange={(e) => setReplacementFile(e.target.files?.[0] ?? null)}
-            />
-          </Field>
-
-          <Field label="Markdown Content">
-            <MarkdownEditor value={markdownContent} onChange={setMarkdownContent} ariaLabel="Markdown Content" />
-          </Field>
-
-          <ErrorText className="text-xs">{error}</ErrorText>
-
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="secondary" disabled={saving}>
-              {saving ? "Saving…" : "Save Changes"}
-            </Button>
-          </DialogFooter>
-        </form>
+        <DocumentForm
+          draft={draft}
+          onChange={setDraft}
+          spaces={entities}
+          fileLabel={doc.fileName ? `Replace Attachment (current: ${doc.fileName})` : "Attach File (max 20 MB)"}
+          submitLabel="Save Changes"
+          onSaved={(updated) => {
+            onSaved(updated);
+            setOpen(false);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -352,7 +152,6 @@ export function DocumentDetailClient({
                 entities={entities}
                 onSaved={(updated) => {
                   queryClient.setQueryData(detailKey, { document: updated });
-                  void queryClient.invalidateQueries({ queryKey: ["iv", "commons"] });
                   router.refresh();
                 }}
               />

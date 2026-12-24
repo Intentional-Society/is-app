@@ -25,7 +25,8 @@ import {
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
 
-import { DOCUMENT_TYPE_LABELS, UploadArtifactDialog } from "./upload-artifact-dialog";
+import { DOCUMENT_TYPE_LABELS } from "./document-form";
+import { UploadArtifactDialog } from "./upload-artifact-dialog";
 
 type CommonsViewer = {
   tier: IVViewerTier;
