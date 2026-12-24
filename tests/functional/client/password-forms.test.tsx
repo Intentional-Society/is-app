@@ -35,7 +35,6 @@ describe.each([
     ui: <ResetPasswordPage />,
     confirm: "Confirm password",
     submit: "Set password",
-    setsFlag: false,
   },
   {
     name: "the settings form",

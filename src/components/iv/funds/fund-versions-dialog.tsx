@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { apiClient } from "@/lib/api";
 import type { IVEntityDetail, IVEntityVersionSummary } from "@/lib/iv/types";
+import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 
 export function FundVersionsDialog({
@@ -123,7 +124,7 @@ export function FundVersionsDialog({
                 </div>
 
                 <p className="text-xs text-muted-foreground">
-                  {v.widgets.length} widget{v.widgets.length === 1 ? "" : "s"}
+                  {plural(v.widgets.length, "widget")}
                   {v.bodyMarkdown ? ` · ${v.bodyMarkdown.slice(0, 140)}${v.bodyMarkdown.length > 140 ? "…" : ""}` : ""}
                 </p>
               </li>

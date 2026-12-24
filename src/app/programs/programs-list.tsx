@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { Program } from "@/lib/api-types";
 import { formatDate } from "@/lib/format-date";
+import { plural } from "@/lib/plural";
 import { useIdSet } from "@/lib/use-id-set";
 
 import { joinProgram, leaveProgram } from "./membership";
@@ -65,7 +66,7 @@ function ProgramCard({
           </SectionHeading>
         </div>
         <HelperText size="xs">
-          {program.memberCount} {program.memberCount === 1 ? "member" : "members"}
+          {plural(program.memberCount, "member")}
           {program.joined && program.joinedAt && <> · Joined {formatDate(program.joinedAt)}</>}
         </HelperText>
       </div>

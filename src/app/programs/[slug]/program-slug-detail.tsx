@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { ProgramDetail } from "@/lib/api-types";
 import { memberHref } from "@/lib/member-href";
+import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 
 import { joinProgram, leaveProgram } from "../membership";
@@ -104,7 +105,7 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
           <MarkdownInline className="font-serif text-base text-muted-foreground">{program.blurb}</MarkdownInline>
         )}
         <HelperText size="xs">
-          {program.memberCount} {program.memberCount === 1 ? "member" : "members"}
+          {plural(program.memberCount, "member")}
           {program.joined && program.joinedAt && (
             <>
               {" "}

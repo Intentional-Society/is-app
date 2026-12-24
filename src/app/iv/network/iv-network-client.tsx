@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { IVNetworkGraph } from "@/lib/iv/types";
 import { memberHref } from "@/lib/member-href";
+import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
 
@@ -204,8 +205,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
               {selectedEntity ? selectedEntity.title : "All IV Participants & Spaces"}
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              {graph.nodes.length} {graph.nodes.length === 1 ? "member" : "members"} · {graph.edges.length} confirmed{" "}
-              {graph.edges.length === 1 ? "relation" : "relations"}
+              {plural(graph.nodes.length, "member")} · {plural(graph.edges.length, "confirmed relation")}
             </p>
             {selectedEntity ? (
               <div className="mt-3 flex items-center gap-2">

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { plural } from "@/lib/plural";
+
 export type CustodialAccountSummary = {
   label: string;
   inflows: number;
@@ -93,7 +95,7 @@ export function TreasuryFlowBreakdown({
                     <div>
                       <span className="font-medium text-foreground">{acc.label}</span>
                       <span className="ml-2 text-xs text-muted-foreground">
-                        {acc.transactionCount} {acc.transactionCount === 1 ? "entry" : "entries"}
+                        {plural(acc.transactionCount, "entry", "entries")}
                       </span>
                     </div>
                     <span className="font-mono text-sm font-semibold">

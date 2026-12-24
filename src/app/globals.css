@@ -83,7 +83,7 @@
   --canvas: #fafafa;
   --canvas-foreground: #050505;
 
-  /* Card — elevated surface. Unused today; kept for future panels. */
+  /* Card — elevated surface: home cards, program cards, IV panels. */
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.18 0.012 250);
 

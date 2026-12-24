@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import type { IVEntityStage, IVEntitySummary } from "@/lib/iv/types";
+import { plural } from "@/lib/plural";
 import { cn } from "@/lib/utils";
 
 const VIEW_W = 640;
@@ -318,7 +319,7 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
                 </span>
                 {!compact ? (
                   <span className="mt-0.5 text-[10px] text-muted-foreground">
-                    {node.entity.memberCount} {node.entity.memberCount === 1 ? "member" : "members"}
+                    {plural(node.entity.memberCount, "member")}
                   </span>
                 ) : null}
               </Link>

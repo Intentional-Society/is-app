@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
 import type { AdminProgram } from "@/lib/api-types";
+import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 
 const PROGRAMS_QUERY_KEY = ["admin", "programs"] as const;
@@ -127,7 +128,7 @@ export function ProgramsAdmin() {
                         {p.buttondownTag && <Badge>Buttondown:Linked</Badge>}
                       </span>
                       <HelperText as="span" size="xs">
-                        {p.memberCount} {p.memberCount === 1 ? "participant" : "participants"}
+                        {plural(p.memberCount, "participant")}
                       </HelperText>
                     </span>
                     <span aria-hidden="true" className="ml-auto text-muted-foreground">

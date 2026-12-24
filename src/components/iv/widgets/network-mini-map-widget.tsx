@@ -13,6 +13,7 @@ import { ErrorText } from "@/components/error-text";
 import { apiClient } from "@/lib/api";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 import { memberHref } from "@/lib/member-href";
+import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 
 const MINI_MAP_FIT_PADDING: FitPadding = "5.4%";
@@ -122,8 +123,7 @@ export function NetworkMiniMapWidget({ widget, context }: IVWidgetProps<"network
       </div>
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>
-          {subgraph.nodes.length} {subgraph.nodes.length === 1 ? "member" : "members"} · {subgraph.edges.length}{" "}
-          {subgraph.edges.length === 1 ? "connection" : "connections"}
+          {plural(subgraph.nodes.length, "member")} · {plural(subgraph.edges.length, "connection")}
         </span>
         <Link href="/iv/network" className="underline hover:text-foreground">
           Open full IV Network Map →
