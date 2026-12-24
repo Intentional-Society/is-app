@@ -250,6 +250,7 @@ describe("PUT /api/me", () => {
     ["null", null],
     ["empty", ""],
     ["punctuation-only", "!!!"],
+    ["a UUID, which would read as a member's id", "11111111-1111-4111-8111-111111111111"],
   ])("rejects an invalid slug: %s", async (_label, slug) => {
     expect((await putMe({ slug })).status).toBe(400);
   });

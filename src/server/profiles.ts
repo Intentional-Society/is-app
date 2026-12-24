@@ -69,7 +69,11 @@ export const parseEditableProfile = (body: unknown): Parsed<EditableProfileInput
       if (typeof value !== "string" || toSlug(value) === "") {
         return { error: "slug must contain at least one letter or number" };
       }
-      out.slug = toSlug(value);
+      const slug = toSlug(value);
+      // /members/<uuid> always means an id, so such a slug would open nobody, or
+      // somebody else.
+      if (isUuid(slug)) return { error: "Please choose a profile URL that isn't a member ID." };
+      out.slug = slug;
     } else {
       if (!isNullableString(value)) {
         return { error: `${key} must be a string or null` };
@@ -240,8 +244,7 @@ export type ProfileForMember = {
 };
 
 // By UUID or slug, so /members/aria-chen and /members/<uuid> both work. A UUID
-// is only ever an id: a slug may take any member's UUID, and links use it for a
-// member without a slug. Never returns hidden or deactivated profiles, even to
+// is only ever an id. Never returns hidden or deactivated profiles, even to
 // admins.
 export const getProfileForMember = async (idOrSlug: string): Promise<ProfileForMember | null> => {
   const match = eq(isUuid(idOrSlug) ? profiles.id : profiles.slug, idOrSlug);
