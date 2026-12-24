@@ -120,7 +120,7 @@ export function MyWishes({ currentUserId }: { currentUserId: string }) {
           <div className="flex h-[300px] items-center justify-center">
             <p className="text-sm text-wt-text">Loading…</p>
           </div>
-        ) : query.isError ? (
+        ) : query.isError && !query.data ? (
           <ErrorText className="py-8">Couldn't load your wishes.</ErrorText>
         ) : currentWishes.length === 0 ? (
           <p className="py-8 text-sm text-wt-text">No wishes yet. Make one!</p>

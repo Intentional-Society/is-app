@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -28,7 +28,7 @@ import { apiClient } from "@/lib/api";
 import type { DiscoverWish, Wish } from "@/lib/api-types";
 import { WISH_ACTIVE_LIMIT } from "@/lib/wishes";
 
-import { renderWithQuery, reply } from "./helpers";
+import { renderWithQuery, reply, testQueryClient } from "./helpers";
 
 const api = apiClient.api;
 const wishesGet = vi.mocked(api.wishes.$get);
@@ -201,6 +201,20 @@ describe("MyWishes", () => {
       "Archived",
     );
     expect(screen.getByText("1 wish · growing together")).toBeVisible();
+  });
+
+  it("keeps an open wish open when refreshing the list fails", async () => {
+    const client = testQueryClient();
+    wishesGet.mockResolvedValue(reply({ wishes: [wish({ title: "Hanging" })] }));
+    renderWithQuery(<MyWishes currentUserId={ME} />, client);
+    fireEvent.click(await screen.findByRole("button", { name: "Hanging" }));
+    wishesGet.mockResolvedValue(reply({}, 500));
+    await act(async () => {
+      await client.invalidateQueries();
+      // The cache tells its components in a later task.
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(screen.getByRole("heading", { name: "Hanging" })).toBeVisible();
   });
 
   it("opens a wish from the tree", async () => {
