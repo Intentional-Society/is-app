@@ -84,8 +84,7 @@ export function WelcomeTabs({ profile }: { profile: Me["profile"] }) {
             variant="secondary"
             className="w-full"
             onClick={() => {
-              // Same handoff the form itself used to do: back to the
-              // /welcome index, which routes on to the next step.
+              // The /welcome index routes on to the next step.
               router.push("/welcome");
               router.refresh();
             }}
