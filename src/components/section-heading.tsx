@@ -15,8 +15,7 @@ const headingVariants = cva("font-semibold", {
   defaultVariants: { variant: "title" },
 });
 
-// Every heading below a page's h1. Pick `as` for the outline and `variant` for
-// the look.
+// A section's heading. Pick `as` for the outline and `variant` for the look.
 export function SectionHeading({
   as: Tag = "h2",
   variant,

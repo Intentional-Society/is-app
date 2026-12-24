@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { type CanvasDims, fitAspectClamped } from "./web-graph-layout";
 
-// Space reserved below the canvas, matching page.tsx's `pb-8`/`px-8` so view
-// mode never shows a vertical scrollbar. Change it with that padding.
+// Space reserved below the canvas, matching the bottom padding of <Page>
+// (components/page.tsx) so view mode never shows a vertical scrollbar.
 const PAGE_PAD_REM = 2;
 
 // The app's root font-size is 112.5%, so rem must resolve against the live value.

@@ -33,9 +33,7 @@ export default async function MyWebPage() {
   });
 
   return (
-    // The web canvas sizes its view-mode height to leave exactly this `pb-8`
-    // (2rem) below itself, so it never spills into a scrollbar — useCanvasBox's
-    // PAGE_PAD_REM mirrors this value. Change them together.
+    // useCanvasBox sizes the canvas to end exactly at this shell's padding.
     <Page>
       <HydrationBoundary state={dehydrate(queryClient)}>
         <MyWeb initialLastUpdatedWeb={initialLastUpdatedWeb} />
