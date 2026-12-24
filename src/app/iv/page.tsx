@@ -5,14 +5,11 @@ import { CirclePackingMap } from "@/components/iv/circle-packing-map";
 import { DashboardCustomizer } from "@/components/iv/dashboard-customizer";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
 import { requireUser, serverApiClient } from "@/lib/api-server";
+import { formatMoney } from "@/lib/iv/money";
 import type { IVEntitySummary } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
 
 export const metadata: Metadata = { title: titleFor("/iv") };
-
-function formatUsd(value: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
-}
 
 export default async function IVHomePage() {
   const me = await requireUser();
@@ -112,9 +109,9 @@ export default async function IVHomePage() {
                 <div className="mt-auto flex flex-wrap gap-3 pt-1 text-xs text-muted-foreground">
                   <span>{entity.memberCount} members</span>
                   {entity.entityType === "fund" && entity.financials ? (
-                    <span>{formatUsd(entity.financials.committed)} committed</span>
+                    <span>{formatMoney(entity.financials.committed, entity.financials.currency)} committed</span>
                   ) : entity.approvedFunding ? (
-                    <span>{formatUsd(entity.approvedFunding)} approved</span>
+                    <span>{formatMoney(entity.approvedFunding)} approved</span>
                   ) : null}
                 </div>
               </Link>

@@ -3,22 +3,12 @@ import Link from "next/link";
 
 import { CreateFundWizard } from "@/components/iv/funds/create-fund-wizard";
 import { requireUser, serverApiClient } from "@/lib/api-server";
+import { formatMoney } from "@/lib/iv/money";
 import { IV_ENTITY_STAGES, type IVEntityStage } from "@/lib/iv/types";
 import { titleFor } from "@/lib/page-titles";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: titleFor("/iv/funds") };
-
-const formatAmount = (value: number, currency = "USD") => {
-  const normalized = currency.trim().toUpperCase() || "USD";
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: normalized, maximumFractionDigits: 0 }).format(
-      value,
-    );
-  } catch {
-    return `${normalized} ${Math.round(value).toLocaleString("en-US")}`;
-  }
-};
 
 const STAGE_FILTER_LINKS: Array<{
   key: "all" | IVEntityStage;
@@ -109,19 +99,19 @@ export default async function IVFundsPage({ searchParams }: { searchParams: Prom
                 <div className="mt-auto grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs sm:grid-cols-4">
                   <div>
                     <p className="text-muted-foreground">Committed</p>
-                    <p className="font-semibold text-foreground">{formatAmount(committed, currency)}</p>
+                    <p className="font-semibold text-foreground">{formatMoney(committed, currency)}</p>
                   </div>
                   <div>
                     <p className="text-muted-foreground">Allocated</p>
-                    <p className="font-semibold text-foreground">{formatAmount(allocated, currency)}</p>
+                    <p className="font-semibold text-foreground">{formatMoney(allocated, currency)}</p>
                   </div>
                   <div>
                     <p className="text-muted-foreground">Disbursed</p>
-                    <p className="font-semibold text-foreground">{formatAmount(disbursed, currency)}</p>
+                    <p className="font-semibold text-foreground">{formatMoney(disbursed, currency)}</p>
                   </div>
                   <div>
                     <p className="text-muted-foreground">Remaining</p>
-                    <p className="font-semibold text-foreground">{formatAmount(remaining, currency)}</p>
+                    <p className="font-semibold text-foreground">{formatMoney(remaining, currency)}</p>
                   </div>
                 </div>
                 <div className="flex items-center justify-between text-xs text-muted-foreground">

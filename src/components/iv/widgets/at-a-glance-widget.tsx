@@ -3,10 +3,8 @@
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
+import { formatMoney } from "@/lib/iv/money";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
-
-const formatUsd = (value: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
 
 export function AtAGlanceWidget({ widget, context, isEditing, onUpdateConfig }: IVWidgetProps<"at_a_glance">) {
   const stats = context.stats;
@@ -68,9 +66,9 @@ export function AtAGlanceWidget({ widget, context, isEditing, onUpdateConfig }: 
             className="rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary/40 hover:bg-accent"
           >
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Capital Committed</p>
-            <p className="mt-1 text-2xl font-semibold">{formatUsd(stats.totalCommitted)}</p>
+            <p className="mt-1 text-2xl font-semibold">{formatMoney(stats.totalCommitted)}</p>
             <p className="text-xs text-muted-foreground">
-              {formatUsd(stats.totalAllocated)} allocated · {formatUsd(stats.totalDisbursed)} disbursed
+              {formatMoney(stats.totalAllocated)} allocated · {formatMoney(stats.totalDisbursed)} disbursed
             </p>
           </Link>
         ) : (

@@ -1,15 +1,5 @@
+import { formatMoney } from "@/lib/iv/money";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
-
-const formatAmount = (value: number, currency = "USD") => {
-  const normalized = currency.trim().toUpperCase() || "USD";
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: normalized, maximumFractionDigits: 0 }).format(
-      value,
-    );
-  } catch {
-    return `${normalized} ${Math.round(value).toLocaleString("en-US")}`;
-  }
-};
 
 export function FinancialSummaryWidget({
   widget,
@@ -39,7 +29,7 @@ export function FinancialSummaryWidget({
         </span>
         <div className="flex flex-wrap items-center gap-3">
           {targetAmount !== null && targetAmount !== committed ? (
-            <span>Target: {formatAmount(targetAmount, currency)}</span>
+            <span>Target: {formatMoney(targetAmount, currency)}</span>
           ) : null}
           {isEditing && onUpdateConfig ? (
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-foreground">
@@ -57,19 +47,19 @@ export function FinancialSummaryWidget({
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="rounded-lg border border-border bg-background p-3">
           <p className="text-xs text-muted-foreground">Committed</p>
-          <p className="text-lg font-semibold">{formatAmount(committed, currency)}</p>
+          <p className="text-lg font-semibold">{formatMoney(committed, currency)}</p>
         </div>
         <div className="rounded-lg border border-border bg-background p-3">
           <p className="text-xs text-muted-foreground">Allocated</p>
-          <p className="text-lg font-semibold">{formatAmount(allocated, currency)}</p>
+          <p className="text-lg font-semibold">{formatMoney(allocated, currency)}</p>
         </div>
         <div className="rounded-lg border border-border bg-background p-3">
           <p className="text-xs text-muted-foreground">Disbursed</p>
-          <p className="text-lg font-semibold">{formatAmount(disbursed, currency)}</p>
+          <p className="text-lg font-semibold">{formatMoney(disbursed, currency)}</p>
         </div>
         <div className="rounded-lg border border-border bg-background p-3">
           <p className="text-xs text-muted-foreground">Remaining</p>
-          <p className="text-lg font-semibold">{formatAmount(remaining, currency)}</p>
+          <p className="text-lg font-semibold">{formatMoney(remaining, currency)}</p>
         </div>
       </div>
 

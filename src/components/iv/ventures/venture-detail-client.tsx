@@ -28,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
+import { formatMoney } from "@/lib/iv/money";
 import {
   IV_AFFILIATIONS,
   IV_ENTITY_STAGES,
@@ -68,9 +69,6 @@ const ROLE_LABELS: Record<IVMemberRole, string> = {
   member: "Member",
   contributor: "Contributor",
 };
-
-const formatUsd = (value: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
 
 const isHttpUrl = (value: string): boolean => /^https?:\/\/\S+$/i.test(value.trim());
 
@@ -915,10 +913,10 @@ export function VentureDetailClient({
       <section aria-label="Funding and External Links" className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Approved Funding</p>
-          <p className="mt-1 text-2xl font-semibold">{formatUsd(approvedFunding)}</p>
+          <p className="mt-1 text-2xl font-semibold">{formatMoney(approvedFunding)}</p>
           {fundingGoal !== null ? (
             <p className="mt-0.5 text-xs text-muted-foreground">
-              of {formatUsd(fundingGoal)} goal{goalPct !== null ? ` (${goalPct}%)` : ""}
+              of {formatMoney(fundingGoal)} goal{goalPct !== null ? ` (${goalPct}%)` : ""}
             </p>
           ) : null}
           {goalPct !== null ? (
@@ -930,7 +928,7 @@ export function VentureDetailClient({
 
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Disbursed Funding</p>
-          <p className="mt-1 text-2xl font-semibold">{formatUsd(disbursedFunding)}</p>
+          <p className="mt-1 text-2xl font-semibold">{formatMoney(disbursedFunding)}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">Derived from IV treasury ledger</p>
         </div>
 

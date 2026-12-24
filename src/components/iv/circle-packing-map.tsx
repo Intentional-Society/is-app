@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { formatMoney } from "@/lib/iv/money";
 import type { IVEntityStage, IVEntitySummary } from "@/lib/iv/types";
 import { plural } from "@/lib/plural";
 import { cn } from "@/lib/utils";
@@ -201,10 +202,6 @@ function stageDashArray(stage: IVEntityStage): string | undefined {
   }
 }
 
-function formatUsd(value: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
-}
-
 function entityHref(entity: IVEntitySummary): `/iv/funds/${string}` | `/iv/ventures/${string}` {
   return entity.entityType === "fund" ? `/iv/funds/${entity.slug}` : `/iv/ventures/${entity.slug}`;
 }
@@ -363,9 +360,9 @@ export function CirclePackingMap({ entities }: { entities: IVEntitySummary[] }) 
               {activeEntity.title} · {entityTone(activeEntity).kindLabel} · {activeEntity.stage} ·{" "}
               {activeEntity.memberCount} members
               {activeEntity.entityType === "fund" && activeEntity.financials
-                ? ` · ${formatUsd(activeEntity.financials.committed)} committed`
+                ? ` · ${formatMoney(activeEntity.financials.committed, activeEntity.financials.currency)} committed`
                 : activeEntity.approvedFunding
-                  ? ` · ${formatUsd(activeEntity.approvedFunding)} approved`
+                  ? ` · ${formatMoney(activeEntity.approvedFunding)} approved`
                   : ""}
             </span>
           ) : (

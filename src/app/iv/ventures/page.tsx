@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CreateVentureWizard } from "@/components/iv/ventures/create-venture-wizard";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { isOneOf } from "@/lib/guards";
+import { formatMoney } from "@/lib/iv/money";
 import {
   IV_AFFILIATIONS,
   IV_ENTITY_STAGES,
@@ -15,9 +16,6 @@ import { titleFor } from "@/lib/page-titles";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: titleFor("/iv/ventures") };
-
-const formatUsd = (value: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
 
 const STAGE_LABELS: Record<IVEntityStage, string> = {
   idea: "Idea",
@@ -51,17 +49,17 @@ function VentureCard({ venture }: { venture: IVEntitySummary }) {
         <div className="flex flex-wrap gap-1.5 text-xs">
           {approved > 0 ? (
             <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-medium text-primary">
-              Approved: {formatUsd(approved)}
+              Approved: {formatMoney(approved)}
             </span>
           ) : null}
           {disbursed > 0 ? (
             <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-medium text-foreground">
-              Disbursed: {formatUsd(disbursed)}
+              Disbursed: {formatMoney(disbursed)}
             </span>
           ) : null}
           {typeof fundingGoal === "number" && fundingGoal > 0 ? (
             <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
-              Goal: {formatUsd(fundingGoal)}
+              Goal: {formatMoney(fundingGoal)}
             </span>
           ) : null}
           {venture.metadata.revenueGenerating ? (
