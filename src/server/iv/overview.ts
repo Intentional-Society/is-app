@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, sql } from "drizzle-orm";
 
 import { accessKey } from "@/lib/access";
 import type { IVAtAGlanceStats, IVPortalOverview } from "@/lib/iv/types";
@@ -7,10 +7,11 @@ import { defaultDashboardWidgets, type IVWidgetInstance } from "@/lib/iv/widgets
 import { isListed, isParticipantOf } from "../conditions";
 import { db } from "../db";
 import { events, profilePrograms, profiles } from "../schema";
-import { ivAccessOf, ivVisibleTo, type ResolvedIVViewer } from "./access";
+import { ivVisibleTo, type ResolvedIVViewer } from "./access";
 import { type ComputedEntityFinancialsMap, computeEntityFinancials } from "./balances";
+import { countMembersByEntityIds, toEntitySummary } from "./entities";
 import { mapDecision, mapIVEvent, selectIVEvents, visibleIVEvents } from "./meetings";
-import { ivDecisions, ivEntities, ivEntityMembers, ivProfileExtensions } from "./schema";
+import { ivDecisions, ivEntities, ivProfileExtensions } from "./schema";
 
 async function computeAtAGlanceWithFinancials(
   programId: string,
@@ -76,19 +77,6 @@ async function computeAtAGlanceWithFinancials(
     },
     financials,
   };
-}
-
-async function countMembersByEntityIds(entityIds: string[]): Promise<Map<string, number>> {
-  if (entityIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      entityId: ivEntityMembers.entityId,
-      total: count(),
-    })
-    .from(ivEntityMembers)
-    .where(and(inArray(ivEntityMembers.entityId, entityIds), isNotNull(ivEntityMembers.profileId)))
-    .groupBy(ivEntityMembers.entityId);
-  return new Map(rows.map((r) => [r.entityId, Number(r.total)]));
 }
 
 // The dashboard, for participants and IV admins (docs/architecture-iv.md, "Viewer
@@ -171,31 +159,7 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
     },
     stats,
     dashboardWidgets,
-    myEntities: displayEntities.map((e) => {
-      const ventureFin = financials.ventures.get(e.id);
-      return {
-        id: e.id,
-        entityType: e.entityType as IVPortalOverview["myEntities"][number]["entityType"],
-        slug: e.slug,
-        title: e.title,
-        subtitleOrThesis: e.subtitleOrThesis,
-        coverImageUrl: e.coverImageUrl,
-        themeColor: e.themeColor,
-        stage: e.stage as IVPortalOverview["myEntities"][number]["stage"],
-        affiliation: e.affiliation as IVPortalOverview["myEntities"][number]["affiliation"],
-        access: ivAccessOf(viewer, e.visibleTo),
-        metadata: e.metadata ?? {},
-        ...(e.entityType === "fund"
-          ? { financials: financials.funds.get(e.id) }
-          : {
-              approvedFunding: ventureFin?.approvedFunding ?? 0,
-              disbursedFunding: ventureFin?.disbursedFunding ?? 0,
-            }),
-        memberCount: memberCounts.get(e.id) ?? 0,
-        createdAt: e.createdAt.toISOString(),
-        updatedAt: e.updatedAt.toISOString(),
-      };
-    }),
+    myEntities: displayEntities.map((e) => toEntitySummary(viewer, e, financials, memberCounts.get(e.id) ?? 0)),
     recentDecisions: decisionRows.map(({ decision, authorDisplayName, authorSlug }) =>
       mapDecision(
         viewer,
