@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("d3-force", () => import("./fakes/d3-force"));
@@ -65,4 +65,14 @@ it("records the visit and puts the suggestions away on Done", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await waitFor(() => expect(screen.queryByText("Add people to your relational web")).toBeNull());
   expect($done).toHaveBeenCalledOnce();
+});
+
+it("keeps the suggestions on screen when refreshing them fails", async () => {
+  $feed.mockResolvedValue(reply({}, 500));
+  await act(async () => {
+    await client.invalidateQueries();
+    // The cache tells its components in a later task.
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  expect(screen.getByRole("button", { name: /Bao/ })).toBeInTheDocument();
 });

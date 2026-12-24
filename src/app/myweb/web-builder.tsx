@@ -61,7 +61,7 @@ export function WebBuilder({
   if (isPending) {
     return <HelperText size="base">Loading suggestions…</HelperText>;
   }
-  if (isError) return <ErrorText className="text-base">Couldn't load suggestions.</ErrorText>;
+  if (isError && !data) return <ErrorText className="text-base">Couldn't load suggestions.</ErrorText>;
 
   const { suggestions, otherMembers } = data;
   // Signal-bearing cards (sources 1–4) come first; the pink corner
