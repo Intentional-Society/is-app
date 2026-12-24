@@ -9,47 +9,36 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
-import type { FormStatus } from "@/lib/use-form-status";
+import { useFormStatus } from "@/lib/use-form-status";
 
 export function ChangePasswordForm() {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [status, setStatus] = useState<FormStatus>({ kind: "idle" });
+  const { status, submitting: disabled, run, fail } = useFormStatus();
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (password.length < 8) {
-      setStatus({ kind: "error", message: "Password must be at least 8 characters." });
+      fail("Password must be at least 8 characters.");
       return;
     }
     if (password !== confirm) {
-      setStatus({ kind: "error", message: "Passwords do not match." });
+      fail("Passwords do not match.");
       return;
     }
-    setStatus({ kind: "submitting" });
-    const supabase = createClient();
-    try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) {
-        setStatus({ kind: "error", message: error.message });
-      } else {
-        setStatus({ kind: "success" });
-        setPassword("");
-        setConfirm("");
-        // Lets settings offer to remove it. The password is already saved, so a
-        // failure here isn't the member's.
-        await apiClient.api.me["password-flag"].$post({}).catch(() => undefined);
-        router.refresh();
-      }
-    } catch {
-      // A thrown error (network drop, CORS) bypasses the returned { error };
-      // catch it so the button doesn't stick on "Saving…" with no feedback.
-      setStatus({ kind: "error", message: "Something went wrong. Please try again." });
-    }
+    const saved = await run(async () => {
+      const { error } = await createClient().auth.updateUser({ password });
+      if (error) throw error;
+      // Lets settings offer to remove it. The password is already saved, so a
+      // failure here isn't the member's.
+      await apiClient.api.me["password-flag"].$post({}).catch(() => undefined);
+    });
+    if (!saved) return;
+    setPassword("");
+    setConfirm("");
+    router.refresh();
   };
-
-  const disabled = status.kind === "submitting";
 
   return (
     <form onSubmit={handleSubmit} className="flex w-full flex-col gap-3">
