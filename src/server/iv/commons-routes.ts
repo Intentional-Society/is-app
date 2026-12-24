@@ -4,7 +4,7 @@ import { isOneOf, isUuid } from "@/lib/guards";
 import { IV_DOCUMENT_TYPES, type IVDocumentType } from "@/lib/iv/types";
 
 import { jsonBody } from "../http";
-import { line, listOf, nullable, objectParser, oneOf, text, uuid } from "../parse";
+import { line, listOf, objectParser, oneOf, text, uuid } from "../parse";
 import {
   attachIVDocumentFile,
   createIVDocument,
@@ -23,7 +23,6 @@ const DOCUMENT_FIELDS = {
   externalUrl: optionalWebAddress,
   access,
   taggedEntityIds: listOf(uuid),
-  eventId: nullable(uuid),
 };
 const title = line();
 const parseDocumentCreate = objectParser({ title }, DOCUMENT_FIELDS);

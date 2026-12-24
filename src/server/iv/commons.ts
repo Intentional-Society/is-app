@@ -14,7 +14,7 @@ import {
   signCommonsDownloadUrl,
   uploadCommonsFile,
 } from "./commons-storage";
-import { isIVEventId, loadIVEvent, mapIVEvent } from "./meetings";
+import { loadIVEvent, mapIVEvent } from "./meetings";
 import { ivDocuments } from "./schema";
 
 export type ListDocumentsFilter = {
@@ -32,7 +32,6 @@ export type CreateIVDocumentInput = {
   // An authoring preset ({ audience, entityIds }); defaults to the program.
   access?: AccessInput;
   taggedEntityIds?: string[];
-  eventId?: string | null;
 };
 
 export type UpdateIVDocumentInput = {
@@ -42,7 +41,6 @@ export type UpdateIVDocumentInput = {
   externalUrl?: string | null;
   access?: AccessInput;
   taggedEntityIds?: string[];
-  eventId?: string | null;
 };
 
 function canEditDocument(uploadedBy: string | null, viewer: ResolvedIVViewer): boolean {
@@ -139,9 +137,6 @@ export async function createIVDocument(
   if (!visibleTo) return { error: "invalid_input" };
   const markdownContent = input.markdownContent ?? "";
   const taggedEntityIds = Array.from(new Set(input.taggedEntityIds ?? []));
-  const eventId = input.eventId ?? null;
-  if (eventId && !(await isIVEventId(viewer.programId, eventId))) return { error: "invalid_input" };
-
   const slug = await allocateUniqueDocumentSlug(viewer.programId, title);
 
   await db.insert(ivDocuments).values({
@@ -153,7 +148,6 @@ export async function createIVDocument(
     externalUrl: input.externalUrl ?? null,
     visibleTo,
     taggedEntityIds,
-    eventId,
     uploadedBy: viewer.userId,
   });
   const result = await getIVDocumentBySlug(viewer, slug);
@@ -237,12 +231,6 @@ export async function updateIVDocumentBySlug(
   }
   if (input.taggedEntityIds !== undefined) {
     updates.taggedEntityIds = Array.from(new Set(input.taggedEntityIds));
-  }
-  if (input.eventId !== undefined) {
-    if (input.eventId !== null && viewer.programId && !(await isIVEventId(viewer.programId, input.eventId))) {
-      return { error: "invalid_input" };
-    }
-    updates.eventId = input.eventId;
   }
 
   if (Object.keys(updates).length > 0) {

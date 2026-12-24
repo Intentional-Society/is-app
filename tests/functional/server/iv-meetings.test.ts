@@ -344,6 +344,22 @@ describe("IV meetings & decision logs API", () => {
     expect(republished.markdownContent).toContain("Updated summary.");
   });
 
+  it("publishes beside a document someone else made about the meeting", async () => {
+    authAs(ivHostUser);
+    const event = await createEvent({ title: "Budget sync", minutesMarkdown: "We agreed." });
+    authAs(ivOtherMemberUser);
+    const made = await app.request(
+      "/api/iv/commons",
+      jsonInit("POST", { title: "My notes", docType: "meeting_summary", eventId: event.id, markdownContent: "Mine" }),
+    );
+    const { document: notes } = (await made.json()) as { document: { slug: string } };
+
+    authAs(ivHostUser);
+    await app.request(`/api/iv/meetings/events/${event.id}/publish-to-commons`, jsonInit("POST", {}));
+    const after = await app.request(`/api/iv/commons/${notes.slug}`);
+    expect(((await after.json()) as { document: { markdownContent: string } }).document.markdownContent).toBe("Mine");
+  });
+
   it("publishes the description when the minutes are empty", async () => {
     authAs(ivHostUser);
     const event = await createEvent({ title: "Short sync", description: "Agenda: budgets", minutesMarkdown: "" });
