@@ -3,7 +3,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
@@ -11,7 +11,6 @@ import { HelperText } from "@/components/helper-text";
 import { RelationValueButton } from "@/components/relation-value-button";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
-import type { RelationCandidatesFeed } from "@/lib/api-types";
 import { readJson } from "@/lib/read-json";
 import {
   RELATION_REMOVE_LABEL,
@@ -20,12 +19,7 @@ import {
   type RelationValue,
 } from "@/lib/relation-value";
 
-import {
-  RELATION_CANDIDATES_QUERY_KEY,
-  RELATION_MINI_MAPS_QUERY_KEY,
-  RELATION_SUBGRAPH_QUERY_KEY,
-  relationValueQueryKey,
-} from "./query-keys";
+import { refreshRelations, showNewRelation } from "./query-keys";
 
 export type RelatingTarget = {
   id: string;
@@ -38,67 +32,30 @@ export type RelatingTarget = {
 type Props = {
   target: RelatingTarget | null;
   onClose: () => void;
-  // After a relation commits.
+  // Called once a relation is saved. A caller that passes it also calls
+  // showNewRelation, when its animation ends.
   onRelated?: (relateeId: string) => void;
-  // The caller drops the card and invalidates the feed and graph itself, at the
-  // end of its fly animation.
-  deferGraphCommit?: boolean;
 };
 
-export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }: Props) {
+export function RelatingDialog({ target, onClose, onRelated }: Props) {
   const queryClient = useQueryClient();
-  const [pendingValue, setPendingValue] = useState<RelationValue | null>(null);
-
-  // What a member's profile shows: the relation, and the map of the path to them.
-  const refreshProfile = (relateeId: string) => {
-    queryClient.invalidateQueries({ queryKey: relationValueQueryKey(relateeId) });
-    queryClient.invalidateQueries({ queryKey: RELATION_MINI_MAPS_QUERY_KEY });
-  };
-
   const mutation = useMutation({
     mutationFn: async ({ relateeId, value }: { relateeId: string; value: RelationValue }) =>
       readJson(
         await apiClient.api.relations.value[":relateeId"].$put({ param: { relateeId }, json: { value } }),
         "relations/value",
       ),
-    // Drops the card optimistically; onError rolls back.
-    onMutate: async ({ relateeId }) => {
-      if (deferGraphCommit) return undefined;
-      await queryClient.cancelQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
-      const previous = queryClient.getQueryData<RelationCandidatesFeed>(RELATION_CANDIDATES_QUERY_KEY);
-      if (previous) {
-        queryClient.setQueryData<RelationCandidatesFeed>(RELATION_CANDIDATES_QUERY_KEY, {
-          suggestions: previous.suggestions.filter((c) => c.id !== relateeId),
-          otherMembers: previous.otherMembers.filter((c) => c.id !== relateeId),
-        });
-      }
-      return { previous };
-    },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.previous) {
-        queryClient.setQueryData(RELATION_CANDIDATES_QUERY_KEY, ctx.previous);
-      }
-    },
-    onSettled: (_data, _err, { relateeId }) => {
-      // Relating can reveal new candidates, such as the relatee's connections.
-      if (!deferGraphCommit) {
-        queryClient.invalidateQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
-        queryClient.invalidateQueries({ queryKey: RELATION_SUBGRAPH_QUERY_KEY });
-      }
-      refreshProfile(relateeId);
+    onSuccess: (_data, { relateeId }) => {
+      if (onRelated) onRelated(relateeId);
+      else showNewRelation(queryClient, relateeId);
     },
   });
 
-  // "No relationship". A related member isn't in the feed, so there's nothing
-  // to drop optimistically.
+  // "No relationship".
   const removeMutation = useMutation({
     mutationFn: async ({ relateeId }: { relateeId: string }) =>
       readJson(await apiClient.api.relations.value[":relateeId"].$delete({ param: { relateeId } }), "relations/value"),
-    onSettled: (_data, _err, { relateeId }) => {
-      queryClient.invalidateQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: RELATION_SUBGRAPH_QUERY_KEY });
-      refreshProfile(relateeId);
-    },
+    onSettled: () => void refreshRelations(queryClient),
   });
 
   const busy = mutation.isPending || removeMutation.isPending;
@@ -113,32 +70,13 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
 
   const relate = (value: RelationValue) => {
     if (!target || busy) return;
-    const relateeId = target.id;
-    setPendingValue(value);
-    mutation.mutate(
-      { relateeId, value },
-      {
-        onSuccess: () => {
-          setPendingValue(null);
-          close();
-          onRelated?.(relateeId);
-        },
-        onError: () => {
-          setPendingValue(null);
-        },
-      },
-    );
+    mutation.mutate({ relateeId: target.id, value }, { onSuccess: close });
   };
 
   const remove = () => {
     if (!target || busy) return;
-    removeMutation.mutate(
-      { relateeId: target.id },
-      {
-        // Not onRelated(): the tour waits for an added person.
-        onSuccess: close,
-      },
-    );
+    // Not onRelated(): the tour waits for an added person.
+    removeMutation.mutate({ relateeId: target.id }, { onSuccess: close });
   };
 
   // 0–4 shortcuts, skipped when a text field has focus. Re-attached each render
@@ -237,7 +175,7 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
                 key={value}
                 value={value}
                 selected={target?.currentValue === value}
-                pending={pendingValue === value}
+                pending={mutation.isPending && mutation.variables.value === value}
                 disabled={busy}
                 onClick={() => relate(value)}
               />

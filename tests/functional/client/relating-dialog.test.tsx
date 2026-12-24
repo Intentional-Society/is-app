@@ -17,7 +17,7 @@ vi.mock("@/lib/api", () => ({
   },
 }));
 
-import { relationMiniMapQueryKey, relationValueQueryKey } from "@/app/myweb/query-keys";
+import { RELATION_CANDIDATES_QUERY_KEY, relationMiniMapQueryKey, relationValueQueryKey } from "@/app/myweb/query-keys";
 import { RelatingDialog, type RelatingTarget } from "@/app/myweb/relating-dialog";
 import { apiClient } from "@/lib/api";
 
@@ -117,6 +117,20 @@ describe("RelatingDialog — rating a member", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Close Friend/ }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(shown.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true]);
+  });
+
+  it("takes the member's card out of a cached suggestion feed", async () => {
+    $put.mockResolvedValue(reply({ ok: true }));
+    const client = testQueryClient();
+    client.setQueryData(RELATION_CANDIDATES_QUERY_KEY, { suggestions: [{ id: "m1" }, { id: "m2" }], otherMembers: [] });
+    renderWithQuery(<RelatingDialog target={{ id: "m1", displayName: "Ada" }} onClose={vi.fn()} />, client);
+    fireEvent.click(await screen.findByRole("button", { name: /Close Friend/ }));
+    await waitFor(() =>
+      expect(client.getQueryData(RELATION_CANDIDATES_QUERY_KEY)).toEqual({
+        suggestions: [{ id: "m2" }],
+        otherMembers: [],
+      }),
+    );
   });
 
   it("clears a failure when the dialog closes, so the next member starts clean", async () => {

@@ -6,10 +6,11 @@ import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { apiClient } from "@/lib/api";
 import type { RelationCandidatesFeed } from "@/lib/api-types";
+import { readJson } from "@/lib/read-json";
 
 import { FarewellTour } from "./farewell-tour";
 import { FlyCard } from "./fly-card";
-import { RELATION_CANDIDATES_QUERY_KEY, RELATION_SUBGRAPH_QUERY_KEY } from "./query-keys";
+import { RELATION_CANDIDATES_QUERY_KEY, refreshRelations, showNewRelation } from "./query-keys";
 import { RelatingDialog, type RelatingTarget } from "./relating-dialog";
 import { WebBuilder } from "./web-builder";
 import { WebGraph } from "./web-graph";
@@ -34,14 +35,9 @@ type Flying = {
 const useMarkDone = (onDone: () => void) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
-      const res = await apiClient.api.me["last-updated-web"].$put();
-      if (!res.ok) throw new Error(`me/last-updated-web: ${res.status}`);
-      return res.json();
-    },
+    mutationFn: async () => readJson(await apiClient.api.me["last-updated-web"].$put(), "me/last-updated-web"),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: RELATION_SUBGRAPH_QUERY_KEY });
+      refreshRelations(queryClient);
       onDone();
     },
   });
@@ -82,25 +78,8 @@ export function MyWeb({ initialLastUpdatedWeb }: { initialLastUpdatedWeb: Date |
   const queryClient = useQueryClient();
   const [flying, setFlying] = useState<Flying | null>(null);
 
-  // Drops the related candidate from the feed and refreshes the graph. The dialog
-  // defers this (deferGraphCommit) to the end of the card's flight.
-  const commitRelation = useCallback(
-    (candidateId: string) => {
-      const prev = queryClient.getQueryData<RelationCandidatesFeed>(RELATION_CANDIDATES_QUERY_KEY);
-      if (prev) {
-        queryClient.setQueryData<RelationCandidatesFeed>(RELATION_CANDIDATES_QUERY_KEY, {
-          suggestions: prev.suggestions.filter((c) => c.id !== candidateId),
-          otherMembers: prev.otherMembers.filter((c) => c.id !== candidateId),
-        });
-      }
-      queryClient.invalidateQueries({ queryKey: RELATION_CANDIDATES_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: RELATION_SUBGRAPH_QUERY_KEY });
-    },
-    [queryClient],
-  );
-
   // A relation made from a feed card flies the card into the graph; one made
-  // from an edge commits immediately.
+  // from an edge shows at once.
   const handleRelated = useCallback(
     (relateeId: string) => {
       if (tourRun) setTourAdvanceToken((t) => t + 1);
@@ -109,7 +88,7 @@ export function MyWeb({ initialLastUpdatedWeb }: { initialLastUpdatedWeb: Date |
       const cardEl = document.querySelector(`[data-candidate-id="${relateeId}"]`);
       const graphEl = document.querySelector('[data-tour="graph"]');
       if (!candidate || !cardEl || !graphEl) {
-        commitRelation(relateeId);
+        showNewRelation(queryClient, relateeId);
         return;
       }
       const r = cardEl.getBoundingClientRect();
@@ -121,13 +100,13 @@ export function MyWeb({ initialLastUpdatedWeb }: { initialLastUpdatedWeb: Date |
         target: { x: g.left + g.width / 2, y: g.top + g.height / 2 },
       });
     },
-    [queryClient, commitRelation, tourRun],
+    [queryClient, tourRun],
   );
 
   const handleFlyDone = useCallback(() => {
-    if (flying) commitRelation(flying.candidateId);
+    if (flying) showNewRelation(queryClient, flying.candidateId);
     setFlying(null);
-  }, [flying, commitRelation]);
+  }, [flying, queryClient]);
 
   const dismissTour = () => {
     setTourRun(false);
@@ -174,12 +153,7 @@ export function MyWeb({ initialLastUpdatedWeb }: { initialLastUpdatedWeb: Date |
         </div>
       )}
 
-      <RelatingDialog
-        target={relatingTarget}
-        deferGraphCommit
-        onClose={() => setRelatingTarget(null)}
-        onRelated={handleRelated}
-      />
+      <RelatingDialog target={relatingTarget} onClose={() => setRelatingTarget(null)} onRelated={handleRelated} />
       {flying && (
         <FlyCard
           card={flying.card}
