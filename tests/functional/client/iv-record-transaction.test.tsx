@@ -53,8 +53,8 @@ it("follows the type for whether money moved, and sends the entry", async () => 
   });
 });
 
-// Late evening is already tomorrow in UTC, west of it. (Passes trivially where
-// the test machine runs on UTC.)
+// The tests run on Pacific time (vitest.config.ts), where late evening is already
+// tomorrow in UTC.
 it("starts on the member's own date", () => {
   vi.useFakeTimers({ now: new Date(2026, 0, 15, 23, 30), toFake: ["Date"] });
   open();

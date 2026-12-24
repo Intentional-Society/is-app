@@ -2,6 +2,10 @@ import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+// West of UTC, so code that mixes up UTC's date and the member's fails on Linux CI
+// too, where the default zone is UTC.
+process.env.TZ = "America/Los_Angeles";
+
 const alias = { "@": path.resolve(__dirname, "./src") };
 // On Windows, process spawns (git in docs-only.test.ts) and antivirus scans
 // contend for CPU when every core runs a worker. The cap leaves a third of the
