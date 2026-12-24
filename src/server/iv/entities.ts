@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import type { AccessInput } from "@/lib/access";
@@ -441,7 +442,7 @@ export async function updateIVEntityBySlug(
   if (input.metadata !== undefined) updates.metadata = { ...(row.metadata ?? {}), ...input.metadata };
 
   const bodyChanged = input.bodyMarkdown !== undefined && input.bodyMarkdown !== row.bodyMarkdown;
-  const widgetsChanged = input.widgets !== undefined;
+  const widgetsChanged = input.widgets !== undefined && !isDeepStrictEqual(input.widgets, row.widgets);
 
   if (Object.keys(updates).length > 0) {
     await db.update(ivEntities).set(updates).where(eq(ivEntities.id, row.id));

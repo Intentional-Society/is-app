@@ -230,6 +230,18 @@ describe("IV ventures & Kanban API", () => {
       .from(ivEntityVersions)
       .where(eq(ivEntityVersions.entityId, created.id));
     expect(versionsAfterRestore).toHaveLength(3);
+
+    // An editor sends every field each time. Only new content makes a version.
+    const { entity: current } = (await (await app.request(`/api/iv/entities/${created.slug}`)).json()) as {
+      entity: IVEntityDetail;
+    };
+    const { bodyMarkdown, widgets } = current;
+    const save = await app.request(
+      `/api/iv/entities/${created.slug}`,
+      jsonInit("PATCH", { stage: "closed", bodyMarkdown, widgets }),
+    );
+    expect(save.status).toBe(200);
+    expect(await db.$count(ivEntityVersions, eq(ivEntityVersions.entityId, created.id))).toBe(3);
   });
 
   it("manages venture team members via POST/DELETE .../members and allows proposing to a Fund", async () => {
