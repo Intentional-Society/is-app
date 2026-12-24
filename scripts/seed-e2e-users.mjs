@@ -74,7 +74,7 @@ const admin = createClient(url, secret, { auth: { persistSession: false } });
 const sql = postgres(dbUrl, { max: 1, onnotice: () => {} });
 
 try {
-  const { data: list, error: listError } = await admin.auth.admin.listUsers();
+  const { data: list, error: listError } = await admin.auth.admin.listUsers({ perPage: 1000 });
   if (listError) {
     throw new Error(`listUsers failed: ${listError.message}`);
   }
