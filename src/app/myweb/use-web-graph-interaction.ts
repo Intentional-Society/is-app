@@ -5,6 +5,7 @@ import type { EdgeData, EdgeInteraction } from "@/components/web-graph/renderers
 import {
   breadthFirst,
   edgeEndpoints,
+  edgeId,
   edgeIdsAlong,
   pathToStart,
   type Relation,
@@ -47,8 +48,16 @@ export function useWebGraphInteraction({
   const [selected, setSelected] = useState<Selected>(null);
   const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
   const [hoverEdgeId, setHoverEdgeId] = useState<string | null>(null);
-  const selectedNodeId = selected?.kind === "node" ? selected.id : null;
-  const selectedEdgeId = selected?.kind === "edge" ? selected.id : null;
+  const parentOf = useMemo(() => breadthFirst(edges, centerId), [edges, centerId]);
+  // A filter can take the selected member or edge off the map; it then counts as
+  // unselected until it is back.
+  const isShown =
+    selected !== null &&
+    (selected.kind === "node"
+      ? parentOf.has(selected.id)
+      : edges.some((e) => edgeId(e.relatorId, e.relateeId) === selected.id));
+  const selectedNodeId = isShown && selected.kind === "node" ? selected.id : null;
+  const selectedEdgeId = isShown && selected.kind === "edge" ? selected.id : null;
 
   const lingerTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(lingerTimer.current), []);
@@ -81,7 +90,6 @@ export function useWebGraphInteraction({
     [onOpenRelating],
   );
 
-  const parentOf = useMemo(() => breadthFirst(edges, centerId), [edges, centerId]);
   // Apart from `highlight`, so hovering a node leaves the lit edges' identity
   // alone and no edge re-renders.
   const lit = useMemo(() => {

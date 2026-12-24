@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { Edge, Node } from "@xyflow/react";
 import type { ComponentType, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -251,5 +251,26 @@ describe("clicking a node", () => {
   it("opens the member's profile on a double click", () => {
     fireEvent.doubleClick(node("ada"));
     expect(router.push).toHaveBeenCalledWith("/members/ada-slug");
+  });
+});
+
+describe("hiding what is selected", () => {
+  // Turning a depth off takes its members and edges out of the web.
+  const hideSecondDegree = () => fireEvent.click(screen.getByRole("button", { name: "Depth 2: Friend" }));
+
+  it("stops dimming the rest when the selected member leaves the map", async () => {
+    fireEvent.click(node("bea"));
+    expect(isDimmed("cal->me")).toBe(true);
+    hideSecondDegree();
+    await waitFor(() => expect(screen.queryByTestId("node-bea")).toBeNull());
+    expect(isDimmed("cal->me")).toBe(false);
+  });
+
+  it("previews edges again when the selected edge leaves the map", async () => {
+    fireEvent.click(edge("ada->bea"));
+    hideSecondDegree();
+    await waitFor(() => expect(screen.queryByTestId("edge-ada->bea")).toBeNull());
+    fireEvent.mouseEnter(edge("me->ada"));
+    expect(shownNumbers()).toEqual(["3"]);
   });
 });
