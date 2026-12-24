@@ -33,8 +33,8 @@ declare global {
 // We can't confirm which Supavisor version hosted Supabase runs.
 // `fetch_types: false` — the pool's own type-load query bypasses
 // `max_pipeline` (v4 `src/pool.js`), so an app query could pipeline behind it
-// on every cold start. Our only array column, `keywords text[]`, is a built-in
-// type, so the type load buys nothing.
+// on every cold start. Our array columns hold only built-in types, so the type
+// load buys nothing.
 // `query_timeout` (seconds, connection wait included) turns any remaining hang
 // into a QUERY_TIMEOUT error and a reconnect.
 const client =
