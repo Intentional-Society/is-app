@@ -23,7 +23,8 @@ import type { IVEntityDetail, IVEntityVersionSummary } from "@/lib/iv/types";
 import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 
-export function FundVersionsDialog({
+// Past versions of a fund's or venture's page, for its editors to go back to.
+export function SpaceVersionsDialog({
   slug,
   canEdit,
   onRestored,
@@ -34,7 +35,6 @@ export function FundVersionsDialog({
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [restoreError, setRestoreError] = useState<string | null>(null);
 
   const { data, isPending, isError } = useQuery({
     queryKey: ["iv", "entity", slug, "versions"],
@@ -49,17 +49,13 @@ export function FundVersionsDialog({
         await apiClient.api.iv.entities[":slug"].versions[":versionId"].restore.$post({
           param: { slug, versionId },
         }),
-        "iv/entity/restore",
+        "Couldn't restore that version.",
       ),
     onSuccess: (res) => {
-      setRestoreError(null);
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ivEntityDetailKey(slug) });
       void queryClient.invalidateQueries({ queryKey: ["iv", "entity", slug, "versions"] });
       onRestored(res.entity);
-    },
-    onError: (err) => {
-      setRestoreError(err instanceof Error ? err.message : "Could not restore version");
     },
   });
 
@@ -70,7 +66,7 @@ export function FundVersionsDialog({
       open={open}
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
-        if (!nextOpen) setRestoreError(null);
+        restoreMutation.reset();
       }}
     >
       <DialogTrigger render={<Button variant="primary" size="sm" />}>
@@ -80,13 +76,11 @@ export function FundVersionsDialog({
 
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Fund Version History</DialogTitle>
-          <DialogDescription>
-            Snapshots are recorded whenever the charter Markdown or widget layout changes.
-          </DialogDescription>
+          <DialogTitle>Version History</DialogTitle>
+          <DialogDescription>Snapshots are recorded whenever the text or the widget layout changes.</DialogDescription>
         </DialogHeader>
 
-        <ErrorText boxed>{restoreError}</ErrorText>
+        <ErrorText boxed>{restoreMutation.error?.message}</ErrorText>
 
         {isPending ? (
           <HelperText>Loading version history…</HelperText>

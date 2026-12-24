@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { RotateCcw, SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -8,7 +8,6 @@ import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -20,20 +19,12 @@ import {
 } from "@/components/ui/dialog";
 import { apiClient } from "@/lib/api";
 import { IV_ACTIVITY_SOURCE_LABELS, IV_ACTIVITY_SOURCES, type IVActivitySource } from "@/lib/iv/types";
-import {
-  createWidget,
-  defaultWidgets,
-  IV_WIDGET_CATALOG,
-  type IVWidgetInstance,
-  type IVWidgetType,
-  widgetsFor,
-} from "@/lib/iv/widgets";
+import { createWidget, defaultWidgets, type IVWidgetInstance, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
 
-import { normalizeActivitySources } from "./activity-item";
+import { WidgetListEditor } from "./widget-list-editor";
 
 const DASHBOARD_CATALOG = widgetsFor("dashboard");
-const CATALOG_BY_TYPE = new Map(IV_WIDGET_CATALOG.map((entry) => [entry.type, entry]));
 
 export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidgetInstance[] }) {
   const router = useRouter();
@@ -58,62 +49,6 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
       }
       return [...prev, createWidget(type, "dashboard")];
     });
-  }
-
-  function moveWidget(index: number, delta: -1 | 1) {
-    setDraft((prev) => {
-      const target = index + delta;
-      if (target < 0 || target >= prev.length) return prev;
-      const next = [...prev];
-      const [item] = next.splice(index, 1);
-      next.splice(target, 0, item);
-      return next;
-    });
-  }
-
-  function removeWidgetAt(index: number) {
-    setDraft((prev) => prev.filter((_, i) => i !== index));
-  }
-
-  function updateAtAGlanceFinancials(index: number, showFinancials: boolean) {
-    setDraft((prev) =>
-      prev.map((item, i) =>
-        i === index && item.type === "at_a_glance" ? { ...item, config: { ...item.config, showFinancials } } : item,
-      ),
-    );
-  }
-
-  // The feed's config stores an explicit list once a member narrows it; all
-  // ticked = no list, so sources added later reach them too.
-  function toggleActivitySource(index: number, source: IVActivitySource) {
-    setDraft((prev) =>
-      prev.map((item, i) => {
-        if (i !== index || item.type !== "activity_feed") return item;
-        const current = normalizeActivitySources((item.config as { sources?: IVActivitySource[] }).sources);
-        const next = current.includes(source) ? current.filter((s) => s !== source) : [...current, source];
-        const ordered = IV_ACTIVITY_SOURCES.filter((s) => next.includes(s));
-        return {
-          ...item,
-          config: ordered.length === IV_ACTIVITY_SOURCES.length ? {} : { sources: ordered },
-        } as IVWidgetInstance;
-      }),
-    );
-  }
-
-  function selectAllActivitySources(index: number) {
-    setDraft((prev) =>
-      prev.map((item, i) =>
-        i === index && item.type === "activity_feed" ? ({ ...item, config: {} } as IVWidgetInstance) : item,
-      ),
-    );
-  }
-
-  function updateCalloutBody(index: number, body: string) {
-    setDraft((prev) =>
-      prev.map((item, i) =>
-        i === index && item.type === "markdown_callout" ? { ...item, config: { ...item.config, body } } : item,
-      ),
-    );
   }
 
   async function handleSave() {
@@ -212,114 +147,12 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
                 No widgets selected. Check one above or reset defaults.
               </p>
             ) : (
-              <ul className="flex flex-col gap-2">
-                {draft.map((widget, index) => {
-                  const catalog = CATALOG_BY_TYPE.get(widget.type);
-                  return (
-                    <Card as="li" tone="inset" key={widget.id} className="flex flex-col gap-2 p-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">
-                            {widget.title ?? catalog?.label ?? widget.type}
-                          </p>
-                          <HelperText size="xs">{catalog?.label ?? widget.type}</HelperText>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={index === 0}
-                            aria-label={`Move ${widget.title ?? widget.type} up`}
-                            onClick={() => moveWidget(index, -1)}
-                          >
-                            <ArrowUp />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={index === draft.length - 1}
-                            aria-label={`Move ${widget.title ?? widget.type} down`}
-                            onClick={() => moveWidget(index, 1)}
-                          >
-                            <ArrowDown />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Remove ${widget.title ?? widget.type}`}
-                            onClick={() => removeWidgetAt(index)}
-                          >
-                            <Trash2 />
-                          </Button>
-                        </div>
-                      </div>
-
-                      {widget.type === "at_a_glance" ? (
-                        <label className="flex cursor-pointer items-center gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
-                          <input
-                            type="checkbox"
-                            checked={(widget.config as { showFinancials?: boolean }).showFinancials ?? true}
-                            onChange={(e) => updateAtAGlanceFinancials(index, e.target.checked)}
-                            className="size-3.5 accent-primary"
-                          />
-                          Show capital committed &amp; disbursed metrics
-                        </label>
-                      ) : null}
-
-                      {widget.type === "activity_feed" ? (
-                        <fieldset className="border-t border-border pt-2">
-                          {/* The legend must be the fieldset's first child to name the group. */}
-                          <legend className="float-left pt-2 text-xs font-medium text-muted-foreground">
-                            Show activity from
-                          </legend>
-                          <div className="flex justify-end">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => selectAllActivitySources(index)}
-                            >
-                              Select all
-                            </Button>
-                          </div>
-                          <ul className="clear-both mt-1.5 grid gap-1 sm:grid-cols-2">
-                            {IV_ACTIVITY_SOURCES.map((source) => {
-                              const chosen = (widget.config as { sources?: IVActivitySource[] }).sources;
-                              const checked = chosen === undefined || chosen.includes(source);
-                              return (
-                                <li key={source}>
-                                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      onChange={() => toggleActivitySource(index, source)}
-                                      className="size-3.5 accent-primary"
-                                    />
-                                    {IV_ACTIVITY_SOURCE_LABELS[source]}
-                                  </label>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        </fieldset>
-                      ) : null}
-
-                      {widget.type === "markdown_callout" ? (
-                        <textarea
-                          rows={2}
-                          value={(widget.config as { body?: string }).body ?? ""}
-                          onChange={(e) => updateCalloutBody(index, e.target.value)}
-                          placeholder="Callout Markdown notes..."
-                          className="w-full rounded-md border border-input bg-card px-2 py-1.5 text-xs outline-none focus:border-ring"
-                        />
-                      ) : null}
-                    </Card>
-                  );
-                })}
-              </ul>
+              <WidgetListEditor
+                widgets={draft}
+                onChange={setDraft}
+                renameable={false}
+                settings={(widget, setConfig) => <DashboardWidgetSettings widget={widget} setConfig={setConfig} />}
+              />
             )}
           </div>
 
@@ -336,5 +169,74 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function DashboardWidgetSettings({
+  widget,
+  setConfig,
+}: {
+  widget: IVWidgetInstance;
+  setConfig: (config: unknown) => void;
+}) {
+  if (widget.type === "at_a_glance") {
+    const { config } = widget as IVWidgetInstance<"at_a_glance">;
+    return (
+      <label className="flex cursor-pointer items-center gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={config.showFinancials ?? true}
+          onChange={(e) => setConfig({ ...config, showFinancials: e.target.checked })}
+          className="size-3.5 accent-primary"
+        />
+        Show capital committed &amp; disbursed metrics
+      </label>
+    );
+  }
+  if (widget.type === "activity_feed") {
+    const { config } = widget as IVWidgetInstance<"activity_feed">;
+    return <ActivitySources chosen={config.sources} onChange={(sources) => setConfig(sources ? { sources } : {})} />;
+  }
+  return null;
+}
+
+// `chosen` undefined means every source, including any added later.
+function ActivitySources({
+  chosen,
+  onChange,
+}: {
+  chosen?: IVActivitySource[];
+  onChange: (chosen?: IVActivitySource[]) => void;
+}) {
+  const current: readonly IVActivitySource[] = chosen ?? IV_ACTIVITY_SOURCES;
+  const toggle = (source: IVActivitySource) => {
+    const next = IV_ACTIVITY_SOURCES.filter((s) => (s === source ? !current.includes(s) : current.includes(s)));
+    onChange(next.length === IV_ACTIVITY_SOURCES.length ? undefined : next);
+  };
+  return (
+    <fieldset className="border-t border-border pt-2">
+      {/* The legend must be the fieldset's first child to name the group. */}
+      <legend className="float-left pt-2 text-xs font-medium text-muted-foreground">Show activity from</legend>
+      <div className="flex justify-end">
+        <Button type="button" variant="ghost" size="xs" onClick={() => onChange(undefined)}>
+          Select all
+        </Button>
+      </div>
+      <ul className="clear-both mt-1.5 grid gap-1 sm:grid-cols-2">
+        {IV_ACTIVITY_SOURCES.map((source) => (
+          <li key={source}>
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={current.includes(source)}
+                onChange={() => toggle(source)}
+                className="size-3.5 accent-primary"
+              />
+              {IV_ACTIVITY_SOURCE_LABELS[source]}
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
   );
 }

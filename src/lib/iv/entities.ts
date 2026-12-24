@@ -1,4 +1,4 @@
-import type { IVEntityStage, IVEntityType, IVMemberRole } from "./types";
+import type { IVAffiliation, IVEntityStage, IVEntityType, IVMemberRole } from "./types";
 
 // How the app names and links to IV's spaces. Organizations have no page of
 // their own yet; they open as ventures do.
@@ -22,6 +22,11 @@ export const IV_STAGE_LABELS: Record<IVEntityStage, string> = {
 export const VENTURE_STAGE_LABELS: Record<IVEntityStage, string> = {
   ...IV_STAGE_LABELS,
   proposal: "Proposal (Seeking Funding)",
+};
+
+export const AFFILIATION_LABELS: Record<IVAffiliation, string> = {
+  internal_iv: "Internal IV",
+  external_peripheral: "External / Peripheral",
 };
 
 export const IV_ROLE_LABELS: Record<IVMemberRole, string> = {

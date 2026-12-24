@@ -22,6 +22,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
+import { isAmount } from "@/lib/iv/money";
 import { IV_TRANSACTION_TYPES, type IVEntitySummary, type IVTransactionType } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 
@@ -40,8 +41,6 @@ const DEFAULT_PHYSICAL_BY_TYPE: Record<IVTransactionType, boolean> = {
   return_unspent: true,
   physical_transfer: true,
 };
-
-const AMOUNT_RE = /^\d+(\.\d{1,2})?$/;
 
 // The member's own date as YYYY-MM-DD, which is how Canada writes it. toISOString
 // would give UTC's.
@@ -125,7 +124,7 @@ export function RecordTransactionDialog({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedAmount = amount.trim();
-    if (!AMOUNT_RE.test(trimmedAmount) || Number(trimmedAmount) <= 0) {
+    if (!isAmount(trimmedAmount) || Number(trimmedAmount) <= 0) {
       setValidationError("Enter a positive amount with up to 2 decimal places (e.g. 2500.00).");
       return;
     }

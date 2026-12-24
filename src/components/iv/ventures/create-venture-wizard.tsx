@@ -1,6 +1,5 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -21,24 +20,18 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
-import { VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
+import { AFFILIATION_LABELS, VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
 import { IV_AFFILIATIONS, IV_ENTITY_STAGES, type IVAffiliation, type IVEntityStage } from "@/lib/iv/types";
 import { createWidget, DEFAULT_WIDGET_TYPES, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
 
+import { ExternalLinksEditor, type LinkDraft, linksFrom } from "./external-links-editor";
+
 const VENTURE_WIDGET_OPTIONS = widgetsFor("venture");
-
-const AFFILIATION_LABELS: Record<IVAffiliation, string> = {
-  internal_iv: "Internal IV Venture",
-  external_peripheral: "External / Peripheral Project",
-};
-
-type LinkDraft = { id: string; label: string; url: string };
 
 export function CreateVentureWizard({ currentUserId }: { currentUserId?: string }) {
   const router = useRouter();
@@ -106,17 +99,11 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
       }
     }
 
-    for (const link of externalLinks) {
-      const hasLabel = link.label.trim().length > 0;
-      const hasUrl = link.url.trim().length > 0;
-      if (hasLabel !== hasUrl) {
-        setError("Each external link needs both a label and a URL (or remove empty rows).");
-        return;
-      }
-      if (hasUrl && !/^https?:\/\/\S+$/i.test(link.url.trim())) {
-        setError("External link URLs must start with http:// or https://.");
-        return;
-      }
+    try {
+      linksFrom(externalLinks);
+    } catch (err) {
+      setError((err as Error).message);
+      return;
     }
 
     setError(null);
@@ -127,18 +114,6 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
     setSelectedWidgetTypes((prev) => (prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]));
   }
 
-  function addLinkRow() {
-    setExternalLinks((prev) => [...prev, { id: crypto.randomUUID(), label: "", url: "" }]);
-  }
-
-  function updateLinkRow(id: string, field: "label" | "url", value: string) {
-    setExternalLinks((prev) => prev.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
-  }
-
-  function removeLinkRow(id: string) {
-    setExternalLinks((prev) => prev.filter((row) => row.id !== id));
-  }
-
   async function handleSubmit() {
     setError(null);
     setSubmitting(true);
@@ -146,9 +121,6 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
     try {
       const trimmedGoal = fundingGoalInput.trim();
       const fundingGoal = trimmedGoal !== "" ? Number(trimmedGoal) : null;
-      const cleanedLinks = externalLinks
-        .map((l) => ({ label: l.label.trim(), url: l.url.trim() }))
-        .filter((l) => l.label.length > 0 && l.url.length > 0);
 
       const widgets = selectedWidgetTypes.map((type) => createWidget(type, "venture"));
 
@@ -166,11 +138,11 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
             metadata: {
               fundingGoal,
               revenueGenerating,
-              externalLinks: cleanedLinks,
+              externalLinks: linksFrom(externalLinks),
             },
           },
         }),
-        "iv/ventures",
+        "Couldn't create the venture.",
       );
 
       setOpen(false);
@@ -281,48 +253,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <Label>External Links</Label>
-                <Button type="button" variant="primary" size="xs" onClick={addLinkRow}>
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Link
-                </Button>
-              </div>
-              {externalLinks.length === 0 ? (
-                <HelperText size="xs">No external links added yet (website, pitch deck, repo).</HelperText>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {externalLinks.map((link) => (
-                    <div key={link.id} className="flex items-center gap-2">
-                      <Input
-                        value={link.label}
-                        onChange={(e) => updateLinkRow(link.id, "label", e.target.value)}
-                        placeholder="Label (e.g. Deck)"
-                        aria-label="External link label"
-                        className="w-1/3 text-sm"
-                      />
-                      <Input
-                        value={link.url}
-                        onChange={(e) => updateLinkRow(link.id, "url", e.target.value)}
-                        placeholder="https://..."
-                        aria-label="External link URL"
-                        className="flex-1 text-sm"
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Remove external link"
-                        onClick={() => removeLinkRow(link.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <ExternalLinksEditor links={externalLinks} onChange={setExternalLinks} />
 
             <div className="flex flex-col gap-2">
               <MemberTypeahead

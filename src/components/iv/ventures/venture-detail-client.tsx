@@ -1,344 +1,40 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ExternalLink, Pencil, Plus, Send, Trash2, Users } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
-import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
-import { AccessSelect, accessLabel } from "@/components/iv/access-select";
+import { accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
+import { SpaceVersionsDialog } from "@/components/iv/space-versions-dialog";
 import { ProgressBar, percentOf, Stat } from "@/components/iv/stat";
-import { VentureVersionsDialog } from "@/components/iv/ventures/venture-versions-dialog";
+import { useSpace } from "@/components/iv/use-space";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
 import { Markdown } from "@/components/markdown";
-import { MarkdownEditor } from "@/components/markdown-editor";
-import { MemberTypeahead } from "@/components/member-typeahead";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import type { AccessAudience } from "@/lib/access";
-import { apiClient } from "@/lib/api";
-import type { MemberSummary } from "@/lib/api-types";
 import { isHttpUrl } from "@/lib/guards";
-import { IV_ROLE_LABELS, VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
+import { AFFILIATION_LABELS } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
-import {
-  IV_AFFILIATIONS,
-  IV_ENTITY_STAGES,
-  IV_MEMBER_ROLES,
-  type IVAffiliation,
-  type IVEntityDetail,
-  type IVEntityStage,
-  type IVMemberRole,
-} from "@/lib/iv/types";
-import { createWidget, type IVWidgetInstance, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
-import { memberHref } from "@/lib/member-href";
-import { readJson } from "@/lib/read-json";
+import type { IVEntityDetail } from "@/lib/iv/types";
+import { useFormStatus } from "@/lib/use-form-status";
 
-export type AvailableFundOption = {
-  id: string;
-  slug: string;
-  title: string;
-  stage: IVEntityStage;
-};
-
-const VENTURE_WIDGET_OPTIONS = widgetsFor("venture");
-
-const AFFILIATION_LABELS: Record<IVAffiliation, string> = {
-  internal_iv: "Internal IV",
-  external_peripheral: "External / Peripheral",
-};
-
-const LAST_OWNER = { last_owner: "A venture must keep at least one owner." };
-
-type LinkDraft = { id: string; label: string; url: string };
+import { type FundOption, ProposeToFundDialog } from "./propose-to-fund-dialog";
+import { VentureEditorDialog } from "./venture-editor-dialog";
+import { VentureTeamDialog } from "./venture-team-dialog";
 
 export function VentureDetailClient({
   initialEntity,
   availableFunds,
 }: {
   initialEntity: IVEntityDetail;
-  availableFunds: AvailableFundOption[];
+  availableFunds: FundOption[];
 }) {
-  const router = useRouter();
-  const [entity, setEntity] = useState<IVEntityDetail>(initialEntity);
-  const [inlineError, setInlineError] = useState<string | null>(null);
-
-  // Edit Venture & Widgets dialog state
-  const [editOpen, setEditOpen] = useState(false);
-  const [editTitle, setEditTitle] = useState(initialEntity.title);
-  const [editSubtitle, setEditSubtitle] = useState(initialEntity.subtitleOrThesis ?? "");
-  const [editStage, setEditStage] = useState<IVEntityStage>(initialEntity.stage);
-  const [editAffiliation, setEditAffiliation] = useState<IVAffiliation>(initialEntity.affiliation);
-  const [editVisibility, setEditVisibility] = useState<AccessAudience | "custom">(initialEntity.access.audience);
-  const [editFundingGoal, setEditFundingGoal] = useState(
-    initialEntity.metadata.fundingGoal != null ? String(initialEntity.metadata.fundingGoal) : "",
-  );
-  const [editRevenueGenerating, setEditRevenueGenerating] = useState(Boolean(initialEntity.metadata.revenueGenerating));
-  const [editExternalLinks, setEditExternalLinks] = useState<LinkDraft[]>([]);
-  const [editBodyMarkdown, setEditBodyMarkdown] = useState(initialEntity.bodyMarkdown);
-  const [editWidgets, setEditWidgets] = useState<IVWidgetInstance[]>(initialEntity.widgets);
-  const [widgetToAdd, setWidgetToAdd] = useState<IVWidgetType>("kanban_board");
-  const [editError, setEditError] = useState<string | null>(null);
-  const [editSaving, setEditSaving] = useState(false);
-
-  // Team Roster dialog state
-  const [teamOpen, setTeamOpen] = useState(false);
-  const [selectedNewMember, setSelectedNewMember] = useState<MemberSummary | null>(null);
-  const [newMemberRole, setNewMemberRole] = useState<IVMemberRole>("co_host");
-  const [teamBusy, setTeamBusy] = useState(false);
-  const [teamError, setTeamError] = useState<string | null>(null);
-
-  // Propose to Fund dialog state
-  const [proposeOpen, setProposeOpen] = useState(false);
-  const [selectedFundId, setSelectedFundId] = useState(availableFunds[0]?.id ?? "");
-  const [proposeAmount, setProposeAmount] = useState("");
-  const [proposeNotes, setProposeNotes] = useState("");
-  const [proposeSaving, setProposeSaving] = useState(false);
-  const [proposeError, setProposeError] = useState<string | null>(null);
-
-  async function refreshEntity() {
-    const res = await readJson(
-      await apiClient.api.iv.entities[":slug"].$get({ param: { slug: entity.slug } }),
-      "iv/entities",
-    );
-    setEntity(res.entity);
-    router.refresh();
-  }
-
-  function handleEditOpenChange(nextOpen: boolean) {
-    if (nextOpen) {
-      setEditTitle(entity.title);
-      setEditSubtitle(entity.subtitleOrThesis ?? "");
-      setEditStage(entity.stage);
-      setEditAffiliation(entity.affiliation);
-      setEditVisibility(entity.access.audience);
-      setEditFundingGoal(entity.metadata.fundingGoal != null ? String(entity.metadata.fundingGoal) : "");
-      setEditRevenueGenerating(Boolean(entity.metadata.revenueGenerating));
-      setEditExternalLinks(
-        (entity.metadata.externalLinks ?? []).map((l) => ({
-          id: crypto.randomUUID(),
-          label: l.label,
-          url: l.url,
-        })),
-      );
-      setEditBodyMarkdown(entity.bodyMarkdown);
-      setEditWidgets(entity.widgets);
-      setEditError(null);
-    }
-    setEditOpen(nextOpen);
-  }
-
-  async function handleSaveEdit() {
-    const trimmedTitle = editTitle.trim();
-    if (!trimmedTitle || trimmedTitle.length > 140) {
-      setEditError("Title must be between 1 and 140 characters.");
-      return;
-    }
-
-    let parsedGoal: number | null = null;
-    if (editFundingGoal.trim() !== "") {
-      const n = Number(editFundingGoal.trim());
-      if (!Number.isFinite(n) || n < 0) {
-        setEditError("Funding goal must be a valid non-negative number.");
-        return;
-      }
-      parsedGoal = n;
-    }
-
-    const cleanedLinks: Array<{ label: string; url: string }> = [];
-    for (const link of editExternalLinks) {
-      const label = link.label.trim();
-      const url = link.url.trim();
-      if (!label && !url) continue;
-      if (!label || !url || !isHttpUrl(url)) {
-        setEditError("Each external link must have a label and an http(s):// URL.");
-        return;
-      }
-      cleanedLinks.push({ label, url });
-    }
-
-    setEditError(null);
-    setEditSaving(true);
-    try {
-      const res = await readJson(
-        await apiClient.api.iv.entities[":slug"].$patch({
-          param: { slug: entity.slug },
-          json: {
-            title: trimmedTitle,
-            subtitleOrThesis: editSubtitle.trim() || null,
-            bodyMarkdown: editBodyMarkdown,
-            stage: editStage,
-            affiliation: editAffiliation,
-            ...(editVisibility === "custom" ? {} : { access: { audience: editVisibility } }),
-            widgets: editWidgets,
-            metadata: {
-              fundingGoal: parsedGoal,
-              revenueGenerating: editRevenueGenerating,
-              externalLinks: cleanedLinks,
-            },
-          },
-        }),
-        "iv/entities",
-      );
-      setEntity(res.entity);
-      setEditOpen(false);
-      router.refresh();
-    } catch (err) {
-      setEditError(err instanceof Error ? err.message : "Failed to save changes.");
-    } finally {
-      setEditSaving(false);
-    }
-  }
-
-  async function handleUpdateWidgetConfig(widgetId: string, nextConfig: unknown) {
-    setInlineError(null);
-    const nextWidgets = entity.widgets.map((w) =>
-      w.id === widgetId ? ({ ...w, config: nextConfig } as IVWidgetInstance) : w,
-    );
-
-    try {
-      const res = await readJson(
-        await apiClient.api.iv.entities[":slug"].$patch({
-          param: { slug: entity.slug },
-          json: { widgets: nextWidgets },
-        }),
-        "iv/entities",
-      );
-      setEntity(res.entity);
-      router.refresh();
-    } catch (err) {
-      setInlineError(err instanceof Error ? err.message : "Could not save widget update.");
-    }
-  }
-
-  async function handleAddMember() {
-    if (!selectedNewMember) return;
-    setTeamError(null);
-    setTeamBusy(true);
-    try {
-      await readJson(
-        await apiClient.api.iv.entities[":slug"].members.$post({
-          param: { slug: entity.slug },
-          json: { profileId: selectedNewMember.id, role: newMemberRole },
-        }),
-        "iv/entities/members",
-      );
-      setSelectedNewMember(null);
-      await refreshEntity();
-    } catch (err) {
-      setTeamError(err instanceof Error ? err.message : "Failed to add team member.");
-    } finally {
-      setTeamBusy(false);
-    }
-  }
-
-  async function handleChangeMemberRole(profileId: string, role: IVMemberRole) {
-    setTeamError(null);
-    setTeamBusy(true);
-    try {
-      await readJson(
-        await apiClient.api.iv.entities[":slug"].members.$post({
-          param: { slug: entity.slug },
-          json: { profileId, role },
-        }),
-        "iv/entities/members",
-        LAST_OWNER,
-      );
-      await refreshEntity();
-    } catch (err) {
-      setTeamError(err instanceof Error ? err.message : "Failed to update role.");
-    } finally {
-      setTeamBusy(false);
-    }
-  }
-
-  async function handleRemoveMember(profileId: string) {
-    setTeamError(null);
-    setTeamBusy(true);
-    try {
-      await readJson(
-        await apiClient.api.iv.entities[":slug"].members[":profileId"].$delete({
-          param: { slug: entity.slug, profileId },
-        }),
-        "iv/entities/members",
-        LAST_OWNER,
-      );
-      await refreshEntity();
-    } catch (err) {
-      setTeamError(err instanceof Error ? err.message : "Failed to remove team member.");
-    } finally {
-      setTeamBusy(false);
-    }
-  }
-
-  async function handleProposeToFund() {
-    if (!selectedFundId) {
-      setProposeError("Please select a Fund.");
-      return;
-    }
-    const cleanAmount = proposeAmount.trim();
-    if (cleanAmount && !/^\d+(\.\d{1,2})?$/.test(cleanAmount)) {
-      setProposeError("Requested amount must be a valid positive number (e.g. 15000).");
-      return;
-    }
-
-    setProposeError(null);
-    setProposeSaving(true);
-    try {
-      await readJson(
-        await apiClient.api.iv.entities[":slug"].relations.$post({
-          param: { slug: entity.slug },
-          json: {
-            targetEntityId: selectedFundId,
-            relationType: "proposed_to",
-            amount: cleanAmount || null,
-            notes: proposeNotes.trim() || null,
-          },
-        }),
-        "iv/entities/relations",
-      );
-      setProposeOpen(false);
-      setProposeAmount("");
-      setProposeNotes("");
-      await refreshEntity();
-    } catch (err) {
-      setProposeError(err instanceof Error ? err.message : "Failed to submit proposal to Fund.");
-    } finally {
-      setProposeSaving(false);
-    }
-  }
-
-  function moveEditWidget(index: number, direction: -1 | 1) {
-    const target = index + direction;
-    if (target < 0 || target >= editWidgets.length) return;
-    const next = [...editWidgets];
-    const [moved] = next.splice(index, 1);
-    next.splice(target, 0, moved);
-    setEditWidgets(next);
-  }
-
-  const approvedFunding = entity.approvedFunding ?? 0;
-  const disbursedFunding = entity.disbursedFunding ?? 0;
-  const fundingGoal = entity.metadata.fundingGoal ?? null;
-  const externalLinks = (entity.metadata.externalLinks ?? []).filter((l) => isHttpUrl(l.url));
-  const goalPct = fundingGoal ? percentOf(approvedFunding, fundingGoal) : null;
+  const space = useSpace(initialEntity);
+  const { entity } = space;
+  // For changes made on the widgets themselves.
+  const { status: widgetStatus, run: runWidgetSave } = useFormStatus();
 
   return (
     <main className="flex flex-col gap-6">
@@ -354,554 +50,105 @@ export function VentureDetailClient({
             </Badge>
             <Badge variant="pill">{AFFILIATION_LABELS[entity.affiliation]}</Badge>
             <Badge variant="pill">Visibility: {accessLabel(entity.access, "This venture's members")}</Badge>
-            {entity.metadata.revenueGenerating ? (
-              <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-medium text-primary">
+            {entity.metadata.revenueGenerating && (
+              <Badge variant="pill" className="border-primary/40 bg-primary/10 font-medium text-primary">
                 Revenue-generating
-              </span>
-            ) : null}
+              </Badge>
+            )}
           </div>
           <h1 className="text-3xl font-bold">{entity.title}</h1>
-          {entity.subtitleOrThesis ? (
+          {entity.subtitleOrThesis && (
             <HelperText size="base" className="max-w-2xl">
               {entity.subtitleOrThesis}
             </HelperText>
-          ) : null}
+          )}
         </div>
 
-        {entity.canEdit ? (
+        {entity.canEdit && (
           <div className="flex flex-wrap items-center gap-2">
-            <Dialog open={editOpen} onOpenChange={handleEditOpenChange}>
-              <DialogTrigger
-                render={
-                  <Button type="button" variant="secondary" size="sm">
-                    <Pencil className="h-3.5 w-3.5" />
-                    Edit Venture & Widgets
-                  </Button>
-                }
-              />
-              <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-                <DialogHeader>
-                  <DialogTitle>Edit Venture & Widgets</DialogTitle>
-                  <DialogDescription>
-                    Saving narrative or widget changes automatically creates a version snapshot.
-                  </DialogDescription>
-                </DialogHeader>
-
-                <div className="flex flex-col gap-4 py-1">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="flex flex-col gap-1.5 sm:col-span-2">
-                      <Label htmlFor="edit-venture-title">Name</Label>
-                      <Input
-                        id="edit-venture-title"
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        maxLength={140}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5 sm:col-span-2">
-                      <Label htmlFor="edit-venture-subtitle">Short Description</Label>
-                      <Input
-                        id="edit-venture-subtitle"
-                        value={editSubtitle}
-                        onChange={(e) => setEditSubtitle(e.target.value)}
-                      />
-                    </div>
-
-                    <Field label="Stage" htmlFor="edit-venture-stage">
-                      <Select id="edit-venture-stage" value={editStage} onValueChange={setEditStage} className="w-full">
-                        {IV_ENTITY_STAGES.map((st) => (
-                          <option key={st} value={st}>
-                            {VENTURE_STAGE_LABELS[st]}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-
-                    <Field label="Affiliation" htmlFor="edit-venture-affiliation">
-                      <Select
-                        id="edit-venture-affiliation"
-                        value={editAffiliation}
-                        onValueChange={setEditAffiliation}
-                        className="w-full"
-                      >
-                        {IV_AFFILIATIONS.map((aff) => (
-                          <option key={aff} value={aff}>
-                            {AFFILIATION_LABELS[aff]}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-
-                    <Field label="Visibility" htmlFor="edit-venture-visibility">
-                      <AccessSelect
-                        id="edit-venture-visibility"
-                        value={editVisibility}
-                        onChange={setEditVisibility}
-                        entitiesLabel="This venture's members"
-                      />
-                    </Field>
-
-                    <Field label="Funding Goal (USD)" htmlFor="edit-venture-goal">
-                      <Input
-                        id="edit-venture-goal"
-                        type="number"
-                        min={0}
-                        step="100"
-                        value={editFundingGoal}
-                        onChange={(e) => setEditFundingGoal(e.target.value)}
-                        placeholder="Optional"
-                      />
-                    </Field>
-                  </div>
-
-                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                    <input
-                      type="checkbox"
-                      checked={editRevenueGenerating}
-                      onChange={(e) => setEditRevenueGenerating(e.target.checked)}
-                      className="h-4 w-4 rounded border-input accent-primary"
-                    />
-                    <span>Revenue-generating venture</span>
-                  </label>
-
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                      <Label>External Links</Label>
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="xs"
-                        onClick={() =>
-                          setEditExternalLinks((prev) => [...prev, { id: crypto.randomUUID(), label: "", url: "" }])
-                        }
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Add Link
-                      </Button>
-                    </div>
-                    {editExternalLinks.map((link) => (
-                      <div key={link.id} className="flex items-center gap-2">
-                        <Input
-                          value={link.label}
-                          onChange={(e) =>
-                            setEditExternalLinks((prev) =>
-                              prev.map((row) => (row.id === link.id ? { ...row, label: e.target.value } : row)),
-                            )
-                          }
-                          placeholder="Label"
-                          className="w-1/3 text-sm"
-                        />
-                        <Input
-                          value={link.url}
-                          onChange={(e) =>
-                            setEditExternalLinks((prev) =>
-                              prev.map((row) => (row.id === link.id ? { ...row, url: e.target.value } : row)),
-                            )
-                          }
-                          placeholder="https://..."
-                          className="flex-1 text-sm"
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Remove external link"
-                          onClick={() => setEditExternalLinks((prev) => prev.filter((row) => row.id !== link.id))}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <Field label="Narrative / Details (Markdown)">
-                    <MarkdownEditor
-                      value={editBodyMarkdown}
-                      onChange={setEditBodyMarkdown}
-                      ariaLabel="Venture narrative"
-                      variant="full"
-                    />
-                  </Field>
-
-                  <Card tone="inset" className="flex flex-col gap-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Label>Workspace Widgets ({editWidgets.length})</Label>
-                      <div className="flex items-center gap-2">
-                        <Select
-                          value={widgetToAdd}
-                          onValueChange={setWidgetToAdd}
-                          aria-label="Select widget type to add"
-                          size="sm"
-                        >
-                          {VENTURE_WIDGET_OPTIONS.map((opt) => (
-                            <option key={opt.type} value={opt.type}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </Select>
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="xs"
-                          onClick={() => setEditWidgets((prev) => [...prev, createWidget(widgetToAdd, "venture")])}
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          Add Widget
-                        </Button>
-                      </div>
-                    </div>
-
-                    {editWidgets.length === 0 ? (
-                      <HelperText size="xs">No widgets configured.</HelperText>
-                    ) : (
-                      <ul className="flex flex-col gap-2">
-                        {editWidgets.map((widget, idx) => (
-                          <li
-                            key={widget.id}
-                            className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2.5"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-1 items-center gap-2">
-                                <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground">
-                                  {widget.type}
-                                </span>
-                                <Input
-                                  value={widget.title ?? ""}
-                                  onChange={(e) =>
-                                    setEditWidgets((prev) =>
-                                      prev.map((w) => (w.id === widget.id ? { ...w, title: e.target.value } : w)),
-                                    )
-                                  }
-                                  placeholder="Widget heading"
-                                  aria-label={`Heading for ${widget.type}`}
-                                  className="h-7 flex-1 text-xs"
-                                />
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  disabled={idx === 0}
-                                  aria-label="Move widget up"
-                                  onClick={() => moveEditWidget(idx, -1)}
-                                >
-                                  <ArrowUp className="h-3 w-3" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  disabled={idx === editWidgets.length - 1}
-                                  aria-label="Move widget down"
-                                  onClick={() => moveEditWidget(idx, 1)}
-                                >
-                                  <ArrowDown className="h-3 w-3" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  aria-label="Remove widget"
-                                  onClick={() => setEditWidgets((prev) => prev.filter((w) => w.id !== widget.id))}
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </Button>
-                              </div>
-                            </div>
-
-                            {widget.type === "markdown_callout" ? (
-                              <Textarea
-                                rows={2}
-                                value={(widget as IVWidgetInstance<"markdown_callout">).config.body ?? ""}
-                                onChange={(e) =>
-                                  setEditWidgets((prev) =>
-                                    prev.map((w) =>
-                                      w.id === widget.id
-                                        ? {
-                                            ...w,
-                                            config: {
-                                              ...(w as IVWidgetInstance<"markdown_callout">).config,
-                                              body: e.target.value,
-                                            },
-                                          }
-                                        : w,
-                                    ),
-                                  )
-                                }
-                                placeholder="Callout Markdown body…"
-                                className="text-xs"
-                              />
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </Card>
-                </div>
-
-                <ErrorText>{editError}</ErrorText>
-
-                <DialogFooter>
-                  <Button type="button" variant="primary" disabled={editSaving} onClick={() => setEditOpen(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="button" variant="secondary" disabled={editSaving} onClick={() => void handleSaveEdit()}>
-                    {editSaving ? "Saving…" : "Save Changes"}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-
-            <Dialog open={teamOpen} onOpenChange={setTeamOpen}>
-              <DialogTrigger
-                render={
-                  <Button type="button" variant="primary" size="sm">
-                    <Users className="h-3.5 w-3.5" />
-                    Team ({entity.members.length})
-                  </Button>
-                }
-              />
-              <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-                <DialogHeader>
-                  <DialogTitle>Manage Venture Team</DialogTitle>
-                  <DialogDescription>
-                    Owners and Co-Hosts can edit the venture workspace and propose to Funds.
-                  </DialogDescription>
-                </DialogHeader>
-
-                <div className="flex flex-col gap-4 py-1">
-                  <Card tone="inset" className="flex flex-col gap-2">
-                    <MemberTypeahead
-                      label="Add Team Member"
-                      triggerLabel={selectedNewMember ? undefined : "Select an IS Web member…"}
-                      selectedLabel={selectedNewMember?.displayName ?? null}
-                      selectedIds={[]}
-                      excludeIds={entity.members.map((m) => m.id)}
-                      onSelect={(member) => setSelectedNewMember(member)}
-                      disabled={teamBusy}
-                    />
-                    <div className="flex items-center gap-2">
-                      <Select
-                        value={newMemberRole}
-                        onValueChange={setNewMemberRole}
-                        aria-label="New member role"
-                        disabled={teamBusy}
-                        className="flex-1"
-                      >
-                        {IV_MEMBER_ROLES.map((r) => (
-                          <option key={r} value={r}>
-                            {IV_ROLE_LABELS[r]}
-                          </option>
-                        ))}
-                      </Select>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={!selectedNewMember || teamBusy}
-                        onClick={() => void handleAddMember()}
-                      >
-                        Add Member
-                      </Button>
-                    </div>
-                  </Card>
-
-                  <ul className="flex flex-col gap-2">
-                    {entity.members.map((m) => (
-                      <Card
-                        as="li"
-                        tone="inset"
-                        key={m.id}
-                        className="flex flex-wrap items-center justify-between gap-2 p-2.5 text-sm"
-                      >
-                        <Link href={memberHref(m)} className="font-medium hover:underline">
-                          {m.displayName ?? "IS Member"}
-                        </Link>
-                        <div className="flex items-center gap-2">
-                          <Select
-                            value={m.role}
-                            disabled={teamBusy}
-                            aria-label={`Role for ${m.displayName ?? "member"}`}
-                            onValueChange={(value) => void handleChangeMemberRole(m.id, value)}
-                            size="sm"
-                          >
-                            {IV_MEMBER_ROLES.map((r) => (
-                              <option key={r} value={r}>
-                                {IV_ROLE_LABELS[r]}
-                              </option>
-                            ))}
-                          </Select>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="xs"
-                            disabled={teamBusy}
-                            onClick={() => void handleRemoveMember(m.id)}
-                          >
-                            Remove
-                          </Button>
-                        </div>
-                      </Card>
-                    ))}
-                  </ul>
-                </div>
-
-                <ErrorText>{teamError}</ErrorText>
-
-                <DialogFooter showCloseButton />
-              </DialogContent>
-            </Dialog>
-
-            <Dialog open={proposeOpen} onOpenChange={setProposeOpen}>
-              <DialogTrigger
-                render={
-                  <Button type="button" variant="primary" size="sm" disabled={availableFunds.length === 0}>
-                    <Send className="h-3.5 w-3.5" />
-                    Propose to Fund
-                  </Button>
-                }
-              />
-              <DialogContent className="sm:max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Propose Venture to a Fund</DialogTitle>
-                  <DialogDescription>
-                    Submit a funding proposal relation from {entity.title} to an IV Fund.
-                  </DialogDescription>
-                </DialogHeader>
-
-                <div className="flex flex-col gap-3 py-1">
-                  <Field label="Target Fund" htmlFor="propose-fund-select">
-                    <Select
-                      id="propose-fund-select"
-                      value={selectedFundId}
-                      onValueChange={setSelectedFundId}
-                      className="w-full"
-                    >
-                      {availableFunds.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.title} ({f.stage})
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-
-                  <Field label="Requested Amount (USD, optional)" htmlFor="propose-amount">
-                    <Input
-                      id="propose-amount"
-                      value={proposeAmount}
-                      onChange={(e) => setProposeAmount(e.target.value)}
-                      placeholder="e.g. 15000"
-                    />
-                  </Field>
-
-                  <Field label="Proposal Notes (optional)" htmlFor="propose-notes">
-                    <Textarea
-                      id="propose-notes"
-                      rows={3}
-                      value={proposeNotes}
-                      onChange={(e) => setProposeNotes(e.target.value)}
-                      placeholder="Brief summary of requested support and milestones…"
-                    />
-                  </Field>
-                </div>
-
-                <ErrorText>{proposeError}</ErrorText>
-
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    disabled={proposeSaving}
-                    onClick={() => setProposeOpen(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={proposeSaving || availableFunds.length === 0}
-                    onClick={() => void handleProposeToFund()}
-                  >
-                    {proposeSaving ? "Submitting…" : "Submit Proposal"}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-
-            <VentureVersionsDialog
-              slug={entity.slug}
-              onRestored={(restored) => {
-                setEntity(restored);
-                router.refresh();
-              }}
-            />
+            <VentureEditorDialog space={space} />
+            <VentureTeamDialog space={space} />
+            <ProposeToFundDialog space={space} funds={availableFunds} />
+            <SpaceVersionsDialog slug={entity.slug} canEdit onRestored={space.show} />
           </div>
-        ) : null}
+        )}
       </Card>
 
-      <ErrorText boxed>{inlineError}</ErrorText>
+      <ErrorText boxed>{widgetStatus.kind === "error" && widgetStatus.message}</ErrorText>
 
-      <section aria-label="Funding and External Links" className="grid gap-3 sm:grid-cols-3">
-        <Card className="p-4">
-          <Stat
-            label="Approved Funding"
-            value={formatMoney(approvedFunding)}
-            note={
-              fundingGoal !== null && `of ${formatMoney(fundingGoal)} goal${goalPct !== null ? ` (${goalPct}%)` : ""}`
-            }
-          />
-          {goalPct !== null ? (
-            <ProgressBar label="Approved of funding goal" percent={goalPct} className="mt-2" />
-          ) : null}
-        </Card>
+      <VentureFacts venture={entity} />
 
-        <Card className="p-4">
-          <Stat
-            label="Disbursed Funding"
-            value={formatMoney(disbursedFunding)}
-            note={"Derived from IV treasury ledger"}
-          />
-        </Card>
-
-        <Card className="p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">External Links</p>
-          {externalLinks.length === 0 ? (
-            <HelperText className="mt-1">No external links added yet.</HelperText>
-          ) : (
-            <ul className="mt-1.5 flex flex-wrap gap-2">
-              {externalLinks.map((link) => (
-                <li key={`${link.label}-${link.url}`}>
-                  <a
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium hover:border-primary/40 hover:bg-accent"
-                  >
-                    <span>{link.label}</span>
-                    <ExternalLink className="h-3 w-3 text-muted-foreground" />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </section>
-
-      {entity.bodyMarkdown ? (
+      {entity.bodyMarkdown && (
         <Card as="section" className="p-6">
           <Markdown>{entity.bodyMarkdown}</Markdown>
         </Card>
-      ) : null}
+      )}
 
       <WidgetRenderer
         widgets={entity.widgets}
         context={{ entity }}
-        onUpdateWidgetConfig={entity.canEdit ? handleUpdateWidgetConfig : undefined}
+        onUpdateWidgetConfig={
+          entity.canEdit
+            ? async (id, config) => void (await runWidgetSave(() => space.saveWidgetConfig(id, config)))
+            : undefined
+        }
       />
 
       <CommentsThread targetType="entity" targetId={entity.id} />
     </main>
+  );
+}
+
+// Its funding so far, and its links elsewhere.
+function VentureFacts({ venture }: { venture: IVEntityDetail }) {
+  const approved = venture.approvedFunding ?? 0;
+  const goal = venture.metadata.fundingGoal ?? null;
+  const goalPercent = goal ? percentOf(approved, goal) : null;
+  const links = (venture.metadata.externalLinks ?? []).filter((link) => isHttpUrl(link.url));
+
+  return (
+    <section aria-label="Funding and External Links" className="grid gap-3 sm:grid-cols-3">
+      <Card className="p-4">
+        <Stat
+          label="Approved Funding"
+          value={formatMoney(approved)}
+          note={goal !== null && `of ${formatMoney(goal)} goal${goalPercent === null ? "" : ` (${goalPercent}%)`}`}
+        />
+        {goalPercent !== null && (
+          <ProgressBar label="Approved of funding goal" percent={goalPercent} className="mt-2" />
+        )}
+      </Card>
+
+      <Card className="p-4">
+        <Stat
+          label="Disbursed Funding"
+          value={formatMoney(venture.disbursedFunding ?? 0)}
+          note="Derived from IV treasury ledger"
+        />
+      </Card>
+
+      <Card className="p-4">
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">External Links</p>
+        {links.length === 0 ? (
+          <HelperText className="mt-1">No external links added yet.</HelperText>
+        ) : (
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {links.map((link) => (
+              <li key={`${link.label}-${link.url}`}>
+                <a
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium hover:border-primary/40 hover:bg-accent"
+                >
+                  <span>{link.label}</span>
+                  <ExternalLink className="h-3 w-3 text-muted-foreground" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </section>
   );
 }

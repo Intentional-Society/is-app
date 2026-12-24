@@ -13,10 +13,9 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
+import { isAmount } from "@/lib/iv/money";
 import type { IVEntityDetail, IVEntitySummary, IVViewerContext } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
-
-const AMOUNT_REGEX = /^\d+(\.\d{1,2})?$/;
 
 export function FundProposalsPanel({
   fund,
@@ -61,7 +60,7 @@ export function FundProposalsPanel({
     }
 
     const trimmedAmount = proposalAmount.trim();
-    if (trimmedAmount && !AMOUNT_REGEX.test(trimmedAmount)) {
+    if (trimmedAmount && !isAmount(trimmedAmount)) {
       setSubmitError("Amount must be a valid non-negative number (up to 2 decimal places).");
       return;
     }
@@ -98,7 +97,7 @@ export function FundProposalsPanel({
 
   const handleApprove = async (relationId: string, fallbackAmount: string | null) => {
     const rawAmount = (draftAmounts[relationId] ?? fallbackAmount ?? "").trim();
-    if (rawAmount && !AMOUNT_REGEX.test(rawAmount)) {
+    if (rawAmount && !isAmount(rawAmount)) {
       setActionError("Approved amount must be a valid non-negative number (up to 2 decimal places).");
       return;
     }

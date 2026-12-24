@@ -17,7 +17,7 @@ vi.mock("@/components/member-typeahead", () => ({
   ),
 }));
 vi.mock("@/components/iv/comments-thread", () => ({ CommentsThread: () => null }));
-vi.mock("@/components/iv/ventures/venture-versions-dialog", () => ({ VentureVersionsDialog: () => null }));
+vi.mock("@/components/iv/space-versions-dialog", () => ({ SpaceVersionsDialog: () => null }));
 
 import { VentureDetailClient } from "@/components/iv/ventures/venture-detail-client";
 import { apiClient } from "@/lib/api";
@@ -97,7 +97,7 @@ describe("editing", () => {
     click(/Edit Venture/);
     type("Name", " Atlas II ");
     type("Funding Goal (USD)", "");
-    fireEvent.click(screen.getAllByRole("button", { name: "Move widget down" })[0]);
+    click("Move First down");
     fireEvent.change(screen.getAllByLabelText(/Heading for/)[1], { target: { value: "Renamed" } });
     click("Save Changes");
 
@@ -110,12 +110,12 @@ describe("editing", () => {
     expect(json.widgets?.map((w) => w.title)).toEqual(["Second", "Renamed"]);
   });
 
-  it("refuses a link that isn't a web address, before sending anything", () => {
+  it("refuses a link that isn't a web address, before sending anything", async () => {
     show();
     click(/Edit Venture/);
-    fireEvent.change(screen.getByPlaceholderText("https://..."), { target: { value: "javascript:alert(1)" } });
+    fireEvent.change(screen.getByLabelText("External link URL"), { target: { value: "javascript:alert(1)" } });
     click("Save Changes");
-    expect(screen.getByRole("alert")).toHaveTextContent("http(s)");
+    expect(await screen.findByRole("alert")).toHaveTextContent("http(s)");
     expect($patch).not.toHaveBeenCalled();
   });
 

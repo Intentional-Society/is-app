@@ -97,3 +97,5 @@ export type ArchivedMessageBoxMessage = InferResponseType<
   (typeof apiClient.api.admin.programs)[":id"]["message-box"]["archived"]["$get"],
   200
 >["messages"][number];
+
+export type IVEntityUpdate = InferRequestType<(typeof apiClient.api.iv.entities)[":slug"]["$patch"]>["json"];

@@ -1,6 +1,7 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { isOneOf } from "@/lib/guards";
+import { isAmount } from "@/lib/iv/money";
 import {
   type IVAffiliation,
   type IVEntityDetail,
@@ -607,7 +608,7 @@ export async function createIVEntityRelation(
 
   const desiredStatus: IVRelationStatus = input.status ?? (input.relationType === "funded_by" ? "approved" : "pending");
 
-  const cleanAmount = input.amount && /^\d+(\.\d{1,2})?$/.test(input.amount.trim()) ? input.amount.trim() : null;
+  const cleanAmount = input.amount && isAmount(input.amount) ? input.amount.trim() : null;
 
   const [created] = await db
     .insert(ivEntityRelations)

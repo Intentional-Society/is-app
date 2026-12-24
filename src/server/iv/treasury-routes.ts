@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 
 import { isOneOf, isUuid } from "@/lib/guards";
+import { isAmount } from "@/lib/iv/money";
 import { IV_ROLES, IV_TRANSACTION_TYPES, type IVRole, type IVTransactionType } from "@/lib/iv/types";
 import { IV_WIDGET_TYPES, type IVWidgetType } from "@/lib/iv/widgets";
 
@@ -15,7 +16,6 @@ import {
   recordIVTransaction,
 } from "./treasury";
 
-const AMOUNT_RE = /^\d+(\.\d{1,2})?$/;
 const CURRENCY_RE = /^[A-Za-z]{3,10}$/;
 
 function parseOptionalUuid(value: unknown, field: string): Parsed<{ value: string | null | undefined }> {
@@ -52,7 +52,7 @@ function parseCreateTransaction(body: unknown): Parsed<CreateIVTransactionInput>
     return { error: "amount must be a positive decimal string" };
   }
   const amount = obj.amount.trim();
-  if (!AMOUNT_RE.test(amount) || Number(amount) <= 0) {
+  if (!isAmount(amount) || Number(amount) <= 0) {
     return { error: "amount must be a positive decimal with up to 2 decimal places" };
   }
 
