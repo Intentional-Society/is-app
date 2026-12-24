@@ -53,6 +53,13 @@ describe("RelatingDialog — No Relationship option", () => {
     expect(await screen.findByRole("button", { name: /No Relationship/ })).toBeVisible();
   });
 
+  // Removing has no confirm step, so the key press that opened the dialog mustn't
+  // land on it.
+  it("doesn't open with the remove button focused", async () => {
+    renderDialog({ id: "m1", displayName: "Ada", currentValue: 3 });
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveFocus());
+  });
+
   it("hides the No Relationship option for a fresh suggestion with no relationship", async () => {
     renderDialog({ id: "m1", displayName: "Ada" });
 

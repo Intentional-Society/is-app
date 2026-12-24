@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
@@ -38,6 +38,7 @@ type Props = {
 
 export function RelatingDialog({ target, onClose, onRelated }: Props) {
   const queryClient = useQueryClient();
+  const popup = useRef<HTMLDivElement>(null);
   const mutation = useMutation({
     mutationFn: async ({ relateeId, value }: { relateeId: string; value: RelationValue }) =>
       readJson(
@@ -116,6 +117,9 @@ export function RelatingDialog({ target, onClose, onRelated }: Props) {
       }}
     >
       <DialogContent
+        ref={popup}
+        // The first button removes the relationship without asking.
+        initialFocus={popup}
         className="block p-5 sm:max-w-md"
         aria-describedby={
           target?.hintAttribution ? "relating-attribution relating-instruction" : "relating-instruction"
