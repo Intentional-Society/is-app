@@ -53,8 +53,8 @@ export function parseStoredSpacing(raw: string | null): number | null {
 
 // State that remembers what the member last set. The stored value is read in an
 // effect rather than the initializer, so the first render matches the server's.
-// Only a choice is stored. Browsers that opened the map before 2026-12-24 also
-// hold that day's defaults, so a new default won't reach those.
+// Only a choice is stored. Earlier versions stored the defaults too, so a new
+// default won't reach browsers that opened the map with one of those.
 function useStoredState<T>(
   key: string,
   initial: T,
