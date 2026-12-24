@@ -305,6 +305,40 @@ describe("IV system, dual-layer treasury & admin API", () => {
     expect(fundFlows[0].ventureFlows).toEqual([expect.objectContaining({ ventureId: ventureVId, disbursed: 180 })]);
   });
 
+  it("follows each space's visibility for its name and its flows", async () => {
+    await db
+      .update(ivEntities)
+      .set({ visibleTo: [`entity:${ventureVId}`] })
+      .where(eq(ivEntities.id, ventureVId));
+    await db.insert(ivTransactions).values({
+      programId: ivProgramId,
+      transactionType: "disbursement",
+      isPhysicalMovement: true,
+      amount: "75.00",
+      sourceEntityId: fundAId,
+      targetEntityId: ventureVId,
+    });
+    const seenBy = async (userId: string) => {
+      authAs(userId);
+      const { treasury, fundFlows } = (await (await app.request("/api/iv/treasury")).json()) as IVTreasuryOverview;
+      const csv = await (await app.request("/api/iv/treasury/export.csv")).text();
+      return {
+        total: treasury.totalDisbursed,
+        target: treasury.transactions[0].targetEntity?.title ?? null,
+        ventures: fundFlows[0].ventureFlows.map((v) => v.title),
+        inCsv: csv.includes("Venture Beta"),
+      };
+    };
+    // The money counts for everyone; the name is for those who can open the venture.
+    expect(await seenBy(ivMemberUser)).toEqual({
+      total: 75,
+      target: "Venture Beta",
+      ventures: ["Venture Beta"],
+      inCsv: true,
+    });
+    expect(await seenBy(fundOwnerUser)).toEqual({ total: 75, target: "Restricted space", ventures: [], inCsv: false });
+  });
+
   it("exports RFC-4180 CSV from GET /api/iv/treasury/export.csv", async () => {
     authAs(ivAdminUser);
     await app.request(

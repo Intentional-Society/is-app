@@ -4,7 +4,7 @@ import type { IVEntityMetadata, IVTransactionSummary, IVTransactionType, IVTreas
 
 import { db } from "../db";
 import { profiles } from "../schema";
-import type { ResolvedIVViewer } from "./access";
+import { ivVisibleTo, type ResolvedIVViewer } from "./access";
 import { ivEntities, ivEntityMembers, ivTransactions } from "./schema";
 
 export type IVCustodialAccountSummary = {
@@ -62,6 +62,10 @@ export type CreateIVTransactionInput = {
   occurredAt?: string | null;
 };
 
+// Stands in for a space the viewer can't open. Its money still counts.
+const RESTRICTED_TITLE = "Restricted space";
+const restricted = (id: string) => ({ id, slug: id, title: RESTRICTED_TITLE });
+
 async function canViewerRecordAnyTransaction(viewer: ResolvedIVViewer): Promise<boolean> {
   if (viewer.isIVAdmin) return true;
   if (!viewer.programId || !viewer.userId || !viewer.isParticipant) return false;
@@ -107,7 +111,8 @@ export async function getIVTreasurySummary(
     };
   }
 
-  const [rows, programEntities, canRecordTransactions] = await Promise.all([
+  // Spaces the viewer can't open count in the totals but are never named.
+  const [rows, visibleEntities, canRecordTransactions] = await Promise.all([
     db
       .select({
         tx: ivTransactions,
@@ -128,7 +133,7 @@ export async function getIVTreasurySummary(
         archivedAt: ivEntities.archivedAt,
       })
       .from(ivEntities)
-      .where(eq(ivEntities.programId, viewer.programId)),
+      .where(and(eq(ivEntities.programId, viewer.programId), ivVisibleTo(viewer, ivEntities))),
     canViewerRecordAnyTransaction(viewer),
   ]);
 
@@ -136,7 +141,7 @@ export async function getIVTreasurySummary(
     string,
     { id: string; entityType: string; slug: string; title: string; metadata: IVEntityMetadata }
   >();
-  for (const e of programEntities) {
+  for (const e of visibleEntities) {
     entityMap.set(e.id, {
       id: e.id,
       entityType: e.entityType,
@@ -259,8 +264,8 @@ export async function getIVTreasurySummary(
       currency: tx.currency,
       custodialAccountLabel: tx.custodialAccountLabel,
       steward: tx.stewardId ? { id: tx.stewardId, displayName: stewardDisplayName, slug: stewardSlug } : null,
-      sourceEntity: tx.sourceEntityId ? (entityMap.get(tx.sourceEntityId) ?? null) : null,
-      targetEntity: tx.targetEntityId ? (entityMap.get(tx.targetEntityId) ?? null) : null,
+      sourceEntity: tx.sourceEntityId ? (entityMap.get(tx.sourceEntityId) ?? restricted(tx.sourceEntityId)) : null,
+      targetEntity: tx.targetEntityId ? (entityMap.get(tx.targetEntityId) ?? restricted(tx.targetEntityId)) : null,
       notes: tx.notes,
       occurredAt: tx.occurredAt.toISOString(),
     };
@@ -268,7 +273,7 @@ export async function getIVTreasurySummary(
 
   const custodialAccounts = Array.from(custodialMap.values()).sort((a, b) => b.netBalance - a.netBalance);
 
-  const fundFlows: IVFundFlowSummary[] = programEntities
+  const fundFlows: IVFundFlowSummary[] = visibleEntities
     .filter((e) => e.entityType === "fund" && e.archivedAt === null)
     .map((fund) => {
       const meta = (fund.metadata ?? {}) as IVEntityMetadata;
@@ -460,7 +465,7 @@ export async function exportIVTreasuryCsv(
     const entities = await db
       .select({ id: ivEntities.id, title: ivEntities.title })
       .from(ivEntities)
-      .where(inArray(ivEntities.id, entityIds));
+      .where(and(inArray(ivEntities.id, entityIds), ivVisibleTo(viewer, ivEntities)));
     for (const e of entities) entityMap.set(e.id, e.title);
   }
 
@@ -475,8 +480,8 @@ export async function exportIVTreasuryCsv(
         csvCell(tx.currency),
         csvCell(tx.custodialAccountLabel),
         csvCell(stewardDisplayName ?? stewardSlug),
-        csvCell(tx.sourceEntityId ? entityMap.get(tx.sourceEntityId) : null),
-        csvCell(tx.targetEntityId ? entityMap.get(tx.targetEntityId) : null),
+        csvCell(tx.sourceEntityId && (entityMap.get(tx.sourceEntityId) ?? RESTRICTED_TITLE)),
+        csvCell(tx.targetEntityId && (entityMap.get(tx.targetEntityId) ?? RESTRICTED_TITLE)),
         csvCell(tx.notes),
       ].join(","),
     );
