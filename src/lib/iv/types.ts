@@ -57,15 +57,12 @@ export type IVViewerTier = "is_member" | "iv_participant" | "iv_admin";
 export type IVFundMetadata = {
   currency?: string;
   totalCommitted?: number | null;
-  totalAllocated?: number;
-  totalDisbursed?: number;
   applicationLink?: string | null;
   applicationInstructions?: string | null;
 };
 
 export type IVVentureMetadata = {
   fundingGoal?: number | null;
-  currentFundingReceived?: number;
   revenueGenerating?: boolean;
   externalLinks?: Array<{ label: string; url: string }>;
 };

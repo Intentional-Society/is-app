@@ -11,15 +11,9 @@ export function FinancialSummaryWidget({
   isEditing,
   onUpdateConfig,
 }: IVWidgetProps<"financial_summary">) {
-  const fin = context.entity?.financials;
-  const meta = context.entity?.metadata ?? {};
-
-  const currency = (fin?.currency ?? meta.currency ?? "USD").toUpperCase();
-  const committed = fin ? fin.committed : Number(meta.totalCommitted ?? 0);
-  const allocated = fin ? fin.allocated : Number(meta.totalAllocated ?? 0);
-  const disbursed = fin ? fin.disbursed : Number(meta.totalDisbursed ?? 0);
-  const remaining = fin ? fin.remaining : Math.max(0, committed - allocated);
-  const targetAmount = fin?.targetAmount ?? (typeof meta.totalCommitted === "number" ? meta.totalCommitted : null);
+  const financials = context.entity?.financials;
+  if (!financials) return <HelperText>Only a fund has a financial summary.</HelperText>;
+  const { currency, committed, allocated, disbursed, remaining, targetAmount } = financials;
 
   const allocatedPct = percentOf(allocated, committed);
   const disbursedPct = percentOf(disbursed, committed);

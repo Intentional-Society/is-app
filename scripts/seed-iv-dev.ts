@@ -108,8 +108,6 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       metadata: {
         currency: "USD",
         totalCommitted: 25000,
-        totalAllocated: 12000,
-        totalDisbursed: 6000,
         applicationInstructions: "Tag a Venture in `proposal` stage and share your thesis in comments.",
       },
       createdBy: ARIA_ID,
@@ -130,8 +128,6 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       metadata: {
         currency: "USD",
         totalCommitted: 15000,
-        totalAllocated: 0,
-        totalDisbursed: 0,
       },
       createdBy: MARCUS_ID,
       createdAt: daysAgo(34),
@@ -151,7 +147,6 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       widgets: defaultWidgets("venture"),
       metadata: {
         fundingGoal: 12000,
-        currentFundingReceived: 6000,
         revenueGenerating: false,
       },
       createdBy: LEILA_ID,
@@ -172,7 +167,6 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       widgets: defaultWidgets("venture"),
       metadata: {
         fundingGoal: 8000,
-        currentFundingReceived: 0,
         revenueGenerating: false,
       },
       createdBy: MARCUS_ID,
