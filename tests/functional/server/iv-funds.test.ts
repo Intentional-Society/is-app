@@ -216,7 +216,7 @@ describe("IV funds & proposals API", () => {
         title: `Allocation Fund ${randomUUID().slice(0, 8)}`,
         stage: "active",
         access: { audience: "program" },
-        metadata: { currency: "USD", totalCommitted: 20000 },
+        metadata: { currency: "EUR", totalCommitted: 20000 },
       }),
     );
     expect(fundRes.status).toBe(201);
@@ -269,6 +269,12 @@ describe("IV funds & proposals API", () => {
       }),
     );
     expect(selfApproveRes.status).toBe(403);
+    // Nor record funding from the Fund outright.
+    const selfFundRes = await app.request(
+      `/api/iv/entities/${venture.slug}/relations`,
+      jsonInit("POST", { targetEntityId: fund.id, relationType: "funded_by", amount: "7500" }),
+    );
+    expect(selfFundRes.status).toBe(403);
 
     // Fund host approves the proposal -> transitions to funded_by + approved.
     authAs(fundHostUser);
@@ -294,6 +300,11 @@ describe("IV funds & proposals API", () => {
     expect(detail.entity.financials?.committed).toBe(20000);
     expect(detail.entity.financials?.allocated).toBe(6500);
     expect(detail.entity.financials?.remaining).toBe(13500);
+
+    // The amount is in the Fund's currency, on the Venture's page too.
+    const ventureRes = await app.request(`/api/iv/entities/${venture.slug}`);
+    const { entity: funded } = (await ventureRes.json()) as { entity: { relations: { currency: string }[] } };
+    expect(funded.relations[0].currency).toBe("EUR");
 
     const updatedRel = detail.entity.relations.find((r) => r.id === relationId);
     expect(updatedRel?.relationType).toBe("funded_by");

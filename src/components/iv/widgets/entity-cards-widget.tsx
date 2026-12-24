@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { cardVariants } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { ivEntityHref } from "@/lib/iv/entities";
+import { formatMoney } from "@/lib/iv/money";
 import type { IVRelationType } from "@/lib/iv/types";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,6 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
 
   if (context.entity) {
     const relations = context.entity.relations ?? [];
-    const currency = context.entity.financials?.currency ?? context.entity.metadata.currency ?? "USD";
     const filteredRelations =
       activeFilter === "all" ? relations : relations.filter((r) => r.relationType === activeFilter);
 
@@ -118,7 +118,7 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
                   </div>
                   <HelperText size="xs">
                     Stage: {rel.otherEntity.stage} · Status: {rel.status}
-                    {rel.amount ? ` · ${currency} ${Number(rel.amount).toLocaleString()}` : ""}
+                    {rel.amount ? ` · ${formatMoney(Number(rel.amount), rel.currency)}` : ""}
                   </HelperText>
                 </Link>
               </li>

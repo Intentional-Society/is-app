@@ -293,52 +293,34 @@ export async function getIVEntityBySlug(
     new Set(relationRows.map((r) => (r.sourceEntityId === row.id ? r.targetEntityId : r.sourceEntityId))),
   );
 
-  const otherMap = new Map<
-    string,
-    {
-      id: string;
-      entityType: IVEntityType;
-      slug: string;
-      title: string;
-      stage: IVEntityStage;
-    }
-  >();
-
-  if (otherIds.length > 0) {
-    const others = await db
-      .select()
-      .from(ivEntities)
-      .where(and(inArray(ivEntities.id, otherIds), isNull(ivEntities.archivedAt), ivVisibleTo(viewer, ivEntities)));
-    for (const o of others) {
-      otherMap.set(o.id, {
-        id: o.id,
-        entityType: o.entityType as IVEntityType,
-        slug: o.slug,
-        title: o.title,
-        stage: o.stage as IVEntityStage,
-      });
-    }
-  }
+  const others =
+    otherIds.length === 0
+      ? []
+      : await db
+          .select()
+          .from(ivEntities)
+          .where(and(inArray(ivEntities.id, otherIds), isNull(ivEntities.archivedAt), ivVisibleTo(viewer, ivEntities)));
+  const otherById = new Map(others.map((other) => [other.id, other]));
 
   const relations = relationRows.flatMap((rel) => {
-    const direction = rel.sourceEntityId === row.id ? ("outgoing" as const) : ("incoming" as const);
-    const otherId = direction === "outgoing" ? rel.targetEntityId : rel.sourceEntityId;
-    const other = otherMap.get(otherId);
+    const isOutgoing = rel.sourceEntityId === row.id;
+    const other = otherById.get(isOutgoing ? rel.targetEntityId : rel.sourceEntityId);
     if (!other) return [];
     return [
       {
         id: rel.id,
-        direction,
-        relationType: rel.relationType as IVEntityDetail["relations"][number]["relationType"],
-        status: rel.status as IVEntityDetail["relations"][number]["status"],
+        direction: isOutgoing ? ("outgoing" as const) : ("incoming" as const),
+        relationType: rel.relationType as IVRelationType,
+        status: rel.status as IVRelationStatus,
         amount: rel.amount,
+        currency: (isOutgoing ? other : row).metadata?.currency ?? "USD",
         notes: rel.notes,
         otherEntity: {
           id: other.id,
-          entityType: other.entityType,
+          entityType: other.entityType as IVEntityType,
           slug: other.slug,
           title: other.title,
-          stage: other.stage,
+          stage: other.stage as IVEntityStage,
         },
       },
     ];

@@ -143,6 +143,8 @@ export type IVEntityRelationDetail = {
   relationType: IVRelationType;
   status: IVRelationStatus;
   amount: string | null;
+  // The one `amount` is in: that of the space the relation points to.
+  currency: string;
   notes: string | null;
   otherEntity: {
     id: string;

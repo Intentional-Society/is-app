@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
-import { isAmount } from "@/lib/iv/money";
+import { formatMoney, isAmount } from "@/lib/iv/money";
 import type { IVEntityDetail, IVEntitySummary, IVViewerContext } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
 
@@ -184,7 +184,7 @@ export function FundProposalsPanel({
                     </Badge>
                     {rel.amount ? (
                       <span className="text-xs font-medium text-foreground">
-                        Requested: {currency} {Number(rel.amount).toLocaleString()}
+                        Requested: {formatMoney(Number(rel.amount), rel.currency)}
                       </span>
                     ) : null}
                   </div>
@@ -245,7 +245,7 @@ export function FundProposalsPanel({
 
               {rel.amount ? (
                 <span className="text-sm font-semibold text-foreground">
-                  {currency} {Number(rel.amount).toLocaleString()}
+                  {formatMoney(Number(rel.amount), rel.currency)}
                 </span>
               ) : null}
             </Card>
