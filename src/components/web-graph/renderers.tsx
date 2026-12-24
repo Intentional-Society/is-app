@@ -118,7 +118,9 @@ export const EdgeInteractionContext = createContext<EdgeInteraction | null>(null
 
 // A straight edge with a round HTML number at its midpoint. Straight, because
 // bezier edges between two top handles arc, putting the midpoint off the line.
-// A hidden number lets pointer events fall through to the line.
+// A hidden number lets pointer events fall through to the line. One that can't be
+// clicked isn't `disabled`, since React sends a disabled button no pointer events
+// and pointing at it has to hold the preview open.
 function NumberedEdge({ id, sourceX, sourceY, targetX, targetY, style, data }: EdgeProps<Edge<EdgeData>>) {
   const [edgePath, labelX, labelY] = getStraightPath({ sourceX, sourceY, targetX, targetY });
   const interaction = useContext(EdgeInteractionContext);
@@ -133,9 +135,8 @@ function NumberedEdge({ id, sourceX, sourceY, targetX, targetY, style, data }: E
           onClick={isClickable ? () => interaction.openEdge(data) : undefined}
           onMouseEnter={() => interaction?.previewEdge(id)}
           onMouseLeave={() => interaction?.endPreviewSoon()}
-          disabled={!isClickable}
           aria-hidden={!isVisible}
-          tabIndex={isVisible ? 0 : -1}
+          tabIndex={isVisible && isClickable ? 0 : -1}
           aria-label={isClickable ? `Adjust your relationship with ${data.relateeName ?? "this member"}` : undefined}
           style={{
             position: "absolute",

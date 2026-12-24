@@ -94,6 +94,16 @@ describe("hovering", () => {
   });
 });
 
+it("keeps the preview open while the pointer is on the number of someone else's edge", () => {
+  vi.useFakeTimers();
+  fireEvent.mouseEnter(edge("ada->bea"));
+  fireEvent.mouseLeave(edge("ada->bea"));
+  fireEvent.mouseEnter(screen.getByText("2", { selector: "button[aria-hidden]" }));
+  act(() => vi.advanceTimersByTime(1000));
+  expect(shownNumbers()).toEqual(["2"]);
+  vi.useRealTimers();
+});
+
 describe("clicking an edge", () => {
   it("keeps its number up and turns previews off until a click elsewhere", () => {
     fireEvent.click(edge("me->ada"));
