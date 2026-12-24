@@ -171,7 +171,10 @@ export function FundDetailClient({
       "Failed to update widget",
     );
     setEntity(res.entity);
-    setDraftWidgets(res.entity.widgets);
+    // The editor may hold unsaved layout changes, so only this config moves over.
+    setDraftWidgets((prev) =>
+      prev.map((w) => (w.id === widgetId ? ({ ...w, config: nextConfig } as IVWidgetInstance) : w)),
+    );
     router.refresh();
   };
 

@@ -106,6 +106,25 @@ describe("editing a fund", () => {
     click("Save Changes");
     await waitFor(() => expect(sent()).toMatchObject({ metadata: { totalCommitted: null } }));
   });
+
+  it("keeps unsaved layout changes when a card moves on the live board", async () => {
+    show();
+    click("Edit Fund & Layout");
+    fireEvent.change(screen.getByLabelText("Title for kanban_board"), { target: { value: "Our board" } });
+    click("Move Call bank to Done");
+    await waitFor(() => expect($patch).toHaveBeenCalledOnce());
+    // The board itself saved, with the title it has on the server.
+    expect(sent().widgets).toEqual([expect.objectContaining({ title: "Board" })]);
+
+    expect(await screen.findByRole("button", { name: "Move Call bank to To Do" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Title for kanban_board")).toHaveValue("Our board");
+    // Saving the layout keeps the card where it was moved.
+    click("Save Changes");
+    await waitFor(() => expect($patch).toHaveBeenCalledTimes(2));
+    const [widget] = sent().widgets as IVWidgetInstance<"kanban_board">[];
+    expect(widget.title).toBe("Our board");
+    expect(widget.config.columns.map((c) => c.items.length)).toEqual([0, 1]);
+  });
 });
 
 it("locks the only owner's role and removal", () => {
