@@ -154,8 +154,6 @@ export async function listIVEventsAndDecisions(viewer: ResolvedIVViewer): Promis
   return { events: eventRows.map(mapIVEvent), decisions };
 }
 
-const MAX_TITLE_LENGTH = 200;
-
 const trimmedOrNull = (value: string | null | undefined): string | null => value?.trim() || null;
 
 const sqlArray = (values: string[], type: "uuid" | "text"): SQL =>
@@ -219,8 +217,7 @@ export async function createIVEvent(
   if (!viewer.programId) return { error: "not_configured" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
 
-  const title = input.title.trim();
-  if (!title || title.length > MAX_TITLE_LENGTH) return { error: "invalid_input" };
+  const { title } = input;
   if (!validTimes(input.startsAt, input.endsAt)) return { error: "invalid_input" };
 
   // The id is chosen here so the event's own key can name it.
@@ -277,9 +274,7 @@ export async function updateIVEvent(
 
   const eventSets: Array<[AnyPgColumn, SQL]> = [];
   if (input.title !== undefined) {
-    const trimmed = input.title.trim();
-    if (!trimmed || trimmed.length > MAX_TITLE_LENGTH) return { error: "invalid_input" };
-    eventSets.push([events.title, sql`${trimmed}`]);
+    eventSets.push([events.title, sql`${input.title}`]);
   }
   if (input.description !== undefined) eventSets.push([events.description, sql`${trimmedOrNull(input.description)}`]);
   if (input.startsAt !== undefined || input.endsAt !== undefined) {
@@ -343,14 +338,7 @@ export async function createIVDecision(
   if (!viewer.programId) return { error: "not_configured" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
 
-  const summary = input.summary.trim();
-  if (!summary || summary.length > 500) return { error: "invalid_input" };
-
-  let decidedAt = new Date();
-  if (input.decidedAt) {
-    decidedAt = new Date(input.decidedAt);
-    if (Number.isNaN(decidedAt.getTime())) return { error: "invalid_input" };
-  }
+  const decidedAt = input.decidedAt ? new Date(input.decidedAt) : new Date();
 
   if (input.eventId && !(await isIVEventId(viewer.programId, input.eventId))) return { error: "invalid_input" };
 
@@ -369,7 +357,7 @@ export async function createIVDecision(
     .insert(ivDecisions)
     .values({
       programId: viewer.programId,
-      summary,
+      summary: input.summary,
       rationale: input.rationale?.trim() || null,
       decidedAt,
       eventId: input.eventId ?? null,

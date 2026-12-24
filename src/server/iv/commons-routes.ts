@@ -24,7 +24,7 @@ const DOCUMENT_FIELDS = {
   access,
   taggedEntityIds: listOf(uuid),
 };
-const title = line();
+const title = line(200);
 const parseDocumentCreate = objectParser({ title }, DOCUMENT_FIELDS);
 const parseDocumentUpdate = objectParser({}, { title, ...DOCUMENT_FIELDS });
 

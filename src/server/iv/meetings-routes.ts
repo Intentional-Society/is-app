@@ -13,7 +13,7 @@ import { type IVVariables, ivError, viewerSummary } from "./route-helpers";
 const PUBLISH_DOC_TYPES = ["meeting_summary", "meeting_transcript"] as const;
 
 const EVENT_FIELDS = {
-  title: line(),
+  title: line(200),
   startsAt: isoDate,
   endsAt: isoDate,
   timeZone: valid(isValidTimeZone, "must be an IANA time zone name"),
@@ -37,7 +37,7 @@ const parsePublishToCommons = objectParser(
 );
 
 const parseCreateDecision = objectParser(
-  { summary: line() },
+  { summary: line(500) },
   {
     rationale: nullable(text),
     decidedAt: nullable(isoDate),

@@ -108,7 +108,6 @@ export const commentsRoutes = new Hono<{ Variables: IVVariables }>()
     if (!(await canAccessCommentTarget(viewer, targetTypeParam, targetIdParam))) {
       return c.json({ error: "not_found" as const }, 404);
     }
-    if (!viewer.programId) return c.json({ comments: [] as IVCommentItem[], canComment: false });
 
     const rows = await db
       .select({
@@ -160,9 +159,6 @@ export const commentsRoutes = new Hono<{ Variables: IVVariables }>()
     if (!viewer.isParticipant && !viewer.isIVAdmin) {
       return c.json({ error: "not_participant" as const }, 403);
     }
-    if (!viewer.programId) {
-      return c.json({ error: "not_found" as const }, 404);
-    }
 
     const data = c.req.valid("json");
     if (!(await canAccessCommentTarget(viewer, data.targetType, data.targetId))) {
@@ -201,7 +197,6 @@ export const commentsRoutes = new Hono<{ Variables: IVVariables }>()
     if (!isUuid(id)) return c.json({ error: "id must be a UUID" }, 400);
 
     const viewer = c.get("ivViewer");
-    if (!viewer.programId) return c.json({ error: "not_found" as const }, 404);
 
     const [existing] = await db
       .select({

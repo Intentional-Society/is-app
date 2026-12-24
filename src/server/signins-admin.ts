@@ -46,8 +46,9 @@ export const listSigninsAdmin = async (): Promise<AdminSignin[]> => {
   `)) as unknown as {
     id: string;
     display_name: string | null;
-    last_sign_in_at: Date | null;
-    last_activity_at: Date | null;
+    // db.execute returns timestamps as strings.
+    last_sign_in_at: string | null;
+    last_activity_at: string | null;
     hidden: boolean;
     deactivated: boolean;
   }[];

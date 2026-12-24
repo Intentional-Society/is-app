@@ -100,7 +100,7 @@ export function toEntitySummary(
     stage: row.stage,
     affiliation: row.affiliation,
     access: ivAccessOf(viewer, row.visibleTo),
-    metadata: row.metadata ?? {},
+    metadata: row.metadata,
     ...(row.entityType === "fund"
       ? { financials: funds.get(row.id) }
       : {
@@ -313,7 +313,7 @@ export async function getIVEntityBySlug(
     entity: {
       ...toEntitySummary(viewer, row, financials, memberRows.length),
       bodyMarkdown: row.bodyMarkdown,
-      widgets: row.widgets ?? [],
+      widgets: row.widgets,
       members: memberRows.map((m) => ({
         id: m.id,
         displayName: m.displayName,
@@ -392,7 +392,7 @@ export async function updateIVEntityBySlug(
   }
   if (input.themeColor !== undefined) updates.themeColor = input.themeColor;
   if (input.widgets !== undefined) updates.widgets = input.widgets;
-  if (input.metadata !== undefined) updates.metadata = { ...(row.metadata ?? {}), ...input.metadata };
+  if (input.metadata !== undefined) updates.metadata = { ...row.metadata, ...input.metadata };
 
   const bodyChanged = input.bodyMarkdown !== undefined && input.bodyMarkdown !== row.bodyMarkdown;
   const widgetsChanged = input.widgets !== undefined && !isDeepStrictEqual(input.widgets, row.widgets);
@@ -404,7 +404,7 @@ export async function updateIVEntityBySlug(
         entityId: row.id,
         editedBy: viewer.userId,
         bodyMarkdown: input.bodyMarkdown ?? row.bodyMarkdown,
-        widgets: input.widgets ?? row.widgets ?? [],
+        widgets: input.widgets ?? row.widgets,
       });
     }
   }
@@ -436,7 +436,7 @@ export async function listIVEntityVersions(
     versions: versions.map(({ v, editorDisplayName, editorSlug }) => ({
       id: v.id,
       bodyMarkdown: v.bodyMarkdown,
-      widgets: v.widgets ?? [],
+      widgets: v.widgets,
       createdAt: v.createdAt.toISOString(),
       editedBy: v.editedBy ? { id: v.editedBy, displayName: editorDisplayName, slug: editorSlug } : null,
     })),
@@ -462,7 +462,7 @@ export async function restoreIVEntityVersion(
     .update(ivEntities)
     .set({
       bodyMarkdown: version.bodyMarkdown,
-      widgets: version.widgets ?? [],
+      widgets: version.widgets,
     })
     .where(eq(ivEntities.id, row.id));
 
@@ -470,7 +470,7 @@ export async function restoreIVEntityVersion(
     entityId: row.id,
     editedBy: viewer.userId,
     bodyMarkdown: version.bodyMarkdown,
-    widgets: version.widgets ?? [],
+    widgets: version.widgets,
   });
 
   return getIVEntityBySlug(viewer, slug);

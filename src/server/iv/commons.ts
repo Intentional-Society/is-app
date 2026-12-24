@@ -130,8 +130,7 @@ export async function createIVDocument(
   if (!viewer.programId) return { error: "not_configured" };
   if (!viewer.isParticipant && !viewer.isIVAdmin) return { error: "forbidden" };
 
-  const title = input.title.trim();
-  if (!title || title.length > 200) return { error: "invalid_input" };
+  const { title } = input;
 
   const visibleTo = await ivVisibleToFromInput(viewer, input.access ?? { audience: "program" });
   if (!visibleTo) return { error: "invalid_input" };
@@ -212,11 +211,7 @@ export async function updateIVDocumentBySlug(
   const { row } = check;
 
   const updates: Partial<typeof ivDocuments.$inferInsert> = {};
-  if (input.title !== undefined) {
-    const title = input.title.trim();
-    if (!title || title.length > 200) return { error: "invalid_input" };
-    updates.title = title;
-  }
+  if (input.title !== undefined) updates.title = input.title;
   if (input.docType !== undefined) updates.docType = input.docType;
   if (input.markdownContent !== undefined) {
     updates.markdownContent = input.markdownContent;

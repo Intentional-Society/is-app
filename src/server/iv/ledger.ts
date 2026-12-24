@@ -31,22 +31,11 @@ export type LedgerEntity = {
 const sumOf = (entries: readonly LedgerEntry[], ...types: IVTransactionType[]): number =>
   entries.reduce((sum, e) => (types.includes(e.transactionType) ? sum + e.amount : sum), 0);
 
-const groupBy = <T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> => {
-  const groups = new Map<string, T[]>();
-  for (const item of items) {
-    const key = keyOf(item);
-    const group = groups.get(key);
-    if (group) group.push(item);
-    else groups.set(key, [item]);
-  }
-  return groups;
-};
-
 // Money that moved, by the account that holds it, largest balance first. A
 // transfer between accounts names only one of them, so it changes no balance.
 export function custodialAccounts(entries: readonly LedgerEntry[]): IVCustodialAccountSummary[] {
   const moved = entries.filter((e) => e.isPhysicalMovement);
-  const byAccount = groupBy(moved, (e) => e.custodialAccountLabel?.trim() || "Unassigned Custody");
+  const byAccount = Map.groupBy(moved, (e) => e.custodialAccountLabel?.trim() || "Unassigned Custody");
   return [...byAccount]
     .map(([label, own]) => {
       const inflows = sumOf(own, "inflow_donation");

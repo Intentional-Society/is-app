@@ -112,7 +112,7 @@ export async function injectWidgetGlobally(
 
   let updatedCount = 0;
   for (const entity of entities) {
-    const existingWidgets = entity.widgets ?? [];
+    const existingWidgets = entity.widgets;
     if (existingWidgets.some((w) => w.type === input.widgetType)) {
       continue;
     }
@@ -125,7 +125,7 @@ export async function injectWidgetGlobally(
     });
 
     const newWidget = createWidget(input.widgetType, input.entityType);
-    if (input.title?.trim()) newWidget.title = input.title.trim();
+    if (input.title) newWidget.title = input.title;
 
     await db
       .update(ivEntities)

@@ -424,12 +424,7 @@ export const listAllInvitesForAdmin = async (): Promise<AdminInviteRow[]> => {
       .orderBy(asc(profiles.createdAt)),
   ]);
 
-  const namesByInvite = new Map<string, (string | null)[]>();
-  for (const r of referrals) {
-    const names = namesByInvite.get(r.inviteId) ?? [];
-    names.push(r.name);
-    namesByInvite.set(r.inviteId, names);
-  }
+  const referralsByInvite = Map.groupBy(referrals, (r) => r.inviteId);
 
   return rows.map((r) => ({
     id: r.id,
@@ -441,7 +436,7 @@ export const listAllInvitesForAdmin = async (): Promise<AdminInviteRow[]> => {
     expiresAt: r.expiresAt.toISOString(),
     creatorName: r.creatorName,
     redeemerName: r.redeemerName,
-    referredNames: namesByInvite.get(r.id) ?? [],
+    referredNames: referralsByInvite.get(r.id)?.map((r) => r.name) ?? [],
   }));
 };
 
