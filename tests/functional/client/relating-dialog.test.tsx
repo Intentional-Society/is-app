@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
   apiClient: {
@@ -21,12 +22,28 @@ import { apiClient } from "@/lib/api";
 
 import { renderWithQuery, reply } from "./helpers";
 
+const $put = vi.mocked(apiClient.api.relations.value[":relateeId"].$put);
 const $delete = vi.mocked(apiClient.api.relations.value[":relateeId"].$delete);
 
 const renderDialog = (target: RelatingTarget | null, onClose = vi.fn()) => {
   renderWithQuery(<RelatingDialog target={target} onClose={onClose} />);
   return { onClose };
 };
+
+// As the callers do: one dialog, whose target comes and goes.
+function OneDialog() {
+  const [target, setTarget] = useState<RelatingTarget | null>({ id: "m1", displayName: "Ada" });
+  return (
+    <>
+      <button type="button" onClick={() => setTarget({ id: "m2", displayName: "Bao" })}>
+        next member
+      </button>
+      <RelatingDialog target={target} onClose={() => setTarget(null)} />
+    </>
+  );
+}
+
+beforeEach(() => vi.clearAllMocks());
 
 describe("RelatingDialog — No Relationship option", () => {
   it("offers the No Relationship option when a relationship already exists", async () => {
@@ -58,5 +75,32 @@ describe("RelatingDialog — No Relationship option", () => {
 
     await waitFor(() => expect($delete).toHaveBeenCalledWith({ param: { relateeId: "m1" } }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+});
+
+describe("RelatingDialog — rating a member", () => {
+  it("saves the clicked depth, closes, and tells the caller", async () => {
+    $put.mockResolvedValue(reply({ ok: true }));
+    const onClose = vi.fn();
+    const onRelated = vi.fn();
+    renderWithQuery(
+      <RelatingDialog target={{ id: "m1", displayName: "Ada" }} onClose={onClose} onRelated={onRelated} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Close Friend/ }));
+    await waitFor(() => expect(onRelated).toHaveBeenCalledWith("m1"));
+    expect($put).toHaveBeenCalledWith({ param: { relateeId: "m1" }, json: { value: 3 } });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("clears a failure when the dialog closes, so the next member starts clean", async () => {
+    $put.mockResolvedValue(reply({}, 500));
+    renderWithQuery(<OneDialog />);
+    fireEvent.click(await screen.findByRole("button", { name: /Friend.*genuine/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save the relationship.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByText("next member"));
+    expect(await screen.findByText("Bao")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

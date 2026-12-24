@@ -92,6 +92,14 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
 
   const busy = mutation.isPending || removeMutation.isPending;
 
+  // The callers keep one dialog mounted and swap its target, so a failure has to
+  // be cleared or it would greet the next member.
+  const close = () => {
+    mutation.reset();
+    removeMutation.reset();
+    onClose();
+  };
+
   const relate = (value: RelationValue) => {
     if (!target || busy) return;
     const relateeId = target.id;
@@ -101,7 +109,7 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
       {
         onSuccess: () => {
           setPendingValue(null);
-          onClose();
+          close();
           onRelated?.(relateeId);
         },
         onError: () => {
@@ -117,7 +125,7 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
       { relateeId: target.id },
       {
         // Not onRelated(): the tour waits for an added person.
-        onSuccess: () => onClose(),
+        onSuccess: close,
       },
     );
   };
@@ -154,7 +162,7 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
-        if (!next && !busy) onClose();
+        if (!next && !busy) close();
       }}
     >
       <Dialog.Portal>
