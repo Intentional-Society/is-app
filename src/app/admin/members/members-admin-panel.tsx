@@ -86,7 +86,7 @@ function MemberRow({ member, isSelf }: { member: AdminMember; isSelf: boolean })
           <span className="font-medium">{member.displayName ?? "(unnamed)"}</span>
           {member.location && <HelperText as="span">{member.location}</HelperText>}
         </div>
-        {member.isAdmin && <ShieldCheck className="h-4 w-4 shrink-0 text-green-700" aria-label="Admin" />}
+        {member.isAdmin && <ShieldCheck className="h-4 w-4 shrink-0 text-success" aria-label="Admin" />}
         <div className="flex flex-col items-end gap-1">
           {isSelf ? (
             <Button size="sm" disabled title="You cannot remove your own admin access">

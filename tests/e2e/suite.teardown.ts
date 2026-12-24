@@ -23,14 +23,14 @@ for (const key of sessionAccounts()) {
 
     // Confirm the session really is gone.
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
     await context.close();
 
     // A second browser with the saved cookies is out too: the server ended it.
     const other = await browser.newContext({ storageState: storageStatePath(key) });
     const otherPage = await other.newPage();
     await otherPage.goto("/");
-    await expect(otherPage.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(otherPage.getByRole("link", { name: "Sign in" })).toBeVisible();
     await other.close();
   });
 }

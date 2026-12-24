@@ -105,16 +105,12 @@ Anything that changes the URL is a real `<a>` (rendered via `next/link`), not a 
 
 Action-y interactions (form submits, onClick handlers, things that don't change the URL) stay as real `<button>` elements.
 
-Pattern for a navigation button — Base UI's `render` prop layers Button styling on top of `next/link`'s anchor:
+A link that looks like a button takes its classes from `buttonVariants`:
 
 ```tsx
-<Button render={<Link href="/profile" />}>
+<Link href="/profile" className={buttonVariants()}>
   My profile
-</Button>
+</Link>
 ```
 
-(`variant="primary"` is omitted because primary is the default.)
-
-The rendered DOM is `<a class="…button-classes…" href="/profile">My profile</a>`. It gets the `<a>` semantics, `next/link`'s prefetching, and Button's focus-visible ring all at once.
-
-`button.tsx` also exports `buttonVariants` (the cva object), which lets you write `<Link className={buttonVariants()}>…</Link>` for a more direct alternative. Both produce a real `<a>`; the `render` form is preferred here for consistency and because Button layers in Base UI's focus behavior.
+`<Button render={<Link … />}>` looks the same, but Base UI adds `role="button"` to it, so screen readers announce the link as a button. The same goes for `render` on `SheetClose` and `DialogClose`: a link in the menu closes it from its own `onClick`.

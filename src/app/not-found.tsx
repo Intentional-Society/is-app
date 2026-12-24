@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { CenteredPage } from "@/components/page";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
@@ -13,7 +13,9 @@ export default function NotFound() {
       <p className="font-serif italic text-lg text-muted-foreground">
         This page doesn&apos;t exist — or maybe it wandered off.
       </p>
-      <Button render={<Link href="/" />}>Go home</Button>
+      <Link href="/" className={buttonVariants()}>
+        Go home
+      </Link>
     </CenteredPage>
   );
 }

@@ -9,7 +9,7 @@ import { CenteredPage } from "@/components/page";
 import { RefreshOnStale } from "@/components/refresh-on-stale";
 import { SectionHeading } from "@/components/section-heading";
 import { TextLink } from "@/components/text-link";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { loadMe } from "@/lib/api-server";
 import { welcomeEntryStep } from "@/lib/welcomeEntryStep";
 
@@ -28,12 +28,12 @@ function LoggedOutHome() {
       </HelperText>
 
       <div className="flex w-full max-w-sm flex-col gap-3">
-        <Button className="w-full" render={<Link href="/signin" />}>
+        <Link href="/signin" className={buttonVariants({ className: "w-full" })}>
           Sign in
-        </Button>
-        <Button className="w-full" render={<Link href="/signup" />}>
+        </Link>
+        <Link href="/signup" className={buttonVariants({ className: "w-full" })}>
           Join with an invite code
-        </Button>
+        </Link>
       </div>
     </CenteredPage>
   );

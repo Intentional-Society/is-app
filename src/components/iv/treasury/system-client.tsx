@@ -10,7 +10,7 @@ import { Stat } from "@/components/iv/stat";
 import { LocalTime } from "@/components/local-time";
 import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
 import { formatMoney } from "@/lib/iv/money";
@@ -71,13 +71,9 @@ export function SystemClient({
           {canRecordTransactions ? (
             <RecordTransactionDialog entities={initialEntities} onSuccess={() => router.refresh()} />
           ) : null}
-          <Button
-            variant="primary"
-            nativeButton={false}
-            render={<a href="/api/iv/treasury/export.csv" download="iv-treasury-ledger.csv" />}
-          >
+          <a href="/api/iv/treasury/export.csv" download="iv-treasury-ledger.csv" className={buttonVariants()}>
             Export Ledger CSV
-          </Button>
+          </a>
         </div>
       </div>
 

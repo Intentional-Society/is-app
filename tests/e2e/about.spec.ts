@@ -10,10 +10,8 @@ test.describe("/about page", () => {
     await page.goto("/");
 
     // The link lives only in the hamburger menu (no home-page card).
-    // Menu items render via SheetClose, which exposes them with
-    // role="button" (not link), the same as every other menu entry.
     await page.getByRole("button", { name: "Open menu" }).click();
-    await page.getByRole("button", { name: "About", exact: true }).click();
+    await page.getByRole("link", { name: "About", exact: true }).click();
     await page.waitForURL((u) => u.pathname === "/about", { timeout: TIMEOUT_MS });
 
     await expect(page.getByRole("heading", { name: "About", exact: true })).toBeVisible();

@@ -23,7 +23,6 @@ import {
   type IVViewerTier,
 } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
-import { cn } from "@/lib/utils";
 
 import { DOCUMENT_TYPE_LABELS } from "./document-form";
 import { UploadArtifactDialog } from "./upload-artifact-dialog";
@@ -225,16 +224,13 @@ export function CommonsClient({
                 ) : null}
 
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Link
-                    href={`/iv/commons/${doc.slug}`}
-                    className={cn(buttonVariants({ variant: "primary", size: "sm" }))}
-                  >
+                  <Link href={`/iv/commons/${doc.slug}`} className={buttonVariants({ variant: "primary", size: "sm" })}>
                     View Details
                   </Link>
                   <a
                     href={`/api/iv/commons/${encodeURIComponent(doc.slug)}/export.md`}
                     download={`${doc.slug}.md`}
-                    className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+                    className={buttonVariants({ variant: "ghost", size: "sm" })}
                   >
                     Export .md
                   </a>

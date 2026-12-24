@@ -24,7 +24,6 @@ import {
 import { apiClient } from "@/lib/api";
 import type { IVDocumentDetail, IVEntitySummary } from "@/lib/iv/types";
 import { readJson } from "@/lib/read-json";
-import { cn } from "@/lib/utils";
 
 import { DOCUMENT_TYPE_LABELS, DocumentForm, draftOf } from "./document-form";
 
@@ -120,7 +119,7 @@ export function DocumentDetailClient({
                 href={doc.downloadUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
               >
                 Download Attachment{doc.fileName ? ` (${doc.fileName})` : ""}
               </a>
@@ -130,7 +129,7 @@ export function DocumentDetailClient({
                 href={doc.externalUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={cn(buttonVariants({ variant: "primary", size: "sm" }))}
+                className={buttonVariants({ variant: "primary", size: "sm" })}
               >
                 Open External Link
               </a>
@@ -138,7 +137,7 @@ export function DocumentDetailClient({
             <a
               href={`/api/iv/commons/${encodeURIComponent(doc.slug)}/export.md`}
               download={`${doc.slug}.md`}
-              className={cn(buttonVariants({ variant: "primary", size: "sm" }))}
+              className={buttonVariants({ variant: "primary", size: "sm" })}
             >
               Export .md
             </a>

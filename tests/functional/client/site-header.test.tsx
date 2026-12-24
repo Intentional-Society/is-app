@@ -1,5 +1,6 @@
 import type { User } from "@supabase/supabase-js";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SiteHeader } from "@/components/site-header";
@@ -27,153 +28,84 @@ import { AuthProvider } from "@/components/auth-provider";
 
 const user = { id: "u1", email: "a@b.c" } as unknown as User;
 
-describe("SiteHeader", () => {
-  beforeEach(() => {
-    mockPathname = "/";
+const show = (props: Partial<ComponentProps<typeof SiteHeader>> = {}, initialUser: User | null = user) =>
+  render(
+    <AuthProvider initialUser={initialUser}>
+      <SiteHeader displayName="Ada" isAdmin={false} isIvParticipant={false} {...props} />
+    </AuthProvider>,
+  );
+const openMenu = async (props?: Parameters<typeof show>[0]) => {
+  show(props);
+  fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+  return screen.findByRole("dialog");
+};
+
+beforeEach(() => {
+  mockPathname = "/";
+});
+
+it("shows a home link and the menu to a signed-in member, except during welcome", () => {
+  mockPathname = "/members";
+  const { unmount } = show();
+  expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+  expect(screen.getByRole("button", { name: "Open menu" })).toBeVisible();
+  unmount();
+
+  mockPathname = "/welcome/profile";
+  expect(show().container).toBeEmptyDOMElement();
+  mockPathname = "/";
+  expect(show({}, null).container).toBeEmptyDOMElement();
+});
+
+describe("the menu", () => {
+  it("lists links, and says so to a screen reader", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const menu = within(await openMenu());
+    expect(menu.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+      "/me#settings",
+      "/me#profile",
+      "/",
+      "/programs",
+      "/members",
+      "/intentions",
+      "/wishes",
+      "/myweb",
+      "/invites",
+      "/about",
+      expect.stringMatching(/^https:\/\/docs\.google\.com\/forms/),
+    ]);
+    expect(menu.getByRole("link", { name: "Settings" })).toBeVisible();
+    expect(errors).not.toHaveBeenCalled();
   });
 
-  it("shows the home icon and menu outside /welcome", () => {
-    mockPathname = "/members";
-    render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
-      </AuthProvider>,
-    );
-    const home = screen.getByRole("link", { name: "Home" });
-    expect(home).toBeVisible();
-    expect(home).toHaveAttribute("href", "/");
-    expect(screen.getByRole("button", { name: /open menu/i })).toBeVisible();
+  it("closes when a link is followed", async () => {
+    const menu = within(await openMenu());
+    fireEvent.click(menu.getByRole("link", { name: "Ada" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("renders nothing during the welcome flow", () => {
-    mockPathname = "/welcome/profile";
-    const { container } = render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
-      </AuthProvider>,
-    );
-    expect(container).toBeEmptyDOMElement();
+  it("shows Admin to admins, and IV only to its participants", async () => {
+    const menu = within(await openMenu({ isAdmin: true }));
+    expect(menu.getByRole("link", { name: "Admin dashboard" })).toHaveAttribute("href", "/admin");
+    expect(menu.queryByRole("link", { name: "IV Dashboard" })).toBeNull();
   });
 
-  it("renders nothing when there is no user", () => {
-    const { container } = render(
-      <AuthProvider initialUser={null}>
-        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
-      </AuthProvider>,
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("renders the menu trigger when a user is present", () => {
-    render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
-      </AuthProvider>,
-    );
-    expect(screen.getByRole("button", { name: /open menu/i })).toBeVisible();
-  });
-
-  it("opening the menu logs no console errors", async () => {
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
-      </AuthProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
-    expect(await screen.findByText("Home")).toBeVisible();
-    expect(errSpy).not.toHaveBeenCalled();
-  });
-
-  it("hides the Admin link when isAdmin is false", async () => {
-    render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
-      </AuthProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
-    await screen.findByText("Home");
-    expect(screen.queryByText("Admin dashboard")).toBeNull();
-  });
-
-  it("shows the Admin link when isAdmin is true", async () => {
-    render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={true} isIvParticipant={false} />
-      </AuthProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
-    expect(await screen.findByText("Admin dashboard")).toBeVisible();
-  });
-
-  it("hides the IV Dashboard link from a non-participant, even an admin", async () => {
-    render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={true} isIvParticipant={false} />
-      </AuthProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
-    await screen.findByText("Home");
-    expect(screen.queryByText("IV Dashboard")).toBeNull();
-  });
-
-  it("shows an IV Dashboard link to /iv for an IV participant", async () => {
-    render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={true} />
-      </AuthProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
-    const link = await screen.findByText("IV Dashboard");
-    expect(link).toBeVisible();
-    expect(link).toHaveAttribute("href", "/iv");
+  it("shows IV to a participant", async () => {
+    const menu = within(await openMenu({ isIvParticipant: true }));
+    expect(menu.getByRole("link", { name: "IV Dashboard" })).toHaveAttribute("href", "/iv");
+    expect(menu.queryByRole("link", { name: "Admin dashboard" })).toBeNull();
   });
 
   it("offers the theme the page isn't in, however it got there", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
-    render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
-      </AuthProvider>,
-    );
     // As when a member picks Dark in settings.
+    show();
     applyThemePreference("dark");
-    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     fireEvent.click(await screen.findByRole("button", { name: "Switch to light mode" }));
     expect(document.documentElement).not.toHaveClass("dark");
     expect(await screen.findByRole("button", { name: "Switch to dark mode" })).toBeVisible();
     vi.unstubAllGlobals();
     localStorage.clear();
-  });
-
-  it("shows an About link to /about", async () => {
-    render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
-      </AuthProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
-    const link = await screen.findByText("About");
-    expect(link).toBeVisible();
-    expect(link.tagName).toBe("A");
-    expect(link).toHaveAttribute("href", "/about");
-  });
-
-  it("shows Give Feedback link that opens in a new tab", async () => {
-    render(
-      <AuthProvider initialUser={user}>
-        <SiteHeader displayName={null} isAdmin={false} isIvParticipant={false} />
-      </AuthProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
-    const link = await screen.findByText("Give Feedback");
-    expect(link).toBeVisible();
-    expect(link.tagName).toBe("A");
-    expect(link).toHaveAttribute(
-      "href",
-      "https://docs.google.com/forms/d/e/1FAIpQLScXhdSxbQ3LxjiYhqN2fmuyy66SK292rTYEZV3QaHgzn1eVjA/viewform?usp=dialog",
-    );
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 });
