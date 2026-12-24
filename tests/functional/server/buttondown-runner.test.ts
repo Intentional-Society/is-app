@@ -1,7 +1,9 @@
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
 import { describe, expect, it, vi } from "vitest";
 
-import { captureUnsubscribeAlert } from "@/server/buttondown-runner";
+import { captureUnsubscribeAlert, runFirstProfileSaveForServer } from "@/server/buttondown-runner";
+
+import { cleanup, createUser } from "./helpers";
 
 const mockCaptureException = vi.mocked(Sentry_captureException);
 
@@ -29,5 +31,23 @@ describe("captureUnsubscribeAlert", () => {
     const [first, second] = mockCaptureException.mock.calls;
     expect(first[1]).toMatchObject({ fingerprint: ["buttondown.unsubscribed_member", "profile-a"] });
     expect(second[1]).toMatchObject({ fingerprint: ["buttondown.unsubscribed_member", "profile-b"] });
+  });
+});
+
+describe("runFirstProfileSaveForServer", () => {
+  it("reports a Buttondown outage without failing the member's save", async () => {
+    vi.stubEnv("BUTTONDOWN_API_KEY", "test-key");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Buttondown is down")));
+    mockCaptureException.mockClear();
+    try {
+      const profileId = await createUser({ displayName: "First Saver" });
+      await expect(runFirstProfileSaveForServer({ profileId, email: "saver@example.com" })).resolves.toBeUndefined();
+      expect(mockCaptureException).toHaveBeenCalledOnce();
+      expect(mockCaptureException.mock.calls[0][1]).toMatchObject({ tags: { path: "first-profile-save" } });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      await cleanup();
+    }
   });
 });

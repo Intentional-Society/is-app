@@ -23,6 +23,7 @@ vi.mock("@/server/buttondown-runner", () => ({
 vi.mock(import("@/server/iv/access"), { spy: true });
 
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
+import { AuthError } from "@supabase/supabase-js";
 
 import { toSlug } from "@/lib/slug";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -387,6 +388,30 @@ describe("POST /api/me/deactivate and /api/me/reactivate", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
     expect((await profileRow()).deactivatedAt).toBeNull();
+  });
+});
+
+describe("the member's password", () => {
+  const removePassword = () => app.request("/api/me/password", { method: "DELETE" });
+
+  it("is recorded once set, and gone once removed", async () => {
+    await insertProfile();
+    expect((await app.request("/api/me/password-flag", { method: "POST" })).status).toBe(200);
+    expect((await profileRow()).hasPassword).toBe(true);
+
+    expect((await removePassword()).status).toBe(200);
+    expect((await profileRow()).hasPassword).toBe(false);
+    // Replaced with one nobody knows, since GoTrue can't clear it.
+    expect(mockUpdateUserById).toHaveBeenCalledWith(testUserId, { password: expect.stringMatching(/.{36}/) });
+  });
+
+  it("stays recorded when it couldn't be removed, so the member can retry", async () => {
+    await insertProfile({ hasPassword: true });
+    mockUpdateUserById.mockResolvedValueOnce({ data: { user: null }, error: new AuthError("nope", 500) });
+    const res = await removePassword();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "nope" });
+    expect((await profileRow()).hasPassword).toBe(true);
   });
 });
 

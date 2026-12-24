@@ -166,3 +166,37 @@ describe("GET /api/admin/profiles/hidden", () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe("PATCH /api/admin/members/:id/admin", () => {
+  const setAdmin = (id: string, isAdmin: unknown) =>
+    app.request(`/api/admin/members/${id}/admin`, jsonInit("PATCH", { isAdmin }));
+  const isAdminNow = async (id: string) =>
+    (await db.select({ isAdmin: profiles.isAdmin }).from(profiles).where(eq(profiles.id, id)))[0].isAdmin;
+
+  it("grants and removes admin access", async () => {
+    const [admin, member] = [await createUser({ isAdmin: true }), await createUser()];
+    authAs(admin);
+    expect((await setAdmin(member, true)).status).toBe(200);
+    expect(await isAdminNow(member)).toBe(true);
+    expect((await setAdmin(member, false)).status).toBe(200);
+    expect(await isAdminNow(member)).toBe(false);
+  });
+
+  it("won't let an admin remove their own access", async () => {
+    const admin = await createUser({ isAdmin: true });
+    authAs(admin);
+    const res = await setAdmin(admin, false);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "self_demotion" });
+    expect(await isAdminNow(admin)).toBe(true);
+  });
+
+  it("is a 404 for an unknown member, and for a caller who isn't an admin", async () => {
+    const [admin, member] = [await createUser({ isAdmin: true }), await createUser()];
+    authAs(admin);
+    expect((await setAdmin(randomUUID(), true)).status).toBe(404);
+    authAs(member);
+    expect((await setAdmin(member, true)).status).toBe(404);
+    expect(await isAdminNow(member)).toBe(false);
+  });
+});

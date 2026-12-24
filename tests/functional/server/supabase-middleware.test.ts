@@ -6,7 +6,7 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
 }));
 
-import { createServerClient } from "@supabase/ssr";
+import { type CookieMethodsServer, createServerClient } from "@supabase/ssr";
 
 import { updateSession } from "@/lib/supabase/middleware";
 import { decodeUser, encodeUser, SUPABASE_USER_HEADER } from "@/lib/supabase/server-user";
@@ -56,6 +56,28 @@ describe("Supabase proxy middleware (updateSession)", () => {
     expect(forwarded).toContain(SUPABASE_USER_HEADER);
     const overrideValue = response.headers.get(`x-middleware-request-${SUPABASE_USER_HEADER}`);
     expect(decodeUser(overrideValue)?.id).toBe(fakeUser.id);
+  });
+
+  it("hands a refreshed session to both the page being rendered and the browser", async () => {
+    // auth-js writes the new tokens through setAll while getUser runs.
+    mockCreateServerClient.mockImplementation(((
+      _url: string,
+      _key: string,
+      options: { cookies: CookieMethodsServer },
+    ) => ({
+      auth: {
+        getUser: async () => {
+          const fresh = { name: "sb-auth", value: "fresh", options: { path: "/", httpOnly: true } };
+          await options.cookies.setAll?.([fresh], {});
+          return { data: { user: fakeUser }, error: null };
+        },
+      },
+    })) as never);
+    const request = new NextRequest("http://localhost/foo", { headers: { cookie: "sb-auth=stale; theme=dark" } });
+
+    const response = await updateSession(request);
+    expect(response.headers.get("x-middleware-request-cookie")).toBe("sb-auth=fresh; theme=dark");
+    expect(response.cookies.get("sb-auth")).toMatchObject({ value: "fresh", httpOnly: true, path: "/" });
   });
 
   it("strips an inbound forged SUPABASE_USER_HEADER even when no session is present", async () => {
