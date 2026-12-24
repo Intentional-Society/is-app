@@ -8,6 +8,7 @@ import { ErrorText } from "@/components/error-text";
 import { accessLabel } from "@/components/iv/access-select";
 import { FilterPill } from "@/components/iv/filter-pill";
 import { IVPage } from "@/components/iv/iv-page";
+import { SpaceTags } from "@/components/iv/space-tags";
 import { LocalTime } from "@/components/local-time";
 import { MarkdownInline } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
@@ -54,7 +55,6 @@ export function CommonsClient({
   const [selectedDocType, setSelectedDocType] = useState<IVDocumentType | "">(initialDocType);
   const [selectedEntityId, setSelectedEntityId] = useState(initialEntityId);
 
-  const entityMap = new Map(entities.map((e) => [e.id, e]));
   const isInitialFilter =
     appliedQuery === initialQuery && selectedDocType === initialDocType && selectedEntityId === initialEntityId;
 
@@ -155,10 +155,6 @@ export function CommonsClient({
       ) : (
         <div className="flex flex-col gap-4">
           {documents.map((doc) => {
-            const tagged = doc.taggedEntityIds
-              .map((id) => entityMap.get(id))
-              .filter((e): e is IVEntitySummary => Boolean(e));
-
             return (
               <Card as="article" key={doc.id} className="flex flex-col gap-3 transition-colors hover:border-primary/40">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -192,18 +188,7 @@ export function CommonsClient({
                   </div>
                 </div>
 
-                {tagged.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5 text-xs">
-                    {tagged.map((entity) => (
-                      <span
-                        key={entity.id}
-                        className="rounded-md border border-border bg-background px-2 py-0.5 text-muted-foreground"
-                      >
-                        {entity.title}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
+                <SpaceTags ids={doc.taggedEntityIds} spaces={entities} />
 
                 {doc.markdownContent.trim() ? (
                   <Card tone="inset" className="line-clamp-3 text-sm text-muted-foreground">

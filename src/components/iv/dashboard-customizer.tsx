@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
-import { HelperText } from "@/components/helper-text";
+import { WidgetPicker } from "@/components/iv/widget-picker";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import {
@@ -94,34 +94,12 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
         </DialogHeader>
 
         <div className="flex flex-col gap-5 py-1">
-          <div className="flex flex-col gap-2">
-            <SectionHeading as="h3" variant="label" className="text-xs">
-              Available Widgets
-            </SectionHeading>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {DASHBOARD_CATALOG.map((entry) => {
-                const enabled = draft.some((w) => w.type === entry.type);
-                return (
-                  <li key={entry.type}>
-                    <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-background p-2.5 transition-colors hover:bg-muted/40">
-                      <input
-                        type="checkbox"
-                        checked={enabled}
-                        onChange={() => toggleCatalogWidget(entry.type)}
-                        className="mt-0.5 size-4 accent-primary"
-                      />
-                      <span className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium leading-tight">{entry.label}</span>
-                        <HelperText as="span" size="xs">
-                          {entry.description}
-                        </HelperText>
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          <WidgetPicker
+            legend="Available Widgets"
+            options={DASHBOARD_CATALOG}
+            isSelected={(type) => draft.some((w) => w.type === type)}
+            onToggle={toggleCatalogWidget}
+          />
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">

@@ -5,8 +5,8 @@ import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
 import { Field } from "@/components/field";
-import { HelperText } from "@/components/helper-text";
 import { AccessSelect } from "@/components/iv/access-select";
+import { WidgetPicker } from "@/components/iv/widget-picker";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { type MemberRef, MembersPicker } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
@@ -275,35 +275,12 @@ export function CreateFundWizard() {
 
         {step === 3 ? (
           <div className="flex flex-col gap-4">
-            <Field label="Initial Workspace Widgets" className="gap-2">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {FUND_CATALOG.map((entry) => {
-                  const checked = selectedWidgets.includes(entry.type);
-                  return (
-                    <label
-                      key={entry.type}
-                      className={cn(
-                        "flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 transition-colors",
-                        checked ? "border-primary/50 bg-accent/50" : "border-border bg-background hover:bg-muted/40",
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        className="mt-0.5"
-                        checked={checked}
-                        onChange={() => toggleWidget(entry.type)}
-                      />
-                      <span className="flex flex-col gap-0.5">
-                        <span className="text-xs font-semibold text-foreground">{entry.label}</span>
-                        <HelperText as="span" size="xs">
-                          {entry.description}
-                        </HelperText>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </Field>
+            <WidgetPicker
+              legend="Initial Workspace Widgets"
+              options={FUND_CATALOG}
+              isSelected={(type) => selectedWidgets.includes(type)}
+              onToggle={toggleWidget}
+            />
 
             <Field label="Initial Fund Charter / Notes (Markdown)">
               <MarkdownEditor

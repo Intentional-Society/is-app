@@ -5,8 +5,8 @@ import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
 import { Field } from "@/components/field";
-import { HelperText } from "@/components/helper-text";
 import { AccessSelect } from "@/components/iv/access-select";
+import { WidgetPicker } from "@/components/iv/widget-picker";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { type MemberRef, MembersPicker } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
@@ -270,32 +270,12 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
           </div>
         ) : (
           <div className="flex flex-col gap-4 py-1">
-            <Field label="Initial Workspace Widgets" className="gap-2">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {VENTURE_WIDGET_OPTIONS.map((widget) => {
-                  const checked = selectedWidgetTypes.includes(widget.type);
-                  return (
-                    <label
-                      key={widget.type}
-                      className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background p-2.5 text-sm hover:bg-accent/40"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleWidget(widget.type)}
-                        className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
-                      />
-                      <span className="flex flex-col gap-0.5">
-                        <span className="font-medium leading-tight">{widget.label}</span>
-                        <HelperText as="span" size="xs">
-                          {widget.description}
-                        </HelperText>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </Field>
+            <WidgetPicker
+              legend="Initial Workspace Widgets"
+              options={VENTURE_WIDGET_OPTIONS}
+              isSelected={(type) => selectedWidgetTypes.includes(type)}
+              onToggle={toggleWidget}
+            />
 
             <Field label="Initial Narrative / Plan (Markdown)">
               <MarkdownEditor

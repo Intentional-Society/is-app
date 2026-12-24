@@ -7,11 +7,12 @@ import { IVPage } from "@/components/iv/iv-page";
 import { CreateVentureWizard } from "@/components/iv/ventures/create-venture-wizard";
 import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, cardVariants } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { isOneOf } from "@/lib/guards";
-import { VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
+import { AFFILIATION_LABELS, VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
 import { formatMoney } from "@/lib/iv/money";
 import {
   IV_AFFILIATIONS,
@@ -70,7 +71,7 @@ function VentureCard({ venture }: { venture: IVEntitySummary }) {
       ) : null}
 
       <div className="mt-auto flex flex-wrap gap-3 pt-2 text-xs text-muted-foreground">
-        <span>{venture.affiliation === "internal_iv" ? "Internal IV" : "External / Peripheral"}</span>
+        <span>{AFFILIATION_LABELS[venture.affiliation]}</span>
         <span>{plural(venture.memberCount, "member")}</span>
       </div>
     </Link>
@@ -143,16 +144,16 @@ export default async function IVVenturesPage({
             className="text-xs"
           >
             <option value="">All affiliations</option>
-            <option value="internal_iv">Internal IV</option>
-            <option value="external_peripheral">External / Peripheral</option>
+            {IV_AFFILIATIONS.map((affiliation) => (
+              <option key={affiliation} value={affiliation}>
+                {AFFILIATION_LABELS[affiliation]}
+              </option>
+            ))}
           </Select>
 
-          <button
-            type="submit"
-            className="h-8 rounded-lg border border-border bg-background px-3 text-xs font-medium hover:border-primary/40 hover:bg-accent"
-          >
+          <Button type="submit" size="sm">
             Filter
-          </button>
+          </Button>
 
           {hasFilters ? (
             <Link href="/iv/ventures" className="px-2 text-xs text-muted-foreground underline hover:text-foreground">
