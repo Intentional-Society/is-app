@@ -21,10 +21,11 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import type { Wish } from "@/lib/api-types";
+import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import { plural } from "@/lib/plural";
 import { WISH_ACTIVE_LIMIT } from "@/lib/wishes";
 
-import { HYDRATED_STALE_TIME, wishesQueryKey } from "./query-keys";
+import { wishesQueryKey } from "./query-keys";
 import { emerge, WishCard, WishStatusBadge } from "./wish-card";
 import { WishDetailDialog } from "./wish-detail-dialog";
 import { isWishBusy, WishManagePanel } from "./wish-manage-panel";

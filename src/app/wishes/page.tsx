@@ -4,11 +4,12 @@ import type { Metadata } from "next";
 import { Page } from "@/components/page";
 import { QueryProvider } from "@/components/query-provider";
 import { requireUser, serverApiClient } from "@/lib/api-server";
+import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import { titleFor } from "@/lib/page-titles";
 
 import { DiscoverWishes } from "./discover-wishes";
 import { MyWishes } from "./my-wishes";
-import { discoverWishesQueryKey, HYDRATED_STALE_TIME, wishesQueryKey } from "./query-keys";
+import { discoverWishesQueryKey, wishesQueryKey } from "./query-keys";
 import { WishesTabs } from "./wishes-tabs";
 
 export const metadata: Metadata = { title: titleFor("/wishes") };

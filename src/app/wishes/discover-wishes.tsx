@@ -12,10 +12,11 @@ import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { DiscoverWish } from "@/lib/api-types";
+import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import { memberHref } from "@/lib/member-href";
 import { plural } from "@/lib/plural";
 
-import { discoverWishesQueryKey, HYDRATED_STALE_TIME } from "./query-keys";
+import { discoverWishesQueryKey } from "./query-keys";
 import { emerge, WishCard } from "./wish-card";
 import { WishDetailDialog } from "./wish-detail-dialog";
 

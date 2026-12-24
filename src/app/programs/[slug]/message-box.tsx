@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { UndoNotices } from "@/components/undo-notices";
 import { apiClient } from "@/lib/api";
 import type { MessageBoxMessage, MessageBoxResponse } from "@/lib/api-types";
+import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import { memberHref } from "@/lib/member-href";
 import { MESSAGE_BOX_MAX_LENGTH } from "@/lib/message-box";
 import { MESSAGE_UNAVAILABLE, messageBoxErrors } from "@/lib/message-box-errors";
@@ -25,7 +26,7 @@ import { useUndoQueue } from "@/lib/use-undo-queue";
 
 import { deleteForever, patchArchived, refreshArchive, refreshMessageBox } from "./message-box-actions";
 import { MESSAGE_BOX_CARD_CLASSNAME } from "./message-box-card";
-import { HYDRATED_STALE_TIME, messageBoxQueryKey } from "./query-keys";
+import { messageBoxQueryKey } from "./query-keys";
 
 const fetchMessageBox = async (programId: string): Promise<MessageBoxResponse> =>
   readJson(
