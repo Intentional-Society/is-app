@@ -70,7 +70,7 @@ A feature is available to active participants of the active (unarchived) program
 
 The helper (`getFeatureAccess`) answers `not_found` (unknown key, missing or archived program, or not attached) or `{ participant }`. What a non-participant may do is the feature's call. Most features are participant-only; the message box lets any signed-in member read when its visibility setting allows (see `docs/feature-message-box.md`).
 
-One server helper in `src/server/program-features.ts` owns this rule. The program page and every feature API route go through it, so the UI and the API can't disagree. Feature routes get it as the `requireProgramFeature(key)` middleware, which sets `featureParticipant` on the Hono context. The home page doesn't call it yet; no feature has a home card.
+One server helper in `src/server/program-features.ts` owns this rule. The program page and every feature API route go through it, so the UI and the API can't disagree. Feature routes get it as the `requireProgramFeature(key)` middleware, which sets `programId` and `featureParticipant` on the Hono context; `participantsOnly` after it answers the 403. The home page doesn't call it yet; no feature has a home card.
 
 - **API** — feature routes live under `/api/programs/:id/<feature-key>/…` behind a shared middleware that applies the rule for that key and `:id`. A feature that isn't attached, or an archived program, returns `404 not_found` (matching the existing archived handling); an attached feature with a non-participant caller returns `403 not_participant`.
 - **Pages** — a feature page's existence is public. A non-participant who opens one sees that it is for participants, with a link to the program page.
@@ -101,6 +101,19 @@ The program page reads the program's attached feature keys from `GET /programs/b
 - The registry is a static module: no per-request cost, and since it holds no components, importing it ships no feature code.
 - The access query is an indexed join over small tables; its cost is the round trip to the pooler.
 - Every `serverApiClient` call runs `requireAuth`, which calls `supabase.auth.getUser()` — a network round trip to Supabase Auth. Feature lookups therefore ride on calls a page already makes (`/me`, `programs/by-slug`), and feature API routes fold the access check into, or run it alongside, their own query. A program page with N sections makes N Auth calls in parallel, which is fine at current scale.
+
+### Adding a feature
+
+The message box is the example to copy. For a feature `x`:
+
+1. **Register it** in `src/lib/program-features.ts`: its key constant, the key in `ProgramFeatureKey`, and its name and description. It then shows on `/admin/programs/[id]`, off for every program.
+2. **Tables** in `src/server/schema.ts`, prefixed with the feature's name.
+3. **Data and parsers** in `src/server/x.ts`, and limits the UI also needs in `src/lib/x.ts`.
+4. **Routes** in `src/server/x-routes.ts`: a member router that starts with `requireProgramFeature(X_FEATURE)` and an admin router, each mounted with one line in `api.ts`. `jsonBody` and `uuidParams` are in `src/server/http.ts`; `isListed` and `isParticipantOf` in `src/server/conditions.ts`.
+5. **Program-page section**: an entry in `feature-sections.tsx`. Start its query keys with `programFeaturesQueryKey(programId)`, so joining and leaving refresh it.
+6. **Admin controls**: an entry in `FEATURE_SETTINGS` (`program-features-panel.tsx`), shown under the feature's toggle.
+
+The page and form components are listed in `docs/strategy-ui.md`.
 
 ## Message box
 

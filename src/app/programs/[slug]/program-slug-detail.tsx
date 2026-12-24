@@ -14,12 +14,13 @@ import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { ProgramDetail } from "@/lib/api-types";
+import { HYDRATED_STALE_TIME } from "@/lib/hydrated-stale-time";
 import { memberHref } from "@/lib/member-href";
 import { plural } from "@/lib/plural";
 import { readJson } from "@/lib/read-json";
 
 import { joinProgram, leaveProgram } from "../membership";
-import { HYDRATED_STALE_TIME, messageBoxQueryKey, programQueryKey } from "./query-keys";
+import { programFeaturesQueryKey, programQueryKey } from "./query-keys";
 
 // A 404 (archived or unknown) throws "not_found": a final answer, not a
 // transient failure.
@@ -59,7 +60,7 @@ export function ProgramSlugDetail({ slug, children }: { slug: string; children?:
 
 function ProgramBody({ program, children }: { program: ProgramDetail; children?: ReactNode }) {
   const queryClient = useQueryClient();
-  // Joining changes who can post to a feature's box. Runs after a failure too,
+  // Joining changes what a feature lets the member do. Runs after a failure too,
   // which usually means the page is stale. A success waits for the refetch, so
   // the old `joined` state never shows with live buttons; a failure doesn't
   // wait, so its error shows at once.
@@ -70,7 +71,7 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
   const invalidate = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: programQueryKey(program.slug) }),
-      queryClient.invalidateQueries({ queryKey: messageBoxQueryKey(program.id) }),
+      queryClient.invalidateQueries({ queryKey: programFeaturesQueryKey(program.id) }),
     ]);
 
   const joinMutation = useMutation({
