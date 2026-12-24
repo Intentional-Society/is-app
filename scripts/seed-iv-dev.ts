@@ -1,6 +1,6 @@
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-import { defaultDashboardWidgets, defaultFundWidgets, defaultVentureWidgets } from "../src/lib/iv/widgets.js";
+import { defaultWidgets } from "../src/lib/iv/widgets.js";
 import {
   ivDecisions,
   ivDocuments,
@@ -65,21 +65,21 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       programId: IV_PROGRAM_ID,
       ivRole: "admin",
       headline: "IV System Steward & Fund Co-Host",
-      dashboardConfig: { widgets: defaultDashboardWidgets() },
+      dashboardConfig: { widgets: defaultWidgets("dashboard") },
     },
     {
       profileId: MARCUS_ID,
       programId: IV_PROGRAM_ID,
       ivRole: "member",
       headline: "Relational Practice Lab Co-Host",
-      dashboardConfig: { widgets: defaultDashboardWidgets() },
+      dashboardConfig: { widgets: defaultWidgets("dashboard") },
     },
     {
       profileId: LEILA_ID,
       programId: IV_PROGRAM_ID,
       ivRole: "member",
       headline: "Story & Culture Fund Steward",
-      dashboardConfig: { widgets: defaultDashboardWidgets() },
+      dashboardConfig: { widgets: defaultWidgets("dashboard") },
     },
   ];
   total += profileRows.length;
@@ -104,7 +104,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       stage: "active",
       affiliation: "internal_iv",
       visibleTo: PUBLIC,
-      widgets: defaultFundWidgets(),
+      widgets: defaultWidgets("fund"),
       metadata: {
         currency: "USD",
         totalCommitted: 25000,
@@ -126,7 +126,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       stage: "proposal",
       affiliation: "internal_iv",
       visibleTo: IV,
-      widgets: defaultFundWidgets(),
+      widgets: defaultWidgets("fund"),
       metadata: {
         currency: "USD",
         totalCommitted: 15000,
@@ -148,7 +148,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       stage: "active",
       affiliation: "internal_iv",
       visibleTo: PUBLIC,
-      widgets: defaultVentureWidgets(),
+      widgets: defaultWidgets("venture"),
       metadata: {
         fundingGoal: 12000,
         currentFundingReceived: 6000,
@@ -169,7 +169,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       stage: "proposal",
       affiliation: "internal_iv",
       visibleTo: IV,
-      widgets: defaultVentureWidgets(),
+      widgets: defaultWidgets("venture"),
       metadata: {
         fundingGoal: 8000,
         currentFundingReceived: 0,
@@ -190,7 +190,7 @@ export async function seedIVDevData(db: PostgresJsDatabase): Promise<{ inserted:
       stage: "active",
       affiliation: "external_peripheral",
       visibleTo: WEB,
-      widgets: defaultVentureWidgets(),
+      widgets: defaultWidgets("venture"),
       metadata: {
         revenueGenerating: true,
       },

@@ -1,8 +1,7 @@
-import { randomUUID } from "node:crypto";
 import { and, asc, eq, isNull } from "drizzle-orm";
 
 import type { IVAdminMemberRow, IVRole } from "@/lib/iv/types";
-import { IV_WIDGET_CATALOG, type IVWidgetConfigMap, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
+import { createWidget, type IVWidgetType } from "@/lib/iv/widgets";
 
 import { attachAvatarUrls } from "../avatars";
 import { isParticipantOf } from "../conditions";
@@ -172,43 +171,6 @@ export async function updateIVMemberRole(
   return { member };
 }
 
-function rawDefaultConfigForWidget(widgetType: IVWidgetType): IVWidgetConfigMap[IVWidgetType] {
-  switch (widgetType) {
-    case "at_a_glance":
-      return { showFinancials: true };
-    case "financial_summary":
-      return { showBreakdownBars: true };
-    case "linked_projects":
-      return { filterRelation: "all" };
-    case "members_roster":
-      return { showRoles: true };
-    case "decision_log":
-      return { maxItems: 5 };
-    case "kanban_board":
-      return {
-        columns: [
-          { id: "todo", title: "To Do", items: [] },
-          { id: "in-progress", title: "In Progress", items: [] },
-          { id: "done", title: "Done", items: [] },
-        ],
-      };
-    case "meetings_list":
-      return { maxItems: 5 };
-    case "offers_needs_stub":
-      return {};
-    case "markdown_callout":
-      return { body: "", tone: "neutral" };
-    case "network_mini_map":
-      return { maxNodes: 20 };
-    case "activity_feed":
-      return {};
-  }
-}
-
-function defaultConfigForWidget<T extends IVWidgetType>(widgetType: T): IVWidgetConfigMap[T] {
-  return rawDefaultConfigForWidget(widgetType) as unknown as IVWidgetConfigMap[T];
-}
-
 export async function injectWidgetGlobally(
   viewer: ResolvedIVViewer,
   input: { entityType: "fund" | "venture"; widgetType: IVWidgetType; title?: string | null },
@@ -231,9 +193,6 @@ export async function injectWidgetGlobally(
       ),
     );
 
-  const catalogTitle = IV_WIDGET_CATALOG.find((entry) => entry.type === input.widgetType)?.label;
-  const resolvedTitle = input.title?.trim() || catalogTitle;
-
   let updatedCount = 0;
   for (const entity of entities) {
     const existingWidgets = entity.widgets ?? [];
@@ -248,12 +207,8 @@ export async function injectWidgetGlobally(
       widgets: existingWidgets,
     });
 
-    const newWidget: IVWidgetInstance = {
-      id: `${input.widgetType}-${randomUUID().slice(0, 8)}`,
-      type: input.widgetType,
-      ...(resolvedTitle ? { title: resolvedTitle } : {}),
-      config: defaultConfigForWidget(input.widgetType),
-    } as IVWidgetInstance;
+    const newWidget = createWidget(input.widgetType, input.entityType);
+    if (input.title?.trim()) newWidget.title = input.title.trim();
 
     await db
       .update(ivEntities)

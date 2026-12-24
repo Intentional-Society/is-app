@@ -23,21 +23,9 @@ import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { IV_ENTITY_STAGES, type IVEntityStage, type IVFundMetadata } from "@/lib/iv/types";
-import {
-  IV_WIDGET_CATALOG,
-  type IVWidgetCatalogEntry,
-  type IVWidgetInstance,
-  type IVWidgetType,
-} from "@/lib/iv/widgets";
+import { createWidget, DEFAULT_WIDGET_TYPES, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
-
-const DEFAULT_FUND_WIDGET_TYPES: readonly IVWidgetType[] = [
-  "financial_summary",
-  "linked_projects",
-  "members_roster",
-  "decision_log",
-];
 
 export const STAGE_LABELS: Record<IVEntityStage, string> = {
   idea: "Idea",
@@ -46,46 +34,7 @@ export const STAGE_LABELS: Record<IVEntityStage, string> = {
   closed: "Closed",
 };
 
-export function createDefaultFundWidget(entry: IVWidgetCatalogEntry, uniqueSuffix?: string): IVWidgetInstance {
-  const id = uniqueSuffix ? `fund-${entry.type}-${uniqueSuffix}` : `fund-${entry.type}`;
-  switch (entry.type) {
-    case "financial_summary":
-      return { id, type: "financial_summary", title: "Fund Balance", config: { showBreakdownBars: true } };
-    case "linked_projects":
-      return { id, type: "linked_projects", title: "Funded & Proposed Ventures", config: { filterRelation: "all" } };
-    case "members_roster":
-      return { id, type: "members_roster", title: "Fund Stewards & Members", config: { showRoles: true } };
-    case "decision_log":
-      return { id, type: "decision_log", title: "Decision Log", config: { maxItems: 5 } };
-    case "kanban_board":
-      return {
-        id,
-        type: "kanban_board",
-        title: "Status Board",
-        config: {
-          columns: [
-            { id: "todo", title: "To Do", items: [] },
-            { id: "in-progress", title: "In Progress", items: [] },
-            { id: "done", title: "Done", items: [] },
-          ],
-        },
-      };
-    case "meetings_list":
-      return { id, type: "meetings_list", title: "Meetings", config: { maxItems: 5 } };
-    case "markdown_callout":
-      return { id, type: "markdown_callout", title: "Notes / Callout", config: { body: "", tone: "neutral" } };
-    case "network_mini_map":
-      return { id, type: "network_mini_map", title: "Network Mini-Map", config: { maxNodes: 20 } };
-    case "at_a_glance":
-      return { id, type: "at_a_glance", title: entry.label, config: { showFinancials: true } };
-    case "offers_needs_stub":
-      return { id, type: "offers_needs_stub", title: entry.label, config: {} };
-    case "activity_feed":
-      return { id, type: "activity_feed", title: entry.label, config: {} };
-  }
-}
-
-const FUND_CATALOG = IV_WIDGET_CATALOG.filter((entry) => entry.surfaces.includes("fund"));
+const FUND_CATALOG = widgetsFor("fund");
 
 const SELECT_CLASS =
   "h-8 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
@@ -109,7 +58,7 @@ export function CreateFundWizard() {
   const [coHosts, setCoHosts] = useState<MemberSummary[]>([]);
 
   // Step 3
-  const [selectedWidgets, setSelectedWidgets] = useState<IVWidgetType[]>([...DEFAULT_FUND_WIDGET_TYPES]);
+  const [selectedWidgets, setSelectedWidgets] = useState<IVWidgetType[]>([...DEFAULT_WIDGET_TYPES.fund]);
   const [bodyMarkdown, setBodyMarkdown] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
@@ -126,7 +75,7 @@ export function CreateFundWizard() {
     setApplicationLink("");
     setApplicationInstructions("");
     setCoHosts([]);
-    setSelectedWidgets([...DEFAULT_FUND_WIDGET_TYPES]);
+    setSelectedWidgets([...DEFAULT_WIDGET_TYPES.fund]);
     setBodyMarkdown("");
     setError(null);
   };
@@ -151,7 +100,7 @@ export function CreateFundWizard() {
     }
 
     const widgets = FUND_CATALOG.filter((entry) => selectedWidgets.includes(entry.type)).map((entry) =>
-      createDefaultFundWidget(entry),
+      createWidget(entry.type, "fund"),
     );
 
     const metadata: IVFundMetadata = {

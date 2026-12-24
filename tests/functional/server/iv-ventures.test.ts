@@ -9,7 +9,7 @@ vi.mock("@supabase/ssr", () => ({
 vi.mock(import("@/server/iv/access"), { spy: true });
 
 import type { IVEntityDetail, IVEntitySummary, IVEntityVersionSummary } from "@/lib/iv/types";
-import { defaultVentureWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
+import { defaultWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
 import app from "@/server/api";
 import { db } from "@/server/db";
 import { ivEntities, ivEntityMembers, ivEntityVersions, profilePrograms } from "@/server/schema";
@@ -69,7 +69,7 @@ describe("IV ventures & Kanban API", () => {
 
     // Create internal_iv venture with co-hosts, metadata, and widgets.
     const internalTitle = `Internal Venture ${randomUUID().slice(0, 8)}`;
-    const widgets = defaultVentureWidgets();
+    const widgets = defaultWidgets("venture");
     const internalRes = await app.request(
       "/api/iv/ventures",
       jsonInit("POST", {
@@ -141,7 +141,7 @@ describe("IV ventures & Kanban API", () => {
         bodyMarkdown: "Version 1 body",
         stage: "active",
         affiliation: "internal_iv",
-        widgets: defaultVentureWidgets(),
+        widgets: defaultWidgets("venture"),
       }),
     );
     expect(createRes.status).toBe(201);

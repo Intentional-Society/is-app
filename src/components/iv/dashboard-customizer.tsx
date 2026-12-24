@@ -17,51 +17,20 @@ import {
 } from "@/components/ui/dialog";
 import { apiClient } from "@/lib/api";
 import { IV_ACTIVITY_SOURCE_LABELS, IV_ACTIVITY_SOURCES, type IVActivitySource } from "@/lib/iv/types";
-import { defaultDashboardWidgets, IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
+import {
+  createWidget,
+  defaultWidgets,
+  IV_WIDGET_CATALOG,
+  type IVWidgetInstance,
+  type IVWidgetType,
+  widgetsFor,
+} from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
 
 import { normalizeActivitySources } from "./activity-item";
 
-const DASHBOARD_CATALOG = IV_WIDGET_CATALOG.filter((entry) => entry.surfaces.includes("dashboard"));
+const DASHBOARD_CATALOG = widgetsFor("dashboard");
 const CATALOG_BY_TYPE = new Map(IV_WIDGET_CATALOG.map((entry) => [entry.type, entry]));
-
-function buildDefaultWidget(type: IVWidgetType): IVWidgetInstance {
-  const suffix = Math.random().toString(36).slice(2, 7);
-  switch (type) {
-    case "activity_feed":
-      return { id: `dash-activity-${suffix}`, type, title: "Activity Feed", config: {} };
-    case "at_a_glance":
-      return { id: `dash-glance-${suffix}`, type, title: "IV At-a-Glance", config: { showFinancials: true } };
-    case "linked_projects":
-      return {
-        id: `dash-projects-${suffix}`,
-        type,
-        title: "Linked Ventures & Funds",
-        config: { filterRelation: "all" },
-      };
-    case "decision_log":
-      return { id: `dash-decisions-${suffix}`, type, title: "Recent Decisions", config: { maxItems: 5 } };
-    case "meetings_list":
-      return { id: `dash-meetings-${suffix}`, type, title: "Upcoming Meetings", config: { maxItems: 4 } };
-    case "offers_needs_stub":
-      return { id: `dash-offers-${suffix}`, type, title: "Offers & Needs", config: {} };
-    case "markdown_callout":
-      return {
-        id: `dash-callout-${suffix}`,
-        type,
-        title: "Notes & Links",
-        config: { body: "Add personal notes, guiding principles, or quick links.", tone: "neutral" },
-      };
-    case "financial_summary":
-      return { id: `dash-fin-${suffix}`, type, title: "Financial Summary", config: { showBreakdownBars: true } };
-    case "members_roster":
-      return { id: `dash-members-${suffix}`, type, title: "Members", config: { showRoles: true } };
-    case "kanban_board":
-      return { id: `dash-kanban-${suffix}`, type, title: "Board", config: { columns: [] } };
-    case "network_mini_map":
-      return { id: `dash-map-${suffix}`, type, title: "Network Mini-Map", config: { maxNodes: 15 } };
-  }
-}
 
 export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidgetInstance[] }) {
   const router = useRouter();
@@ -84,7 +53,7 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
       if (hasType) {
         return prev.filter((w) => w.type !== type);
       }
-      return [...prev, buildDefaultWidget(type)];
+      return [...prev, createWidget(type, "dashboard")];
     });
   }
 
@@ -222,7 +191,7 @@ export function DashboardCustomizer({ initialWidgets }: { initialWidgets: IVWidg
                 variant="ghost"
                 size="xs"
                 onClick={() => {
-                  setDraft(defaultDashboardWidgets());
+                  setDraft(defaultWidgets("dashboard"));
                   setError(null);
                 }}
               >

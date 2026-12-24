@@ -23,17 +23,10 @@ import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { IV_AFFILIATIONS, IV_ENTITY_STAGES, type IVAffiliation, type IVEntityStage } from "@/lib/iv/types";
-import { IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
+import { createWidget, DEFAULT_WIDGET_TYPES, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { readJson } from "@/lib/read-json";
 
-const VENTURE_WIDGET_OPTIONS = IV_WIDGET_CATALOG.filter((w) => w.surfaces.includes("venture"));
-
-const DEFAULT_SELECTED_WIDGETS: readonly IVWidgetType[] = [
-  "members_roster",
-  "kanban_board",
-  "linked_projects",
-  "decision_log",
-];
+const VENTURE_WIDGET_OPTIONS = widgetsFor("venture");
 
 const STAGE_LABELS: Record<IVEntityStage, string> = {
   idea: "Idea",
@@ -46,48 +39,6 @@ const AFFILIATION_LABELS: Record<IVAffiliation, string> = {
   internal_iv: "Internal IV Venture",
   external_peripheral: "External / Peripheral Project",
 };
-
-function buildDefaultWidgetInstance(type: IVWidgetType): IVWidgetInstance {
-  const id = `${type}-${crypto.randomUUID().slice(0, 8)}`;
-  const catalogEntry = IV_WIDGET_CATALOG.find((w) => w.type === type);
-  const title = catalogEntry?.label;
-
-  switch (type) {
-    case "members_roster":
-      return { id, type, title: "Team & Contributors", config: { showRoles: true } };
-    case "kanban_board":
-      return {
-        id,
-        type,
-        title: "Status Board",
-        config: {
-          columns: [
-            { id: "todo", title: "To Do", items: [] },
-            { id: "in-progress", title: "In Progress", items: [] },
-            { id: "done", title: "Done", items: [] },
-          ],
-        },
-      };
-    case "linked_projects":
-      return { id, type, title: "Funding & Links", config: { filterRelation: "all" } };
-    case "decision_log":
-      return { id, type, title, config: { maxItems: 5 } };
-    case "meetings_list":
-      return { id, type, title, config: { maxItems: 5 } };
-    case "offers_needs_stub":
-      return { id, type, title, config: { heading: "Offers & Needs" } };
-    case "markdown_callout":
-      return { id, type, title, config: { body: "Add status notes or key links.", tone: "neutral" } };
-    case "network_mini_map":
-      return { id, type, title, config: { maxNodes: 15 } };
-    case "at_a_glance":
-      return { id, type, title, config: { showFinancials: true } };
-    case "financial_summary":
-      return { id, type, title, config: { showBreakdownBars: true } };
-    case "activity_feed":
-      return { id, type, title, config: {} };
-  }
-}
 
 type LinkDraft = { id: string; label: string; url: string };
 
@@ -107,7 +58,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
   const [externalLinks, setExternalLinks] = useState<LinkDraft[]>([]);
   const [coHosts, setCoHosts] = useState<MemberSummary[]>([]);
 
-  const [selectedWidgetTypes, setSelectedWidgetTypes] = useState<IVWidgetType[]>([...DEFAULT_SELECTED_WIDGETS]);
+  const [selectedWidgetTypes, setSelectedWidgetTypes] = useState<IVWidgetType[]>([...DEFAULT_WIDGET_TYPES.venture]);
   const [bodyMarkdown, setBodyMarkdown] = useState("");
 
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +75,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
     setRevenueGenerating(false);
     setExternalLinks([]);
     setCoHosts([]);
-    setSelectedWidgetTypes([...DEFAULT_SELECTED_WIDGETS]);
+    setSelectedWidgetTypes([...DEFAULT_WIDGET_TYPES.venture]);
     setBodyMarkdown("");
     setError(null);
   }
@@ -201,7 +152,7 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
         .map((l) => ({ label: l.label.trim(), url: l.url.trim() }))
         .filter((l) => l.label.length > 0 && l.url.length > 0);
 
-      const widgets = selectedWidgetTypes.map(buildDefaultWidgetInstance);
+      const widgets = selectedWidgetTypes.map((type) => createWidget(type, "venture"));
 
       const { entity } = await readJson(
         await apiClient.api.iv.ventures.$post({

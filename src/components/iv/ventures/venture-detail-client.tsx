@@ -38,7 +38,7 @@ import {
   type IVEntityStage,
   type IVMemberRole,
 } from "@/lib/iv/types";
-import { IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
+import { createWidget, type IVWidgetInstance, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
@@ -49,7 +49,7 @@ export type AvailableFundOption = {
   stage: IVEntityStage;
 };
 
-const VENTURE_WIDGET_OPTIONS = IV_WIDGET_CATALOG.filter((w) => w.surfaces.includes("venture"));
+const VENTURE_WIDGET_OPTIONS = widgetsFor("venture");
 
 const STAGE_LABELS: Record<IVEntityStage, string> = {
   idea: "Idea",
@@ -71,48 +71,6 @@ const ROLE_LABELS: Record<IVMemberRole, string> = {
 };
 
 const isHttpUrl = (value: string): boolean => /^https?:\/\/\S+$/i.test(value.trim());
-
-function buildDefaultWidgetInstance(type: IVWidgetType): IVWidgetInstance {
-  const id = `${type}-${crypto.randomUUID().slice(0, 8)}`;
-  const catalogEntry = IV_WIDGET_CATALOG.find((w) => w.type === type);
-  const title = catalogEntry?.label;
-
-  switch (type) {
-    case "members_roster":
-      return { id, type, title: "Team & Contributors", config: { showRoles: true } };
-    case "kanban_board":
-      return {
-        id,
-        type,
-        title: "Status Board",
-        config: {
-          columns: [
-            { id: "todo", title: "To Do", items: [] },
-            { id: "in-progress", title: "In Progress", items: [] },
-            { id: "done", title: "Done", items: [] },
-          ],
-        },
-      };
-    case "linked_projects":
-      return { id, type, title: "Funding & Links", config: { filterRelation: "all" } };
-    case "decision_log":
-      return { id, type, title, config: { maxItems: 5 } };
-    case "meetings_list":
-      return { id, type, title, config: { maxItems: 5 } };
-    case "offers_needs_stub":
-      return { id, type, title, config: { heading: "Offers & Needs" } };
-    case "markdown_callout":
-      return { id, type, title, config: { body: "Add status notes or key links.", tone: "neutral" } };
-    case "network_mini_map":
-      return { id, type, title, config: { maxNodes: 15 } };
-    case "at_a_glance":
-      return { id, type, title, config: { showFinancials: true } };
-    case "financial_summary":
-      return { id, type, title, config: { showBreakdownBars: true } };
-    case "activity_feed":
-      return { id, type, title, config: {} };
-  }
-}
 
 const LAST_OWNER = { last_owner: "A venture must keep at least one owner." };
 
@@ -606,7 +564,7 @@ export function VentureDetailClient({
                           type="button"
                           variant="primary"
                           size="xs"
-                          onClick={() => setEditWidgets((prev) => [...prev, buildDefaultWidgetInstance(widgetToAdd)])}
+                          onClick={() => setEditWidgets((prev) => [...prev, createWidget(widgetToAdd, "venture")])}
                         >
                           <Plus className="h-3.5 w-3.5" />
                           Add Widget

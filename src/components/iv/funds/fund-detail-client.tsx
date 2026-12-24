@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { AccessSelect, accessLabel } from "@/components/iv/access-select";
 import { CommentsThread } from "@/components/iv/comments-thread";
-import { createDefaultFundWidget, STAGE_LABELS } from "@/components/iv/funds/create-fund-wizard";
+import { STAGE_LABELS } from "@/components/iv/funds/create-fund-wizard";
 import { FundProposalsPanel } from "@/components/iv/funds/fund-proposals-panel";
 import { FundVersionsDialog } from "@/components/iv/funds/fund-versions-dialog";
 import { WidgetRenderer } from "@/components/iv/widget-renderer";
@@ -30,11 +30,11 @@ import {
   type IVMemberRole,
   type IVViewerContext,
 } from "@/lib/iv/types";
-import { IV_WIDGET_CATALOG, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
+import { createWidget, type IVWidgetInstance, type IVWidgetType, widgetsFor } from "@/lib/iv/widgets";
 import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
-const FUND_CATALOG = IV_WIDGET_CATALOG.filter((entry) => entry.surfaces.includes("fund"));
+const FUND_CATALOG = widgetsFor("fund");
 const SELECT_CLASS =
   "h-8 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
 
@@ -179,10 +179,7 @@ export function FundDetailClient({
   };
 
   const handleAddWidget = () => {
-    const entry = FUND_CATALOG.find((item) => item.type === widgetToAdd);
-    if (!entry) return;
-    const suffix = Math.random().toString(36).slice(2, 7);
-    setDraftWidgets((prev) => [...prev, createDefaultFundWidget(entry, suffix)]);
+    setDraftWidgets((prev) => [...prev, createWidget(widgetToAdd, "fund")]);
   };
 
   const handleMoveWidget = (index: number, direction: -1 | 1) => {

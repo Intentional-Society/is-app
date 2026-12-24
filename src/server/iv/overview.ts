@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, isNull, sql } from "drizzle-orm";
 
 import { accessKey } from "@/lib/access";
 import type { IVAtAGlanceStats, IVPortalOverview } from "@/lib/iv/types";
-import { defaultDashboardWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
+import { defaultWidgets, type IVWidgetInstance } from "@/lib/iv/widgets";
 
 import { isListed, isParticipantOf } from "../conditions";
 import { db } from "../db";
@@ -103,7 +103,7 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
         totalAllocated: 0,
         totalDisbursed: 0,
       },
-      dashboardWidgets: defaultDashboardWidgets(),
+      dashboardWidgets: defaultWidgets("dashboard"),
       myEntities: [],
       recentDecisions: [],
       upcomingEvents: [],
@@ -147,7 +147,7 @@ export async function getIVPortalOverview(viewer: ResolvedIVViewer): Promise<IVP
 
   const configuredWidgets = viewer.dashboardConfig?.widgets;
   const dashboardWidgets =
-    configuredWidgets && configuredWidgets.length > 0 ? configuredWidgets : defaultDashboardWidgets();
+    configuredWidgets && configuredWidgets.length > 0 ? configuredWidgets : defaultWidgets("dashboard");
 
   return {
     viewer: {

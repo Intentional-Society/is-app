@@ -14,13 +14,7 @@ import {
   type IVRelationType,
   isIVActivitySource,
 } from "@/lib/iv/types";
-import {
-  defaultFundWidgets,
-  defaultVentureWidgets,
-  IV_WIDGET_TYPES,
-  type IVWidgetInstance,
-  type IVWidgetType,
-} from "@/lib/iv/widgets";
+import { defaultWidgets, IV_WIDGET_TYPES, type IVWidgetInstance, type IVWidgetType } from "@/lib/iv/widgets";
 import { toSlug } from "@/lib/slug";
 
 import { db } from "../db";
@@ -172,8 +166,8 @@ export async function createIVEntity(
     input.widgets && input.widgets.length > 0
       ? input.widgets
       : input.entityType === "fund"
-        ? defaultFundWidgets()
-        : defaultVentureWidgets();
+        ? defaultWidgets("fund")
+        : defaultWidgets("venture");
 
   const id = crypto.randomUUID();
   const visibleTo = await ivVisibleToFromInput(viewer, input.access ?? { audience: "program" }, { selfEntityId: id });
