@@ -121,7 +121,6 @@ export function DocumentForm({
       await (slug ? commons[":slug"].$patch({ param: { slug }, json }) : commons.$post({ json })),
       "Couldn't save the document.",
     );
-    void queryClient.invalidateQueries({ queryKey: ["iv", "commons"] });
     if (!file) return document;
     set({ slug: document.slug });
     return uploadFile(document.slug, file);
@@ -130,6 +129,9 @@ export function DocumentForm({
   const submit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     await run(async () => onSaved(await save()));
+    // Last, since an upload changes the document too. It may be saved even when
+    // that failed.
+    void queryClient.invalidateQueries({ queryKey: ["iv", "commons"] });
   };
 
   return (

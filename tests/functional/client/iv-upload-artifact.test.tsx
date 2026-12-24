@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, type MockInstance, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/api", () => {
@@ -11,11 +11,12 @@ vi.mock("@/components/markdown-editor", () => ({ MarkdownEditor: () => null }));
 import { UploadArtifactDialog } from "@/components/iv/commons/upload-artifact-dialog";
 import { apiClient } from "@/lib/api";
 
-import { renderWithQuery, reply } from "./helpers";
+import { renderWithQuery, reply, testQueryClient } from "./helpers";
 
 const $create = vi.mocked(apiClient.api.iv.commons.$post);
 const $update = vi.mocked(apiClient.api.iv.commons[":slug"].$patch);
 const upload = vi.fn();
+let refreshList: MockInstance;
 const DOC = { slug: "deck", title: "Deck" };
 
 beforeEach(() => {
@@ -23,7 +24,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", upload);
   $create.mockResolvedValue(reply({ document: DOC }, 201));
   $update.mockResolvedValue(reply({ document: DOC }));
-  renderWithQuery(<UploadArtifactDialog entities={[]} />);
+  const client = testQueryClient();
+  refreshList = vi.spyOn(client, "invalidateQueries");
+  renderWithQuery(<UploadArtifactDialog entities={[]} />, client);
   fireEvent.click(screen.getByRole("button", { name: /Upload Artifact/ }));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -42,6 +45,9 @@ it("creates the document, then attaches the file", async () => {
   await closed();
   expect($create).toHaveBeenCalledOnce();
   expect(upload.mock.calls[0][0]).toBe("/api/iv/commons/deck/file");
+  // The list shows what the upload changed, so it loads again after that.
+  await waitFor(() => expect(refreshList).toHaveBeenCalledWith({ queryKey: ["iv", "commons"] }));
+  expect(refreshList.mock.invocationCallOrder[0]).toBeGreaterThan(upload.mock.invocationCallOrder[0]);
 });
 
 it("retries a failed upload on the same document, with any edits", async () => {
