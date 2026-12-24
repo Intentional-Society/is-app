@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 
-import { ErrorText } from "@/components/error-text";
+import { FormStatusLine } from "@/components/form-status-line";
 import { ProfileFields } from "@/components/profile-fields";
 import { Button } from "@/components/ui/button";
 import { type ProfileFormValues, useProfileForm } from "@/lib/use-profile-form";
@@ -28,12 +28,7 @@ export function ProfileForm({ initial }: { initial: ProfileFormValues }) {
         {disabled ? "Saving…" : "Save changes"}
       </Button>
 
-      {status.kind === "success" && (
-        <p role="status" className="text-base text-success">
-          Profile saved.
-        </p>
-      )}
-      <ErrorText className="text-base">{status.kind === "error" && status.message}</ErrorText>
+      <FormStatusLine status={status} success="Profile saved." className="text-base" />
     </form>
   );
 }

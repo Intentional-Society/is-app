@@ -3,19 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { ErrorText } from "@/components/error-text";
+import { FormStatusLine } from "@/components/form-status-line";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import { readJson } from "@/lib/read-json";
-
-type Status = { kind: "idle" } | { kind: "submitting" } | { kind: "success" } | { kind: "error"; message: string };
+import { useFormStatus } from "@/lib/use-form-status";
 
 export function EmergencyContactForm({ initial }: { initial: string }) {
   const router = useRouter();
   const [value, setValue] = useState(initial);
-  const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const disabled = status.kind === "submitting";
+  const { status, submitting: disabled, run } = useFormStatus();
 
   // Adopt the server's value after our own save round-trips through
   // router.refresh() — an effect (not a key-based remount) so the
@@ -26,17 +24,13 @@ export function EmergencyContactForm({ initial }: { initial: string }) {
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setStatus({ kind: "submitting" });
-    try {
-      await readJson(
+    const saved = await run(async () =>
+      readJson(
         await apiClient.api.me.$put({ json: { emergencyContact: value.trim() || null } }),
         "Failed to save your emergency contact.",
-      );
-      setStatus({ kind: "success" });
-      router.refresh();
-    } catch (err) {
-      setStatus({ kind: "error", message: err instanceof Error ? err.message : "Unexpected error while saving." });
-    }
+      ),
+    );
+    if (saved) router.refresh();
   };
 
   return (
@@ -55,12 +49,7 @@ export function EmergencyContactForm({ initial }: { initial: string }) {
         {disabled ? "Saving…" : "Save emergency contact"}
       </Button>
 
-      {status.kind === "success" && (
-        <p role="status" className="text-sm text-success">
-          Emergency contact saved.
-        </p>
-      )}
-      <ErrorText>{status.kind === "error" && status.message}</ErrorText>
+      <FormStatusLine status={status} success="Emergency contact saved." />
     </form>
   );
 }

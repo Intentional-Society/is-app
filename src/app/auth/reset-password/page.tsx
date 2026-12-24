@@ -3,50 +3,39 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { ErrorText } from "@/components/error-text";
+import { FormStatusLine } from "@/components/form-status-line";
 import { HelperText } from "@/components/helper-text";
 import { CenteredPage } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
-
-type Status = { kind: "idle" } | { kind: "submitting" } | { kind: "done" } | { kind: "error"; message: string };
+import { useFormStatus } from "@/lib/use-form-status";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const { status, submitting: disabled, run, fail } = useFormStatus();
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (password.length < 8) {
-      setStatus({ kind: "error", message: "Password must be at least 8 characters." });
+      fail("Password must be at least 8 characters.");
       return;
     }
     if (password !== confirm) {
-      setStatus({ kind: "error", message: "Passwords do not match." });
+      fail("Passwords do not match.");
       return;
     }
-    setStatus({ kind: "submitting" });
-    try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) {
-        setStatus({ kind: "error", message: error.message });
-      } else {
-        setStatus({ kind: "done" });
-        setTimeout(() => router.push("/"), 2000);
-      }
-    } catch (err) {
-      setStatus({ kind: "error", message: err instanceof Error ? err.message : "Unexpected error." });
-    }
+    const saved = await run(async () => {
+      const { error } = await createClient().auth.updateUser({ password });
+      if (error) throw error;
+    });
+    if (saved) setTimeout(() => router.push("/"), 2000);
   };
 
-  const disabled = status.kind === "submitting";
-
-  if (status.kind === "done") {
+  if (status.kind === "success") {
     return (
       <CenteredPage className="gap-4">
         <h1 className="text-2xl font-bold">Password updated</h1>
@@ -91,7 +80,7 @@ export default function ResetPasswordPage() {
           {disabled ? "Saving…" : "Set password"}
         </Button>
 
-        <ErrorText>{status.kind === "error" && status.message}</ErrorText>
+        <FormStatusLine status={status} />
       </form>
     </CenteredPage>
   );

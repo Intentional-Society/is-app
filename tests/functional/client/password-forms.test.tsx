@@ -1,3 +1,4 @@
+import { AuthError } from "@supabase/supabase-js";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -62,7 +63,7 @@ describe.each([
   });
 
   it("shows Supabase's reason when it refuses", async () => {
-    auth.updateUser.mockResolvedValue({ error: { message: "New password should be different" } });
+    auth.updateUser.mockResolvedValue({ error: new AuthError("New password should be different") });
     fill("long-enough-1", "long-enough-1");
     expect(await screen.findByRole("alert")).toHaveTextContent("New password should be different");
     expect(screen.getByRole("button", { name: submit })).toBeEnabled();

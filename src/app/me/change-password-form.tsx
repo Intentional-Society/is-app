@@ -2,19 +2,18 @@
 
 import { useState } from "react";
 
-import { ErrorText } from "@/components/error-text";
+import { FormStatusLine } from "@/components/form-status-line";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
-
-type Status = { kind: "idle" } | { kind: "submitting" } | { kind: "success" } | { kind: "error"; message: string };
+import type { FormStatus } from "@/lib/use-form-status";
 
 export function ChangePasswordForm({ onPasswordSet }: { onPasswordSet?: () => void }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const [status, setStatus] = useState<FormStatus>({ kind: "idle" });
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -78,12 +77,7 @@ export function ChangePasswordForm({ onPasswordSet }: { onPasswordSet?: () => vo
         {disabled ? "Saving…" : "Set/update password"}
       </Button>
 
-      {status.kind === "success" && (
-        <p role="status" className="text-sm text-success">
-          Password updated.
-        </p>
-      )}
-      <ErrorText>{status.kind === "error" && status.message}</ErrorText>
+      <FormStatusLine status={status} success="Password updated." />
     </form>
   );
 }
