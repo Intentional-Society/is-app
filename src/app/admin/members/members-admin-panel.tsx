@@ -50,7 +50,6 @@ function MemberRow({ member, isSelf }: { member: AdminMember; isSelf: boolean })
       });
       return readJson(res, `Something went wrong (${res.status}).`, {
         self_demotion: "You cannot remove your own admin status.",
-        last_admin: "Cannot remove the last admin.",
       });
     },
     onSuccess,

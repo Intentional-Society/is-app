@@ -43,9 +43,9 @@ describe("admin access", () => {
   });
 
   it("shows a refusal on that member's row only", async () => {
-    $patch.mockResolvedValue(reply({ error: "last_admin" }, 409));
+    $patch.mockResolvedValue(reply({ error: "self_demotion" }, 403));
     fireEvent.click(row("Bea").getByRole("button", { name: "Remove admin" }));
-    expect(await row("Bea").findByRole("alert")).toHaveTextContent("Cannot remove the last admin.");
+    expect(await row("Bea").findByRole("alert")).toHaveTextContent("You cannot remove your own admin status.");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 

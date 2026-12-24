@@ -259,7 +259,7 @@ const adminRoutes = new Hono<{ Variables: ApiVariables }>()
     async (c) => {
       const result = await setAdminStatus(c.req.param("id"), c.req.valid("json").isAdmin, c.get("user").id);
       if ("error" in result) {
-        return c.json(result, ({ self_demotion: 403, last_admin: 409, not_found: 404 } as const)[result.error]);
+        return c.json(result, ({ self_demotion: 403, not_found: 404 } as const)[result.error]);
       }
       return c.json({ ok: true });
     },
