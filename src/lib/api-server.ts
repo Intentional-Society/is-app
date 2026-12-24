@@ -2,7 +2,7 @@ import "server-only";
 
 import { hc } from "hono/client";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 
 import type { Me } from "@/lib/api-types";
@@ -43,4 +43,12 @@ export const requireUser = async (): Promise<Me> => {
   const me = await loadMe();
   if (!me) redirect("/signin");
   return me;
+};
+
+// The gate for every page under /admin; returns the admin's profile. Anyone
+// else signed in gets the generic 404, so the pages don't advertise themselves.
+export const requireAdminUser = async (): Promise<NonNullable<Me["profile"]>> => {
+  const { profile } = await requireUser();
+  if (!profile?.isAdmin) notFound();
+  return profile;
 };
