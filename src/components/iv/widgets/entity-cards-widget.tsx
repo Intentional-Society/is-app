@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { Select } from "@/components/ui/select";
 import { ivEntityHref } from "@/lib/iv/entities";
 import type { IVRelationType } from "@/lib/iv/types";
 import type { IVWidgetProps } from "@/lib/iv/widgets";
@@ -70,24 +71,24 @@ export function EntityCardsWidget({ widget, context, isEditing, onUpdateConfig }
             )}
 
             {isEditing && onUpdateConfig ? (
-              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span>Default filter:</span>
-                <select
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <label htmlFor={`default-filter-${widget.id}`}>Default filter:</label>
+                <Select
+                  id={`default-filter-${widget.id}`}
                   value={configuredFilter}
-                  onChange={(e) => {
-                    const next = e.target.value as "all" | "funded_by" | "proposed_to";
+                  onValueChange={(next) => {
                     setActiveFilter(next);
                     void onUpdateConfig({ ...widget.config, filterRelation: next });
                   }}
-                  className="rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground"
+                  className="px-2 text-xs"
                 >
                   {CONFIG_FILTER_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
                   ))}
-                </select>
-              </label>
+                </Select>
+              </div>
             ) : null}
           </div>
         )}

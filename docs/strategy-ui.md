@@ -66,9 +66,10 @@ These components carry the app's recurring looks, so a restyle is one edit. Reac
 | `TextLink`       | A link in running text, internal or external                               |
 | `Avatar`         | A member's photo or initials, by `size`; link it with `memberHref`         |
 | `Badge`          | A short tag beside a name                                                  |
+| `Select`         | A choice from a list: the browser's own select, styled as our inputs       |
 | `Tour`           | A guided tour                                                              |
 
-All live in `src/components` (`Badge` in `src/components/ui`, with the shadcn primitives). An admin page starts with `await requireAdminUser()`, any other members-only page with `await requireUser()`.
+All live in `src/components` (`Badge` and `Select` in `src/components/ui`, with the shadcn primitives). An admin page starts with `await requireAdminUser()`, any other members-only page with `await requireUser()`.
 
 `globals.css` sets `<p>` in the serif face, so swapping a `<p>` for a `<div>` or `<span>` changes the typeface.
 

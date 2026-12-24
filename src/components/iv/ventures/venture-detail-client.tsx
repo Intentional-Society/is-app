@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
@@ -406,34 +407,29 @@ export function VentureDetailClient({
 
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="edit-venture-stage">Stage</Label>
-                      <select
-                        id="edit-venture-stage"
-                        value={editStage}
-                        onChange={(e) => setEditStage(e.target.value as IVEntityStage)}
-                        className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                      >
+                      <Select id="edit-venture-stage" value={editStage} onValueChange={setEditStage} className="w-full">
                         {IV_ENTITY_STAGES.map((st) => (
                           <option key={st} value={st}>
                             {VENTURE_STAGE_LABELS[st]}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
 
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="edit-venture-affiliation">Affiliation</Label>
-                      <select
+                      <Select
                         id="edit-venture-affiliation"
                         value={editAffiliation}
-                        onChange={(e) => setEditAffiliation(e.target.value as IVAffiliation)}
-                        className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                        onValueChange={setEditAffiliation}
+                        className="w-full"
                       >
                         {IV_AFFILIATIONS.map((aff) => (
                           <option key={aff} value={aff}>
                             {AFFILIATION_LABELS[aff]}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
 
                     <div className="flex flex-col gap-1.5">
@@ -534,18 +530,18 @@ export function VentureDetailClient({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Label>Workspace Widgets ({editWidgets.length})</Label>
                       <div className="flex items-center gap-2">
-                        <select
+                        <Select
                           value={widgetToAdd}
-                          onChange={(e) => setWidgetToAdd(e.target.value as IVWidgetType)}
+                          onValueChange={setWidgetToAdd}
                           aria-label="Select widget type to add"
-                          className="h-7 rounded-lg border border-input bg-background px-2 text-xs"
+                          size="sm"
                         >
                           {VENTURE_WIDGET_OPTIONS.map((opt) => (
                             <option key={opt.type} value={opt.type}>
                               {opt.label}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                         <Button
                           type="button"
                           variant="primary"
@@ -689,19 +685,19 @@ export function VentureDetailClient({
                       disabled={teamBusy}
                     />
                     <div className="flex items-center gap-2">
-                      <select
+                      <Select
                         value={newMemberRole}
-                        onChange={(e) => setNewMemberRole(e.target.value as IVMemberRole)}
+                        onValueChange={setNewMemberRole}
                         aria-label="New member role"
                         disabled={teamBusy}
-                        className="h-8 flex-1 rounded-lg border border-input bg-background px-2.5 text-sm"
+                        className="flex-1"
                       >
                         {IV_MEMBER_ROLES.map((r) => (
                           <option key={r} value={r}>
                             {IV_ROLE_LABELS[r]}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                       <Button
                         type="button"
                         variant="secondary"
@@ -724,19 +720,19 @@ export function VentureDetailClient({
                           {m.displayName ?? "IS Member"}
                         </Link>
                         <div className="flex items-center gap-2">
-                          <select
+                          <Select
                             value={m.role}
                             disabled={teamBusy}
                             aria-label={`Role for ${m.displayName ?? "member"}`}
-                            onChange={(e) => void handleChangeMemberRole(m.id, e.target.value as IVMemberRole)}
-                            className="h-7 rounded-md border border-input bg-card px-2 text-xs"
+                            onValueChange={(value) => void handleChangeMemberRole(m.id, value)}
+                            size="sm"
                           >
                             {IV_MEMBER_ROLES.map((r) => (
                               <option key={r} value={r}>
                                 {IV_ROLE_LABELS[r]}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                           <Button
                             type="button"
                             variant="destructive"
@@ -778,18 +774,18 @@ export function VentureDetailClient({
                 <div className="flex flex-col gap-3 py-1">
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="propose-fund-select">Target Fund</Label>
-                    <select
+                    <Select
                       id="propose-fund-select"
                       value={selectedFundId}
-                      onChange={(e) => setSelectedFundId(e.target.value)}
-                      className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm"
+                      onValueChange={setSelectedFundId}
+                      className="w-full"
                     >
                       {availableFunds.map((f) => (
                         <option key={f.id} value={f.id}>
                           {f.title} ({f.stage})
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
 
                   <div className="flex flex-col gap-1.5">

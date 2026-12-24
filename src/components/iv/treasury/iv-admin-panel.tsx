@@ -11,6 +11,7 @@ import { MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
 import { IV_ROLES, type IVAdminMemberRow, type IVRole } from "@/lib/iv/types";
@@ -143,18 +144,13 @@ export function IVAdminPanel({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={`${formId}-role`}>IV Role</Label>
-                <select
-                  id={`${formId}-role`}
-                  value={enrollRole}
-                  onChange={(e) => setEnrollRole(e.target.value as IVRole)}
-                  className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-                >
+                <Select id={`${formId}-role`} value={enrollRole} onValueChange={setEnrollRole}>
                   {IV_ROLES.map((r) => (
                     <option key={r} value={r}>
                       {r === "admin" ? "IV Admin" : "IV Member"}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={`${formId}-headline`}>Headline (optional)</Label>
@@ -244,31 +240,21 @@ export function IVAdminPanel({
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${formId}-entity-type`}>Target Space Type</Label>
-              <select
-                id={`${formId}-entity-type`}
-                value={entityType}
-                onChange={(e) => handleEntityTypeChange(e.target.value as "fund" | "venture")}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-              >
+              <Select id={`${formId}-entity-type`} value={entityType} onValueChange={handleEntityTypeChange}>
                 <option value="fund">All Active Funds</option>
                 <option value="venture">All Active Ventures</option>
-              </select>
+              </Select>
             </div>
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${formId}-widget-type`}>Widget Type</Label>
-              <select
-                id={`${formId}-widget-type`}
-                value={widgetType}
-                onChange={(e) => setWidgetType(e.target.value as IVWidgetType)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-              >
+              <Select id={`${formId}-widget-type`} value={widgetType} onValueChange={setWidgetType}>
                 {eligibleWidgets.map((w) => (
                   <option key={w.type} value={w.type}>
                     {w.label}
                   </option>
                 ))}
-              </select>
+              </Select>
               <p className="text-xs text-muted-foreground">
                 {IV_WIDGET_CATALOG.find((w) => w.type === widgetType)?.description}
               </p>

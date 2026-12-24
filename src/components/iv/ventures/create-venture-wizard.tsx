@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
@@ -208,34 +209,29 @@ export function CreateVentureWizard({ currentUserId }: { currentUserId?: string 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="wizard-venture-affiliation">Affiliation</Label>
-                <select
+                <Select
                   id="wizard-venture-affiliation"
                   value={affiliation}
-                  onChange={(e) => setAffiliation(e.target.value as IVAffiliation)}
-                  className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onValueChange={setAffiliation}
+                  className="w-full"
                 >
                   {IV_AFFILIATIONS.map((aff) => (
                     <option key={aff} value={aff}>
                       {AFFILIATION_LABELS[aff]}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="wizard-venture-stage">Stage</Label>
-                <select
-                  id="wizard-venture-stage"
-                  value={stage}
-                  onChange={(e) => setStage(e.target.value as IVEntityStage)}
-                  className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
+                <Select id="wizard-venture-stage" value={stage} onValueChange={setStage} className="w-full">
                   {IV_ENTITY_STAGES.map((st) => (
                     <option key={st} value={st}>
                       {VENTURE_STAGE_LABELS[st]}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             </div>
 

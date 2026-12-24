@@ -14,6 +14,7 @@ import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
 import { EVENT_VISIBILITY_LABELS } from "@/lib/events";
 import { isHttpUrl } from "@/lib/guards";
@@ -286,15 +287,15 @@ function EventCard({
                 <label htmlFor={`publish-type-${event.id}`} className="text-xs font-medium text-muted-foreground">
                   Commons Artifact:
                 </label>
-                <select
+                <Select
                   id={`publish-type-${event.id}`}
                   value={publishDocType}
-                  onChange={(e) => setPublishDocType(e.target.value as "meeting_summary" | "meeting_transcript")}
-                  className="h-7 rounded-md border border-input bg-card px-2 text-xs"
+                  onValueChange={setPublishDocType}
+                  size="sm"
                 >
                   <option value="meeting_summary">Meeting Summary</option>
                   <option value="meeting_transcript">Meeting Transcript</option>
-                </select>
+                </Select>
                 {publishedSlug ? (
                   <span className="text-xs text-foreground">
                     Published ({publishedSlug}) ·{" "}

@@ -9,6 +9,7 @@ import { LocalTime } from "@/components/local-time";
 import { MarkdownInline } from "@/components/markdown";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api";
 import {
   IV_DOCUMENT_TYPES,
@@ -100,19 +101,14 @@ export function CommonsClient({
             aria-label="Search Learning Commons"
             className="min-w-52 flex-1"
           />
-          <select
-            aria-label="Filter by Fund or Venture"
-            value={selectedEntityId}
-            onChange={(e) => setSelectedEntityId(e.target.value)}
-            className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-          >
+          <Select aria-label="Filter by Fund or Venture" value={selectedEntityId} onValueChange={setSelectedEntityId}>
             <option value="">All Funds & Ventures</option>
             {entities.map((entity) => (
               <option key={entity.id} value={entity.id}>
                 {entity.title} ({entity.entityType})
               </option>
             ))}
-          </select>
+          </Select>
           <Button type="submit" variant="secondary" size="sm">
             Search
           </Button>

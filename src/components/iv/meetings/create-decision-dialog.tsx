@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
@@ -176,19 +177,14 @@ export function CreateDecisionDialog({
           {events.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${baseId}-event`}>Linked Meeting (optional)</Label>
-              <select
-                id={`${baseId}-event`}
-                value={eventId}
-                onChange={(e) => setEventId(e.target.value)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
+              <Select id={`${baseId}-event`} value={eventId} onValueChange={setEventId}>
                 <option value="">No linked meeting</option>
                 {events.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.title}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           ) : null}
 

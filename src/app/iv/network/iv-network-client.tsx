@@ -10,6 +10,7 @@ import { ivPortalKey } from "@/app/iv/query-keys";
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { exploreFraming } from "@/components/web-graph/framing";
 import { CANVAS_SURFACE } from "@/components/web-graph/look";
 import { edgeId } from "@/components/web-graph/traversal";
@@ -124,11 +125,10 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
           <label htmlFor="iv-network-filter" className="text-xs font-medium text-muted-foreground">
             Scope
           </label>
-          <select
+          <Select
             id="iv-network-filter"
             value={selectedEntityId ?? ""}
-            onChange={(e) => handleSelectEntity(e.target.value || null)}
-            className="h-8 rounded-md border border-input bg-card px-2.5 text-sm outline-none focus:border-ring"
+            onValueChange={(value) => handleSelectEntity(value || null)}
           >
             <option value="">All IV Members</option>
             {graph.entities.map((entity) => (
@@ -136,7 +136,7 @@ export function IVNetworkClient({ initialData }: { initialData: IVNetworkGraph }
                 {entity.title} ({entity.entityType} · {entity.memberCount})
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 

@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import { EVENT_VISIBILITIES, EVENT_VISIBILITY_LABELS, type EventVisibility } from "@/lib/events";
@@ -223,18 +224,13 @@ export function CreateEventDialog({
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${baseId}-visibility`}>Visibility</Label>
-            <select
-              id={`${baseId}-visibility`}
-              value={visibility}
-              onChange={(e) => setVisibility(e.target.value as EventVisibility)}
-              className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
+            <Select id={`${baseId}-visibility`} value={visibility} onValueChange={setVisibility}>
               {EVENT_VISIBILITIES.map((v) => (
                 <option key={v} value={v}>
                   {EVENT_VISIBILITY_LABELS[v]}
                 </option>
               ))}
-            </select>
+            </Select>
             {visibility === "invitees" ? (
               <p className="text-xs text-muted-foreground">IV has no invitee picker yet, so only you are invited.</p>
             ) : null}

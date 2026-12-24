@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { CreateVentureWizard } from "@/components/iv/ventures/create-venture-wizard";
+import { Select } from "@/components/ui/select";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import { isOneOf } from "@/lib/guards";
 import { VENTURE_STAGE_LABELS } from "@/lib/iv/entities";
@@ -144,30 +145,25 @@ export default async function IVVenturesPage({
         </div>
 
         <form method="get" action="/iv/ventures" className="flex flex-wrap items-center gap-2">
-          <select
-            name="stage"
-            defaultValue={stageFilter ?? ""}
-            aria-label="Filter by stage"
-            className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
+          <Select name="stage" defaultValue={stageFilter ?? ""} aria-label="Filter by stage" className="text-xs">
             <option value="">All stages</option>
             {IV_ENTITY_STAGES.map((st) => (
               <option key={st} value={st}>
                 {VENTURE_STAGE_LABELS[st]}
               </option>
             ))}
-          </select>
+          </Select>
 
-          <select
+          <Select
             name="affiliation"
             defaultValue={affiliationFilter ?? ""}
             aria-label="Filter by affiliation"
-            className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="text-xs"
           >
             <option value="">All affiliations</option>
             <option value="internal_iv">Internal IV</option>
             <option value="external_peripheral">External / Peripheral</option>
-          </select>
+          </Select>
 
           <button
             type="submit"

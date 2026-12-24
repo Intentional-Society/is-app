@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import type { IVEntityDetail, IVEntitySummary, IVViewerContext } from "@/lib/iv/types";
@@ -273,18 +274,18 @@ export function FundProposalsPanel({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="proposal-venture-select">Venture</Label>
-                  <select
+                  <Select
                     id="proposal-venture-select"
                     value={selectedVentureSlug}
-                    onChange={(e) => setSelectedVentureSlug(e.target.value)}
-                    className="h-8 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+                    onValueChange={setSelectedVentureSlug}
+                    className="w-full"
                   >
                     {ventures.map((v) => (
                       <option key={v.id} value={v.slug}>
                         {v.title} ({v.stage})
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
                 <div className="flex flex-col gap-1.5">

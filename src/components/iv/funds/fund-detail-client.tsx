@@ -16,6 +16,7 @@ import { MemberTypeahead } from "@/components/member-typeahead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
@@ -36,9 +37,6 @@ import { memberHref } from "@/lib/member-href";
 import { readJson } from "@/lib/read-json";
 
 const FUND_CATALOG = widgetsFor("fund");
-const SELECT_CLASS =
-  "h-8 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
-
 export function FundDetailClient({
   initialEntity,
   ventures,
@@ -341,18 +339,13 @@ export function FundDetailClient({
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="fund-edit-stage">Stage</Label>
-              <select
-                id="fund-edit-stage"
-                value={draftStage}
-                onChange={(e) => setDraftStage(e.target.value as IVEntityStage)}
-                className={SELECT_CLASS}
-              >
+              <Select id="fund-edit-stage" value={draftStage} onValueChange={setDraftStage} className="w-full">
                 {IV_ENTITY_STAGES.map((s) => (
                   <option key={s} value={s}>
                     {IV_STAGE_LABELS[s]}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -431,18 +424,18 @@ export function FundDetailClient({
                 <p className="text-xs text-muted-foreground">Reorder, rename, add, or remove workspace widgets.</p>
               </div>
               <div className="flex items-center gap-2">
-                <select
+                <Select
                   aria-label="Choose widget to add"
                   value={widgetToAdd}
-                  onChange={(e) => setWidgetToAdd(e.target.value as IVWidgetType)}
-                  className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground"
+                  onValueChange={setWidgetToAdd}
+                  className="text-xs"
                 >
                   {FUND_CATALOG.map((entry) => (
                     <option key={entry.type} value={entry.type}>
                       {entry.label}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <Button type="button" variant="primary" size="sm" onClick={handleAddWidget}>
                   <Plus className="h-3.5 w-3.5" />
                   Add Widget
@@ -554,18 +547,18 @@ export function FundDetailClient({
           <div className="grid gap-3 sm:grid-cols-[180px_1fr] sm:items-end">
             <div className="flex flex-col gap-2">
               <Label htmlFor="fund-new-member-role">Role</Label>
-              <select
+              <Select
                 id="fund-new-member-role"
                 value={newMemberRole}
-                onChange={(e) => setNewMemberRole(e.target.value as IVMemberRole)}
-                className={SELECT_CLASS}
+                onValueChange={setNewMemberRole}
+                className="w-full"
               >
                 {IV_MEMBER_ROLES.map((role) => (
                   <option key={role} value={role}>
                     {role.replaceAll("_", " ")}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <MemberTypeahead
@@ -591,19 +584,20 @@ export function FundDetailClient({
                     </Link>
                   </div>
                   <div className="flex items-center gap-2">
-                    <select
+                    <Select
                       aria-label={`Role for ${m.displayName ?? m.id}`}
                       value={m.role}
                       disabled={memberBusy || isLastOwner}
-                      onChange={(e) => void handleUpsertMember(m.id, e.target.value as IVMemberRole)}
-                      className="h-7 rounded-md border border-input bg-background px-2 text-xs capitalize text-foreground"
+                      onValueChange={(value) => void handleUpsertMember(m.id, value)}
+                      size="sm"
+                      className="capitalize"
                     >
                       {IV_MEMBER_ROLES.map((role) => (
                         <option key={role} value={role}>
                           {role.replaceAll("_", " ")}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     <Button
                       type="button"
                       variant="ghost"

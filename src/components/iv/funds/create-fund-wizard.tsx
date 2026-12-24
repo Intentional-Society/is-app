@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
@@ -29,9 +30,6 @@ import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
 
 const FUND_CATALOG = widgetsFor("fund");
-
-const SELECT_CLASS =
-  "h-8 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
 
 export function CreateFundWizard() {
   const router = useRouter();
@@ -187,18 +185,13 @@ export function CreateFundWizard() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="fund-wizard-stage">Stage</Label>
-                <select
-                  id="fund-wizard-stage"
-                  value={stage}
-                  onChange={(e) => setStage(e.target.value as IVEntityStage)}
-                  className={SELECT_CLASS}
-                >
+                <Select id="fund-wizard-stage" value={stage} onValueChange={setStage} className="w-full text-base">
                   {IV_ENTITY_STAGES.map((s) => (
                     <option key={s} value={s}>
                       {IV_STAGE_LABELS[s]}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="flex flex-col gap-1.5">

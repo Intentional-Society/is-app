@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api";
 import type { MemberSummary } from "@/lib/api-types";
@@ -158,18 +159,13 @@ export function RecordTransactionDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${formId}-type`}>Transaction Type</Label>
-              <select
-                id={`${formId}-type`}
-                value={transactionType}
-                onChange={(e) => handleTypeChange(e.target.value as IVTransactionType)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-              >
+              <Select id={`${formId}-type`} value={transactionType} onValueChange={handleTypeChange}>
                 {IV_TRANSACTION_TYPES.map((t) => (
                   <option key={t} value={t}>
                     {TRANSACTION_TYPE_LABELS[t]}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -232,12 +228,7 @@ export function RecordTransactionDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${formId}-source`}>Source Space</Label>
-              <select
-                id={`${formId}-source`}
-                value={sourceEntityId}
-                onChange={(e) => setSourceEntityId(e.target.value)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-              >
+              <Select id={`${formId}-source`} value={sourceEntityId} onValueChange={setSourceEntityId}>
                 <option value="">Treasury / External</option>
                 {funds.length > 0 ? (
                   <optgroup label="Funds">
@@ -257,17 +248,12 @@ export function RecordTransactionDialog({
                     ))}
                   </optgroup>
                 ) : null}
-              </select>
+              </Select>
             </div>
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${formId}-target`}>Target Space</Label>
-              <select
-                id={`${formId}-target`}
-                value={targetEntityId}
-                onChange={(e) => setTargetEntityId(e.target.value)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-              >
+              <Select id={`${formId}-target`} value={targetEntityId} onValueChange={setTargetEntityId}>
                 <option value="">General Treasury Pool</option>
                 {funds.length > 0 ? (
                   <optgroup label="Funds">
@@ -287,7 +273,7 @@ export function RecordTransactionDialog({
                     ))}
                   </optgroup>
                 ) : null}
-              </select>
+              </Select>
             </div>
           </div>
 

@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import type { AccessAudience } from "@/lib/access";
 import { apiClient } from "@/lib/api";
 import { ivEntityHref } from "@/lib/iv/entities";
@@ -164,18 +165,13 @@ function EditDocumentDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="edit-commons-doctype">Type</Label>
-              <select
-                id="edit-commons-doctype"
-                value={docType}
-                onChange={(e) => setDocType(e.target.value as IVDocumentType)}
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
-              >
+              <Select id="edit-commons-doctype" value={docType} onValueChange={setDocType}>
                 {IV_DOCUMENT_TYPES.map((t) => (
                   <option key={t} value={t}>
                     {DOCUMENT_TYPE_LABELS[t]}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div className="flex flex-col gap-1.5">
