@@ -9,6 +9,7 @@ import { Field } from "@/components/field";
 import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Panel } from "@/components/panel";
+import { QueryView } from "@/components/query-view";
 import { SectionHeading } from "@/components/section-heading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -109,39 +110,35 @@ export function ProgramsAdmin() {
 
       <section className="flex flex-col gap-2">
         <SectionHeading variant="label">All programs</SectionHeading>
-        {programsQuery.isPending ? (
-          <HelperText>Loading…</HelperText>
-        ) : programsQuery.isError ? (
-          <ErrorText>Couldn't load programs.</ErrorText>
-        ) : programsQuery.data.length === 0 ? (
-          <HelperText>No programs yet.</HelperText>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {programsQuery.data.map((p) => (
-              <li key={p.id}>
-                <Link
-                  href={`/admin/programs/${p.id}`}
-                  className="flex items-center gap-3 rounded border border-border p-3 hover:bg-muted/50"
-                >
-                  <span className="flex flex-col">
-                    <span className="flex items-center gap-2 text-sm font-semibold">
-                      {p.name}
-                      {p.archivedAt && <Badge>Archived</Badge>}
-                      {!p.archivedAt && !p.signupsOpen && <Badge>Signups closed</Badge>}
-                      {p.buttondownTag && <Badge>Buttondown:Linked</Badge>}
+        <QueryView query={programsQuery} error="Couldn't load programs." empty="No programs yet.">
+          {(programs) => (
+            <ul className="flex flex-col gap-2">
+              {programs.map((p) => (
+                <li key={p.id}>
+                  <Link
+                    href={`/admin/programs/${p.id}`}
+                    className="flex items-center gap-3 rounded border border-border p-3 hover:bg-muted/50"
+                  >
+                    <span className="flex flex-col">
+                      <span className="flex items-center gap-2 text-sm font-semibold">
+                        {p.name}
+                        {p.archivedAt && <Badge>Archived</Badge>}
+                        {!p.archivedAt && !p.signupsOpen && <Badge>Signups closed</Badge>}
+                        {p.buttondownTag && <Badge>Buttondown:Linked</Badge>}
+                      </span>
+                      <HelperText as="span" size="xs">
+                        {p.memberCount} {p.memberCount === 1 ? "participant" : "participants"}
+                      </HelperText>
                     </span>
-                    <HelperText as="span" size="xs">
-                      {p.memberCount} {p.memberCount === 1 ? "participant" : "participants"}
-                    </HelperText>
-                  </span>
-                  <span aria-hidden="true" className="ml-auto text-muted-foreground">
-                    →
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+                    <span aria-hidden="true" className="ml-auto text-muted-foreground">
+                      →
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QueryView>
       </section>
     </div>
   );

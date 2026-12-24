@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
+import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
@@ -67,23 +68,21 @@ export function MembersAdminPanel({ currentUserId }: { currentUserId: string }) 
 
   return (
     <div className="flex flex-col gap-2">
-      {membersQuery.isPending ? (
-        <HelperText>Loading…</HelperText>
-      ) : membersQuery.isError ? (
-        <ErrorText>Couldn't load members.</ErrorText>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {membersQuery.data.map((member) => (
-            <MemberRow
-              key={member.id}
-              member={member}
-              isSelf={member.id === currentUserId}
-              toggleMutation={toggleMutation}
-              deleteMutation={deleteMutation}
-            />
-          ))}
-        </ul>
-      )}
+      <QueryView query={membersQuery} error="Couldn't load members.">
+        {(members) => (
+          <ul className="flex flex-col gap-2">
+            {members.map((member) => (
+              <MemberRow
+                key={member.id}
+                member={member}
+                isSelf={member.id === currentUserId}
+                toggleMutation={toggleMutation}
+                deleteMutation={deleteMutation}
+              />
+            ))}
+          </ul>
+        )}
+      </QueryView>
     </div>
   );
 }

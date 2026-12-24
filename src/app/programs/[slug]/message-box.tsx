@@ -9,6 +9,7 @@ import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
+import { QueryView } from "@/components/query-view";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -51,18 +52,15 @@ export function MessageBox({ programId }: { programId: string }) {
       <SectionHeading as="h3" variant="label" id="message-box-heading">
         Message box
       </SectionHeading>
-      {/* When a refetch fails, keep showing the last good data (so an Undo that is
-          still counting down never disappears from under the admin) and say so. */}
-      <ErrorText>
-        {query.data && query.isError && "Couldn't refresh the message box. What you see may be out of date."}
-      </ErrorText>
-      {query.data ? (
-        <MessageBoxBody programId={programId} data={query.data} undoQueue={undoQueue} />
-      ) : query.isPending ? (
-        <HelperText>Loading…</HelperText>
-      ) : (
-        <ErrorText>Couldn't load the message box.</ErrorText>
-      )}
+      {/* The last good data stays up through a failed refetch, so an Undo that is
+          still counting down never disappears from under the admin. */}
+      <QueryView
+        query={query}
+        error="Couldn't load the message box."
+        staleError="Couldn't refresh the message box. What you see may be out of date."
+      >
+        {(data) => <MessageBoxBody programId={programId} data={data} undoQueue={undoQueue} />}
+      </QueryView>
     </section>
   );
 }

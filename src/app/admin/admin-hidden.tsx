@@ -8,6 +8,7 @@ import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { Panel } from "@/components/panel";
+import { QueryView } from "@/components/query-view";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
@@ -78,32 +79,28 @@ export function AdminHidden() {
         <SectionHeading as="h3" variant="label">
           Hidden accounts
         </SectionHeading>
-        {hiddenQuery.isPending ? (
-          <HelperText>Loading…</HelperText>
-        ) : hiddenQuery.isError ? (
-          <ErrorText>Couldn't load hidden accounts.</ErrorText>
-        ) : hiddenQuery.data.length === 0 ? (
-          <HelperText>No hidden accounts.</HelperText>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {hiddenQuery.data.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 rounded border border-border p-2 text-sm">
-                <Avatar name={m.displayName} url={m.avatarUrl} size="6" />
-                <span>{m.displayName ?? "—"}</span>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="xs"
-                  className="ml-auto"
-                  disabled={toggleMutation.isPending}
-                  onClick={() => toggleMutation.mutate({ id: m.id, hidden: false })}
-                >
-                  Unhide
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <QueryView query={hiddenQuery} error="Couldn't load hidden accounts." empty="No hidden accounts.">
+          {(hidden) => (
+            <ul className="flex flex-col gap-2">
+              {hidden.map((m) => (
+                <li key={m.id} className="flex items-center gap-3 rounded border border-border p-2 text-sm">
+                  <Avatar name={m.displayName} url={m.avatarUrl} size="6" />
+                  <span>{m.displayName ?? "—"}</span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    className="ml-auto"
+                    disabled={toggleMutation.isPending}
+                    onClick={() => toggleMutation.mutate({ id: m.id, hidden: false })}
+                  >
+                    Unhide
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QueryView>
       </div>
     </div>
   );

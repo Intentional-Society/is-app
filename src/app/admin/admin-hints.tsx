@@ -8,6 +8,7 @@ import { ErrorText } from "@/components/error-text";
 import { HelperText } from "@/components/helper-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { Panel } from "@/components/panel";
+import { QueryView } from "@/components/query-view";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
@@ -106,40 +107,36 @@ export function AdminHints() {
         <SectionHeading as="h3" variant="label">
           Pending hints
         </SectionHeading>
-        {hintsQuery.isPending ? (
-          <HelperText>Loading…</HelperText>
-        ) : hintsQuery.isError ? (
-          <ErrorText>Couldn't load pending hints.</ErrorText>
-        ) : hintsQuery.data.length === 0 ? (
-          <HelperText>No pending hints.</HelperText>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {hintsQuery.data.map((h) => (
-              <li
-                key={`${h.relator.id}:${h.relatee.id}`}
-                className="flex items-center gap-3 rounded border border-border p-2 text-sm"
-              >
-                <HintParty profile={h.relator} />
-                <span aria-hidden="true" className="text-muted-foreground">
-                  →
-                </span>
-                <HintParty profile={h.relatee} />
-                <HelperText as="span" size="xs" className="ml-auto">
-                  {h.hintedBy?.displayName ? `by ${h.hintedBy.displayName}` : "by ?"}
-                </HelperText>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="xs"
-                  disabled={deleteMutation.isPending}
-                  onClick={() => deleteMutation.mutate({ relatorId: h.relator.id, relateeId: h.relatee.id })}
+        <QueryView query={hintsQuery} error="Couldn't load pending hints." empty="No pending hints.">
+          {(hints) => (
+            <ul className="flex flex-col gap-2">
+              {hints.map((h) => (
+                <li
+                  key={`${h.relator.id}:${h.relatee.id}`}
+                  className="flex items-center gap-3 rounded border border-border p-2 text-sm"
                 >
-                  Withdraw
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+                  <HintParty profile={h.relator} />
+                  <span aria-hidden="true" className="text-muted-foreground">
+                    →
+                  </span>
+                  <HintParty profile={h.relatee} />
+                  <HelperText as="span" size="xs" className="ml-auto">
+                    {h.hintedBy?.displayName ? `by ${h.hintedBy.displayName}` : "by ?"}
+                  </HelperText>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="xs"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => deleteMutation.mutate({ relatorId: h.relator.id, relateeId: h.relatee.id })}
+                  >
+                    Withdraw
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QueryView>
       </div>
     </div>
   );
