@@ -399,10 +399,6 @@ const messageBoxRoutes = new Hono<{ Variables: FeatureVariables }>()
     return c.json({ ok: true });
   });
 
-// A generic 404, so the admin surface isn't advertised.
-const adminOnly: MiddlewareHandler<{ Variables: ApiVariables }> = async (c, next) =>
-  (await isAdmin(c.get("user").id)) ? next() : c.json({ error: "not_found" }, 404);
-
 const parseHintBody = (body: unknown): Parsed<{ relatorId: string; relateeId: string }> => {
   const obj = asObject(body);
   if (!obj) return NOT_AN_OBJECT;
@@ -735,7 +731,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
     await deleteRelationValue({ relatorId: c.get("user").id, relateeId: c.req.param("relateeId") });
     return c.json({ ok: true });
   })
-  .post("/relations/hint", adminOnly, jsonBody(parseHintBody), async (c) => {
+  .post("/relations/hint", requireAdmin, jsonBody(parseHintBody), async (c) => {
     const result = await createRelationHint({ ...c.req.valid("json"), hintedBy: c.get("user").id });
     if ("error" in result) {
       if (result.error === "self_relating") return c.json({ error: "self_relating" }, 400);
@@ -743,7 +739,7 @@ const api = new Hono<{ Variables: ApiVariables }>()
     }
     return c.json(result, 201);
   })
-  .delete("/relations/hint/:relatorId/:relateeId", adminOnly, uuidParams("relatorId", "relateeId"), async (c) => {
+  .delete("/relations/hint/:relatorId/:relateeId", requireAdmin, uuidParams("relatorId", "relateeId"), async (c) => {
     const result = await deleteRelationHint(c.req.param());
     if ("error" in result) return c.json(result, 404);
     return c.json({ ok: true });

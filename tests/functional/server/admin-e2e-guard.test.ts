@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@supabase/ssr", () => ({
@@ -32,7 +32,7 @@ import { E2E_ADMIN_READS } from "@/server/auth-middleware";
 import { runButtondownSyncForServer } from "@/server/buttondown-runner";
 import { db } from "@/server/db";
 import { createInvite } from "@/server/invites";
-import { invites, profiles } from "@/server/schema";
+import { invites, profiles, relations } from "@/server/schema";
 import { E2E_ACCOUNTS } from "@/server/test-reset";
 
 import { authAs, cleanup, createUser, fakeUser, jsonInit } from "./helpers";
@@ -51,6 +51,14 @@ const authAsEmail = (id: string, email: string, appMetadata: Record<string, unkn
 
 const isAdminRow = async (id: string) =>
   (await db.select({ isAdmin: profiles.isAdmin }).from(profiles).where(eq(profiles.id, id)))[0].isAdmin;
+
+const hintExists = async (relatorId: string, relateeId: string) =>
+  (
+    await db
+      .select({ isHint: relations.isHint })
+      .from(relations)
+      .where(and(eq(relations.relatorId, relatorId), eq(relations.relateeId, relateeId)))
+  ).length > 0;
 
 type Ctx = { admin: string; member: string; inviteId: string; inviteCode: string };
 
@@ -115,6 +123,20 @@ const DENIED: DeniedCase[] = [
     adminStatus: 200,
     effect: async () => mockButtondownSync.mock.calls.length > 0,
   },
+  {
+    name: "hint to one member about another",
+    request: (ctx) => ["/api/relations/hint", jsonInit("POST", { relatorId: ctx.member, relateeId: ctx.admin })],
+    e2eStatus: 404,
+    adminStatus: 201,
+    effect: (ctx) => hintExists(ctx.member, ctx.admin),
+  },
+  {
+    name: "withdraw a pending hint",
+    request: (ctx) => [`/api/relations/hint/${ctx.admin}/${ctx.member}`, { method: "DELETE" }],
+    e2eStatus: 404,
+    adminStatus: 200,
+    effect: async (ctx) => !(await hintExists(ctx.admin, ctx.member)),
+  },
   read("/api/admin/members"),
   read("/api/admin/member-emails"),
   read("/api/admin/signins"),
@@ -135,6 +157,7 @@ describe("e2e admin account guard", () => {
     const [row] = await db.select({ id: invites.id }).from(invites).where(eq(invites.code, r.code));
     ctx.inviteId = row.id;
     ctx.inviteCode = r.code;
+    await db.insert(relations).values({ relatorId: ctx.admin, relateeId: ctx.member, isHint: true });
   });
 
   afterEach(async () => {

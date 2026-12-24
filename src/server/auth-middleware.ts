@@ -38,7 +38,7 @@ export const E2E_ADMIN_READS: readonly string[] = [
 export const isE2EAccount = (user: User): boolean =>
   user.app_metadata?.e2e_account === true || (E2E_EMAILS as readonly string[]).includes(user.email ?? "");
 
-// For /api/admin/*, after requireAuth. 404, not 403, so the surface isn't
+// For /api/admin/* and the admin-only routes outside it, after requireAuth. 404, not 403, so the surface isn't
 // advertised, as the /admin page does.
 export const requireAdmin: MiddlewareHandler<{ Variables: ApiVariables }> = async (c, next) => {
   const user = c.get("user");
