@@ -56,7 +56,7 @@ export type IVViewerTier = "visitor" | "is_member" | "iv_participant" | "iv_admi
 
 export type IVFundMetadata = {
   currency?: string;
-  totalCommitted?: number;
+  totalCommitted?: number | null;
   totalAllocated?: number;
   totalDisbursed?: number;
   applicationLink?: string | null;

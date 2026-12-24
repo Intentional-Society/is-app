@@ -116,15 +116,16 @@ export function FundDetailClient({
       return;
     }
 
-    const parsedCommitted = draftTargetAmount.trim() ? Number(draftTargetAmount) : undefined;
-    if (parsedCommitted !== undefined && (!Number.isFinite(parsedCommitted) || parsedCommitted < 0)) {
+    const parsedCommitted = draftTargetAmount.trim() ? Number(draftTargetAmount) : null;
+    if (parsedCommitted !== null && (!Number.isFinite(parsedCommitted) || parsedCommitted < 0)) {
       setEditError("Target / committed amount must be a non-negative number.");
       return;
     }
 
     const metadata: IVFundMetadata = {
       currency: draftCurrency.trim().toUpperCase() || "USD",
-      ...(parsedCommitted !== undefined ? { totalCommitted: parsedCommitted } : {}),
+      // Null clears it: the server merges metadata, so a missing key keeps the old one.
+      totalCommitted: parsedCommitted,
       applicationLink: draftAppLink.trim() || null,
       applicationInstructions: draftAppInstructions.trim() || null,
     };
