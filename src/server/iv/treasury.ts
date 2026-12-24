@@ -308,7 +308,7 @@ export async function getIVTreasurySummary(
       totalConceptualAllocated,
       totalDisbursed,
       totalReturned,
-      physicalBalance: totalInflows - totalDisbursed + totalReturned,
+      physicalBalance: custodialAccounts.reduce((sum, account) => sum + account.netBalance, 0),
       transactions: allTransactions.slice(0, 100),
     },
     custodialAccounts,

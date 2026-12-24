@@ -9,7 +9,15 @@ vi.mock(import("@/server/iv/access"), { spy: true });
 
 import app from "@/server/api";
 import { db } from "@/server/db";
-import { ivEntities, ivEntityMembers, ivEntityVersions, ivProfileExtensions, profilePrograms } from "@/server/schema";
+import type { IVTreasuryOverview } from "@/server/iv/treasury";
+import {
+  ivEntities,
+  ivEntityMembers,
+  ivEntityVersions,
+  ivProfileExtensions,
+  ivTransactions,
+  profilePrograms,
+} from "@/server/schema";
 
 import { authAs, cleanup, createUser, jsonInit, uniqueSlug } from "./helpers";
 import { createIVProgram, resetIVProgram } from "./iv-helpers";
@@ -248,6 +256,27 @@ describe("IV system, dual-layer treasury & admin API", () => {
     expect(memberGetRes.status).toBe(200);
     const memberData = (await memberGetRes.json()) as { canRecordTransactions: boolean };
     expect(memberData.canRecordTransactions).toBe(false);
+  });
+
+  describe("ledger figures", () => {
+    const record = (tx: Omit<typeof ivTransactions.$inferInsert, "programId">) =>
+      db.insert(ivTransactions).values({ programId: ivProgramId, ...tx });
+    const overview = async () => {
+      authAs(ivMemberUser);
+      const res = await app.request("/api/iv/treasury");
+      expect(res.status).toBe(200);
+      return (await res.json()) as IVTreasuryOverview;
+    };
+
+    it("counts only money that moved in the cash balance", async () => {
+      const inflow = { transactionType: "inflow_donation", custodialAccountLabel: "Bank" };
+      await record({ ...inflow, isPhysicalMovement: true, amount: "500.00" });
+      await record({ ...inflow, isPhysicalMovement: false, amount: "900.00" });
+      const { treasury, custodialAccounts } = await overview();
+      expect(treasury.totalInflows).toBe(1400);
+      expect(treasury.physicalBalance).toBe(500);
+      expect(custodialAccounts.map((a) => a.netBalance)).toEqual([500]);
+    });
   });
 
   it("exports RFC-4180 CSV from GET /api/iv/treasury/export.csv", async () => {
