@@ -69,6 +69,14 @@ describe.each([
     expect($flag).toHaveBeenCalledOnce();
   });
 
+  it("still confirms when only the recording fails, since the password is saved", async () => {
+    $flag.mockRejectedValueOnce(new Error("offline"));
+    fill("long-enough-1", "long-enough-1");
+    await vi.waitFor(() => expect($flag).toHaveBeenCalledOnce());
+    expect(await screen.findByText(/Password updated/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows Supabase's reason when it refuses", async () => {
     auth.updateUser.mockResolvedValue({ error: new AuthError("New password should be different") });
     fill("long-enough-1", "long-enough-1");

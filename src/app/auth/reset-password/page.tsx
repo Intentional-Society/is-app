@@ -33,7 +33,8 @@ export default function ResetPasswordPage() {
       const { error } = await createClient().auth.updateUser({ password });
       if (error) throw error;
       // Records that the member has a password, so settings can offer to remove it.
-      await apiClient.api.me["password-flag"].$post({});
+      // The password is already saved, so a failure here isn't the member's.
+      await apiClient.api.me["password-flag"].$post({}).catch(() => undefined);
     });
     if (saved) setTimeout(() => router.push("/"), 2000);
   };

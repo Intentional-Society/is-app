@@ -37,8 +37,9 @@ export function ChangePasswordForm() {
         setStatus({ kind: "success" });
         setPassword("");
         setConfirm("");
-        await apiClient.api.me["password-flag"].$post({});
-        // Settings can now offer to remove it.
+        // Lets settings offer to remove it. The password is already saved, so a
+        // failure here isn't the member's.
+        await apiClient.api.me["password-flag"].$post({}).catch(() => undefined);
         router.refresh();
       }
     } catch {
