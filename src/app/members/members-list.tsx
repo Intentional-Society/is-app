@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { HelperText } from "@/components/helper-text";
 import { KeywordChips } from "@/components/keyword-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +33,7 @@ function MemberCard({ member }: { member: MemberSummary }) {
       />
       <div className="flex flex-col gap-1 p-4">
         <span className="font-semibold">{member.displayName}</span>
-        {member.location && <span className="text-sm text-muted-foreground">{member.location}</span>}
+        {member.location && <HelperText as="span">{member.location}</HelperText>}
         <KeywordChips keywords={member.keywords} />
       </div>
     </Link>
@@ -51,7 +52,9 @@ function MemberRow({ member }: { member: MemberSummary }) {
       <div className="flex min-w-0 flex-1 items-center gap-4">
         <span className="shrink-0 font-semibold">{member.displayName}</span>
         {member.location && (
-          <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">{member.location}</span>
+          <HelperText as="span" className="hidden shrink-0 sm:inline">
+            {member.location}
+          </HelperText>
         )}
         <div className="hidden min-w-0 flex-1 lg:block">
           <KeywordChips keywords={member.keywords} max={3} className="flex flex-wrap gap-1" />

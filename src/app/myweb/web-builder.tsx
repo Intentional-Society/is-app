@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { apiClient } from "@/lib/api";
 import type { RelationCandidate, RelationCandidatesFeed } from "@/lib/api-types";
@@ -58,7 +59,7 @@ export function WebBuilder({
   });
 
   if (isPending) {
-    return <p className="text-base text-muted-foreground">Loading suggestions…</p>;
+    return <HelperText size="base">Loading suggestions…</HelperText>;
   }
   if (isError) return <ErrorText className="text-base">Couldn't load suggestions.</ErrorText>;
 
@@ -89,9 +90,7 @@ export function WebBuilder({
           ))}
         </ul>
       ) : (
-        <p className="text-base text-muted-foreground">
-          You&apos;ve connected with everyone — no one left to add right now.
-        </p>
+        <HelperText size="base">You&apos;ve connected with everyone — no one left to add right now.</HelperText>
       )}
     </section>
   );

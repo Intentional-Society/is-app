@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
@@ -55,10 +56,10 @@ export function AdminHidden() {
   return (
     <div className="flex flex-col gap-4">
       <Panel>
-        <p className="text-sm text-muted-foreground">
+        <HelperText>
           Hide an account so it stops showing up in the directory, the web, and the suggestion feed — for everyone,
           admins included. Hidden accounts surface only here and on the admin members page.
-        </p>
+        </HelperText>
         <MemberTypeahead
           label="Account to hide"
           triggerLabel="Pick a member…"
@@ -78,11 +79,11 @@ export function AdminHidden() {
           Hidden accounts
         </SectionHeading>
         {hiddenQuery.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <HelperText>Loading…</HelperText>
         ) : hiddenQuery.isError ? (
           <ErrorText>Couldn't load hidden accounts.</ErrorText>
         ) : hiddenQuery.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No hidden accounts.</p>
+          <HelperText>No hidden accounts.</HelperText>
         ) : (
           <ul className="flex flex-col gap-2">
             {hiddenQuery.data.map((m) => (

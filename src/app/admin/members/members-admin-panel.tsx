@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
@@ -67,7 +68,7 @@ export function MembersAdminPanel({ currentUserId }: { currentUserId: string }) 
   return (
     <div className="flex flex-col gap-2">
       {membersQuery.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <HelperText>Loading…</HelperText>
       ) : membersQuery.isError ? (
         <ErrorText>Couldn't load members.</ErrorText>
       ) : (
@@ -124,7 +125,7 @@ function MemberRow({
         <Avatar name={member.displayName} url={member.avatarUrl} sizes="32px" size="8" className="font-medium" />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="font-medium">{member.displayName ?? "(unnamed)"}</span>
-          {member.location && <span className="text-sm text-muted-foreground">{member.location}</span>}
+          {member.location && <HelperText as="span">{member.location}</HelperText>}
         </div>
         {member.isAdmin && <ShieldCheck className="h-4 w-4 shrink-0 text-green-700" aria-label="Admin" />}
         <div className="flex flex-col items-end gap-1">

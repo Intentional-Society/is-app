@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,9 +61,9 @@ export function MultiUseInviteForm({ onCreated }: { onCreated: () => Promise<unk
       className="flex w-full max-w-xl flex-col gap-3 rounded border border-border p-4"
     >
       <SectionHeading id="multi-use-heading">New multi-use invite</SectionHeading>
-      <p className="text-sm text-muted-foreground">
+      <HelperText>
         One link anyone can use to join until it expires or you revoke it. No relation or recommendations are attached.
-      </p>
+      </HelperText>
       <form onSubmit={create} className="flex flex-col gap-3">
         <div className="flex flex-col gap-2">
           <Label htmlFor="multi-use-note">Who is it for? (Shown on the signup page.)</Label>

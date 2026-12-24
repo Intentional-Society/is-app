@@ -6,6 +6,7 @@ import { useState } from "react";
 import { relationValueQueryKey } from "@/app/myweb/query-keys";
 import type { RelatingTarget } from "@/app/myweb/relating-dialog";
 import { RelatingDialog } from "@/app/myweb/relating-dialog";
+import { HelperText } from "@/components/helper-text";
 import { apiClient } from "@/lib/api";
 import { readJson } from "@/lib/read-json";
 import { isRelationValue, RELATION_VALUE_LABELS } from "@/lib/relation-value";
@@ -32,7 +33,7 @@ export function MemberRelationControl({ memberId, memberName }: Props) {
   return (
     <>
       <div className="flex items-center justify-center gap-3">
-        <span className="text-sm text-muted-foreground">
+        <HelperText as="span">
           {isLoading
             ? "Loading…"
             : isError
@@ -40,7 +41,7 @@ export function MemberRelationControl({ memberId, memberName }: Props) {
               : value !== null
                 ? `Connected · ${RELATION_VALUE_LABELS[value].headline}`
                 : "Not connected"}
-        </span>
+        </HelperText>
         <button
           type="button"
           onClick={() => setDialogTarget({ id: memberId, displayName: memberName, currentValue: value })}

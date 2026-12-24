@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import { readJson } from "@/lib/read-json";
@@ -40,9 +41,7 @@ export function RemovePasswordForm({ onRemoved }: { onRemoved?: () => void }) {
   if (status.kind === "confirming") {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm text-muted-foreground">
-          You'll only be able to sign in via email link. You can set a new password at any time.
-        </p>
+        <HelperText>You'll only be able to sign in via email link. You can set a new password at any time.</HelperText>
         <div className="flex gap-2">
           <Button variant="destructive" onClick={handleRemove} className="self-start">
             Yes, remove password
@@ -56,7 +55,7 @@ export function RemovePasswordForm({ onRemoved }: { onRemoved?: () => void }) {
   }
 
   if (status.kind === "removing") {
-    return <p className="text-sm text-muted-foreground">Removing password…</p>;
+    return <HelperText>Removing password…</HelperText>;
   }
 
   return <ErrorText>{status.message}</ErrorText>;

@@ -7,6 +7,7 @@ import type { CSSProperties } from "react";
 import { useState } from "react";
 
 import { initials } from "@/components/avatar";
+import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import {
@@ -660,7 +661,7 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
   const [spotlightIds, setSpotlightIds] = useState<string[] | null>(null);
   const [spotlightKey, setSpotlightKey] = useState(0);
 
-  if (query.isPending) return <p className="text-sm text-muted-foreground">Finding wishes…</p>;
+  if (query.isPending) return <HelperText>Finding wishes…</HelperText>;
   if (query.isError)
     return (
       <p role="alert" className="text-sm text-destructive">
@@ -728,7 +729,7 @@ export function DiscoverContent({ currentUserId }: { currentUserId: string }) {
 
       {all.length > 0 && (
         <>
-          {spotlightIds && <p className="text-xs text-muted-foreground">All wishes ↓</p>}
+          {spotlightIds && <HelperText size="xs">All wishes ↓</HelperText>}
           <ul className="grid grid-cols-2 gap-x-3 gap-y-10 pt-8 lg:grid-cols-4">
             {all.map((wish, i) => (
               <DiscoverWishCard key={wish.id} wish={wish} currentUserId={currentUserId} style={emerge(i)} />

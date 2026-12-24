@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { Panel } from "@/components/panel";
@@ -37,7 +38,7 @@ export function ProgramDetail({ programId }: { programId: string }) {
   });
 
   if (query.isPending) {
-    return <p className="w-full max-w-xl text-sm text-muted-foreground">Loading…</p>;
+    return <HelperText className="w-full max-w-xl">Loading…</HelperText>;
   }
   if (query.isError) {
     return (
@@ -165,7 +166,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             onChange={(e) => setSlug(e.target.value)}
             disabled={updateMutation.isPending}
           />
-          <p className="text-xs text-muted-foreground">Used in URLs — lowercase letters, numbers, and hyphens.</p>
+          <HelperText size="xs">Used in URLs — lowercase letters, numbers, and hyphens.</HelperText>
         </div>
         <div className="flex flex-col gap-1.5">
           {/* Editor renders a contenteditable div (no labelable control), so the
@@ -179,7 +180,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             disabled={updateMutation.isPending}
             placeholder="One sentence shown on the program card"
           />
-          <p className="text-xs text-muted-foreground">Short tagline shown on the programs list. Max 200 characters.</p>
+          <HelperText size="xs">Short tagline shown on the programs list. Max 200 characters.</HelperText>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label>Full description</Label>
@@ -201,10 +202,10 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
             disabled={updateMutation.isPending}
             placeholder="(leave blank to opt out of Buttondown sync)"
           />
-          <p className="text-xs text-muted-foreground">
+          <HelperText size="xs">
             When set, members joining this program get tagged with this exact string in Buttondown. Leave blank to opt
             out entirely.
-          </p>
+          </HelperText>
         </div>
         <Button
           type="button"
@@ -272,7 +273,7 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
         />
         <ErrorText>{participantError}</ErrorText>
         {program.participants.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No participants yet.</p>
+          <HelperText>No participants yet.</HelperText>
         ) : (
           <ul className="flex flex-col gap-2">
             {program.participants.map((p) => (
@@ -302,11 +303,11 @@ function ProgramEditor({ program }: { program: AdminProgramDetail }) {
       </section>
 
       <Panel title="Delete program" tone="danger">
-        <p className="text-sm text-muted-foreground">
+        <HelperText>
           {hasParticipants
             ? "Remove every participant before deleting. Programs in real use will get a dedicated retire flow later."
             : "Permanently deletes this empty program. This can't be undone."}
-        </p>
+        </HelperText>
         <div className="flex items-center gap-2 self-start">
           <ConfirmButton
             label="Delete program"

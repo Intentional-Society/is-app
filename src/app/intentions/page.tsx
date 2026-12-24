@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { HelpHint } from "@/components/help-hint";
+import { HelperText } from "@/components/helper-text";
 import { Page } from "@/components/page";
 import { requireUser, serverApiClient } from "@/lib/api-server";
 import type { Intention } from "@/lib/api-types";
@@ -29,11 +30,11 @@ export default async function IntentionsPage() {
       {/* Intro sits in the visualization's column (max-w-2xl, like the
        * cloud below), so the header row stays a slim title bar. */}
       <div className="w-full max-w-2xl">
-        <p className="text-sm text-muted-foreground">What the network is working toward right now.</p>
-        <p className="mt-1 max-w-md text-xs text-muted-foreground">
+        <HelperText>What the network is working toward right now.</HelperText>
+        <HelperText size="xs" className="mt-1 max-w-md">
           NOTE: This page is a first draft, and we&apos;re still figuring out how to visualize and browse for
           serendipity — feedback welcome!
-        </p>
+        </HelperText>
       </div>
 
       <IntentionsCloud intentions={intentions} />

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import type { ButtondownSyncResult } from "@/lib/api-types";
@@ -57,10 +58,10 @@ export function ButtondownSyncButtons() {
         />
       </div>
 
-      <p className="text-xs text-muted-foreground">
+      <HelperText size="xs">
         Both runs log a structured diff to Axiom (filter <code>message == "buttondown sync"</code>). Write actually
         applies the diff; dry-run skips every PATCH/POST.
-      </p>
+      </HelperText>
 
       <ErrorText>{error && `Sync failed: ${error}`}</ErrorText>
 

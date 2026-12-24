@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
+import { HelperText } from "@/components/helper-text";
 import { CenteredPage } from "@/components/page";
 import { TextLink } from "@/components/text-link";
 import { titleFor } from "@/lib/page-titles";
@@ -46,9 +47,9 @@ export default async function SigninPage({ searchParams }: SigninPageProps) {
   return (
     <CenteredPage>
       <AppWordmark asLink />
-      <p className="max-w-sm text-center text-base text-muted-foreground">
+      <HelperText size="base" className="max-w-sm text-center">
         Enter your email and we'll send you a sign-in link.
-      </p>
+      </HelperText>
       {process.env.NODE_ENV === "development" && (
         <p className="max-w-sm rounded border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-400">
           <strong>Local dev:</strong> this database is separate from production. Use a seeded email (e.g.{" "}
@@ -68,9 +69,9 @@ export default async function SigninPage({ searchParams }: SigninPageProps) {
         </p>
       )}
       <SigninForm />
-      <p className="text-base text-muted-foreground">
+      <HelperText size="base">
         Have an invite code? <TextLink href="/signup">Sign up</TextLink>
-      </p>
+      </HelperText>
     </CenteredPage>
   );
 }

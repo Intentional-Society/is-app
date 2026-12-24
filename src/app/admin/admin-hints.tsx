@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { MemberTypeahead } from "@/components/member-typeahead";
 import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
@@ -72,10 +73,10 @@ export function AdminHints() {
   return (
     <div className="flex flex-col gap-4">
       <Panel>
-        <p className="text-sm text-muted-foreground">
+        <HelperText>
           Seed a hint that <em>relator</em> might know <em>target</em>. The hint surfaces on the relator's suggestion
           feed; they convert it by relating, or it stays pending.
-        </p>
+        </HelperText>
         <MemberTypeahead
           label="Relator (whose feed gets the hint)"
           triggerLabel="Pick a relator…"
@@ -97,7 +98,7 @@ export function AdminHints() {
         <Button type="button" variant="secondary" disabled={submitDisabled} onClick={submit} className="self-start">
           {createMutation.isPending ? "Creating…" : "Create hint"}
         </Button>
-        {noOpMessage && <p className="text-sm text-muted-foreground">{noOpMessage}</p>}
+        {noOpMessage && <HelperText>{noOpMessage}</HelperText>}
         <ErrorText>{errorMessage}</ErrorText>
       </Panel>
 
@@ -106,11 +107,11 @@ export function AdminHints() {
           Pending hints
         </SectionHeading>
         {hintsQuery.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <HelperText>Loading…</HelperText>
         ) : hintsQuery.isError ? (
           <ErrorText>Couldn't load pending hints.</ErrorText>
         ) : hintsQuery.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No pending hints.</p>
+          <HelperText>No pending hints.</HelperText>
         ) : (
           <ul className="flex flex-col gap-2">
             {hintsQuery.data.map((h) => (
@@ -123,9 +124,9 @@ export function AdminHints() {
                   →
                 </span>
                 <HintParty profile={h.relatee} />
-                <span className="ml-auto text-xs text-muted-foreground">
+                <HelperText as="span" size="xs" className="ml-auto">
                   {h.hintedBy?.displayName ? `by ${h.hintedBy.displayName}` : "by ?"}
-                </span>
+                </HelperText>
                 <Button
                   type="button"
                   variant="destructive"

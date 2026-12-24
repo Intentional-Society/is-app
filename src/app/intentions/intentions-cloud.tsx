@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { HelperText } from "@/components/helper-text";
 import { Input } from "@/components/ui/input";
 import type { Intention } from "@/lib/api-types";
 import { memberHref } from "@/lib/member-href";
@@ -56,14 +57,14 @@ export function IntentionsCloud({ intentions }: { intentions: Intention[] }) {
   if (intentions.length === 0) {
     return (
       <div className="flex w-full max-w-2xl flex-col items-center gap-2 rounded-lg border border-border bg-canvas p-12 text-center">
-        <p className="text-base text-muted-foreground">No current intentions yet.</p>
-        <p className="text-sm text-muted-foreground">
+        <HelperText size="base">No current intentions yet.</HelperText>
+        <HelperText>
           Set yours on{" "}
           <Link href="/me" className="underline hover:text-foreground">
             your profile
           </Link>{" "}
           and it&apos;ll show up here.
-        </p>
+        </HelperText>
       </div>
     );
   }
@@ -131,9 +132,9 @@ export function IntentionsCloud({ intentions }: { intentions: Intention[] }) {
           onChange={(e) => setQuery(e.target.value)}
           className="max-w-xs"
         />
-        <p className="shrink-0 text-sm text-muted-foreground">
+        <HelperText className="shrink-0">
           {q ? `${matchCount} of ${placed.length}` : `${placed.length} intentions`}
-        </p>
+        </HelperText>
       </div>
     </div>
   );

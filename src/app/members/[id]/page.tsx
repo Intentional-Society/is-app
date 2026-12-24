@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { HelperText } from "@/components/helper-text";
 import { Markdown } from "@/components/markdown";
 import { Page } from "@/components/page";
 import { QueryProvider } from "@/components/query-provider";
@@ -67,7 +68,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
     <QueryProvider>
       <Page
         title={profile.displayName ?? "Member"}
-        subtitle={<p className="text-sm text-muted-foreground">Member since {memberSince}</p>}
+        subtitle={<HelperText>Member since {memberSince}</HelperText>}
         fallback="/members"
       >
         {isOwnProfile ? (
@@ -111,12 +112,12 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
             <Field label="Current intention">
               <Markdown>{profile.currentIntention}</Markdown>
               {profile.intentionUpdatedAt && (
-                <span className="text-xs text-muted-foreground">
+                <HelperText as="span" size="xs">
                   {new Date(profile.intentionUpdatedAt).toLocaleDateString(undefined, {
                     month: "long",
                     year: "numeric",
                   })}
-                </span>
+                </HelperText>
               )}
             </Field>
           )}

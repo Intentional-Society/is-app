@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Markdown, MarkdownInline } from "@/components/markdown";
 import { SectionHeading } from "@/components/section-heading";
@@ -43,7 +44,7 @@ export function ProgramSlugDetail({ slug, children }: { slug: string; children?:
   // still counting down inside them). Keep showing the last good data.
   if (!query.data) {
     if (query.isPending) {
-      return <p className="w-full max-w-3xl text-sm text-muted-foreground">Loading…</p>;
+      return <HelperText className="w-full max-w-3xl">Loading…</HelperText>;
     }
     return (
       <ErrorText className="w-full max-w-3xl">
@@ -102,7 +103,7 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
         {program.blurb && (
           <MarkdownInline className="font-serif text-base text-muted-foreground">{program.blurb}</MarkdownInline>
         )}
-        <p className="text-xs text-muted-foreground">
+        <HelperText size="xs">
           {program.memberCount} {program.memberCount === 1 ? "member" : "members"}
           {program.joined && program.joinedAt && (
             <>
@@ -110,7 +111,7 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
               · Joined <LocalTime iso={program.joinedAt} />
             </>
           )}
-        </p>
+        </HelperText>
       </header>
 
       {program.description && <Markdown>{program.description}</Markdown>}
@@ -144,7 +145,7 @@ function ProgramBody({ program, children }: { program: ProgramDetail; children?:
           Members ({program.members.length})
         </SectionHeading>
         {program.members.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No one's joined yet.</p>
+          <HelperText>No one's joined yet.</HelperText>
         ) : (
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {program.members.map((m) => {

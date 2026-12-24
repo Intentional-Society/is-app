@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { titleFor } from "@/lib/page-titles";
 
@@ -13,9 +14,9 @@ export default function ColorsPage() {
     <main className="mx-auto max-w-6xl space-y-8 p-8">
       <header>
         <h1 className="text-2xl font-semibold">Theme palette</h1>
-        <p className="mt-1 text-base text-muted-foreground">
+        <HelperText size="base" className="mt-1">
           Tokens defined in <code className="font-mono">src/app/globals.css</code>. Dev-only.
-        </p>
+        </HelperText>
       </header>
 
       <Palette label="Light" />
@@ -110,19 +111,19 @@ function ChromeRow() {
           className="flex h-20 items-center justify-center rounded border-2"
           style={{ borderColor: "var(--border)" }}
         >
-          <span className="text-sm text-muted-foreground">2px border</span>
+          <HelperText as="span">2px border</HelperText>
         </div>
         <div className="mt-2 font-mono text-sm">--border</div>
       </div>
       <div className="flex flex-col">
         <div className="flex h-20 items-center justify-center rounded border-2" style={{ borderColor: "var(--input)" }}>
-          <span className="text-sm text-muted-foreground">input border</span>
+          <HelperText as="span">input border</HelperText>
         </div>
         <div className="mt-2 font-mono text-sm">--input</div>
       </div>
       <div className="flex flex-col">
         <div className="flex h-20 items-center justify-center rounded" style={{ boxShadow: "0 0 0 3px var(--ring)" }}>
-          <span className="text-sm text-muted-foreground">focus ring</span>
+          <HelperText as="span">focus ring</HelperText>
         </div>
         <div className="mt-2 font-mono text-sm">--ring</div>
       </div>

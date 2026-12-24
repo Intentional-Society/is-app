@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import { memberHref } from "@/lib/member-href";
@@ -287,13 +288,13 @@ export function WebGraph({
   if (isError) return <ErrorText className="text-base">Couldn't load your web.</ErrorText>;
   // After the error check, so a failed load can't hold this forever.
   if (isPending || !initialReady) {
-    return <p className="text-base text-muted-foreground">Loading your web…</p>;
+    return <HelperText size="base">Loading your web…</HelperText>;
   }
   if (empty) {
     return (
-      <p className="text-base text-muted-foreground">
+      <HelperText size="base">
         No connections yet — start relating to members in Edit mode and they&apos;ll appear here.
-      </p>
+      </HelperText>
     );
   }
   // Narrows the memo; data is present past the guards above.

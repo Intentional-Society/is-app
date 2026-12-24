@@ -1,5 +1,6 @@
 import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
 
+import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { serverApiClient } from "@/lib/api-server";
 
@@ -33,7 +34,7 @@ export function MessageBoxFallback() {
       <SectionHeading as="h3" variant="label">
         Message box
       </SectionHeading>
-      <p className="text-sm text-muted-foreground">Loading…</p>
+      <HelperText>Loading…</HelperText>
     </section>
   );
 }

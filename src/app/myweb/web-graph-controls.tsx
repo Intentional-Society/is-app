@@ -1,5 +1,6 @@
 import { Panel } from "@xyflow/react";
 
+import { HelperText } from "@/components/helper-text";
 import { RELATION_VALUE_LABELS, RELATION_VALUES, type RelationValue } from "@/lib/relation-value";
 
 import { type RelationValueFilter, SPACING_MAX, SPACING_MIN, SPACING_STEP } from "./query-keys";
@@ -63,7 +64,9 @@ export function WebGraphControls({
        * closer, right spreads them apart; density is otherwise held constant, so
        * one setting reads the same on every web. The value persists in WebGraph. */}
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-muted-foreground">Spacing</span>
+        <HelperText as="span" size="xs">
+          Spacing
+        </HelperText>
         <input
           type="range"
           min={SPACING_MIN}

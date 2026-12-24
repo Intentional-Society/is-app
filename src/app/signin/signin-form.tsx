@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -179,11 +180,11 @@ export function SigninForm() {
             onChange={(event) => setPassword(event.target.value)}
             disabled={state.status === "submitting"}
           />
-          <p className="text-sm text-muted-foreground">
+          <HelperText>
             <Link href="/forgot-password" className="underline hover:text-foreground">
               Forgot your password?
             </Link>
-          </p>
+          </HelperText>
         </>
       )}
 

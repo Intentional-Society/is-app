@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { HelperText } from "@/components/helper-text";
 import { Page } from "@/components/page";
 import { requireUser } from "@/lib/api-server";
 import { titleFor } from "@/lib/page-titles";
@@ -13,9 +14,9 @@ export default async function ProgramsPage() {
 
   return (
     <Page title="Programs">
-      <p className="w-full max-w-5xl text-base text-muted-foreground">
+      <HelperText size="base" className="w-full max-w-5xl">
         Browse programs and join the ones that interest you.
-      </p>
+      </HelperText>
       <ProgramsList />
     </Page>
   );

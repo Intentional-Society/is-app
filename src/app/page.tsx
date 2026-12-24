@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
 
 import { AppWordmark } from "@/components/app-wordmark";
+import { HelperText } from "@/components/helper-text";
 import { CenteredPage } from "@/components/page";
 import { RefreshOnStale } from "@/components/refresh-on-stale";
 import { SectionHeading } from "@/components/section-heading";
@@ -19,12 +20,12 @@ function LoggedOutHome() {
   return (
     <CenteredPage className="gap-8">
       <AppWordmark />
-      <p className="w-full max-w-sm text-center text-base text-muted-foreground">
+      <HelperText size="base" className="w-full max-w-sm text-center">
         This site is for network members. Don&apos;t have an invite?{" "}
         <TextLink href="https://www.intentionalsociety.org/connect#connection-calls">Join a Connection Call</TextLink>{" "}
         to introduce yourself! In the meantime,{" "}
         <TextLink href="https://www.intentionalsociety.org/web">read more here</TextLink>.
-      </p>
+      </HelperText>
 
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Button className="w-full" render={<Link href="/signin" />}>
@@ -49,7 +50,7 @@ function NavCard({ title, description, ...link }: NavCardProps) {
       <SectionHeading as="h3" className="text-card-foreground group-hover:text-accent-foreground">
         {title}
       </SectionHeading>
-      <p className="text-sm text-muted-foreground">{description}</p>
+      <HelperText>{description}</HelperText>
     </Link>
   );
 }
@@ -77,11 +78,11 @@ function LoggedInHome({ displayName }: { displayName: string | null }) {
       <div className="flex flex-col items-center gap-2">
         <h1 className="text-4xl font-bold">The IS Web App</h1>
         <p className="font-serif italic text-muted-foreground">{greeting}. What would you like to do?</p>
-        <p className="mt-2 max-w-md text-center text-base text-muted-foreground">
+        <HelperText size="base" className="mt-2 max-w-md text-center">
           We&apos;re actively building across this app still, but please try everything here — especially setting up
           your Web connections! Send any feedback to{" "}
           <TextLink href="mailto:devteam@mail.intentionalsociety.org">devteam@mail.intentionalsociety.org</TextLink>
-        </p>
+        </HelperText>
       </div>
 
       <div className="flex w-full max-w-lg flex-col gap-6">

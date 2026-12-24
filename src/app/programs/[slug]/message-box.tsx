@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
 import { SectionHeading } from "@/components/section-heading";
@@ -58,7 +59,7 @@ export function MessageBox({ programId }: { programId: string }) {
       {query.data ? (
         <MessageBoxBody programId={programId} data={query.data} undoQueue={undoQueue} />
       ) : query.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <HelperText>Loading…</HelperText>
       ) : (
         <ErrorText>Couldn't load the message box.</ErrorText>
       )}
@@ -81,14 +82,14 @@ function MessageBoxBody({
       {data.canPost ? (
         <MessageForm programId={programId} />
       ) : (
-        <p className="text-sm text-muted-foreground">Join this program to leave a message.</p>
+        <HelperText>Join this program to leave a message.</HelperText>
       )}
       <UndoNotices entries={undoQueue.entries} onUndo={(id) => void undoQueue.undo(id)} />
       <ErrorText>{undoQueue.error}</ErrorText>
       {!data.canRead ? (
-        <p className="text-sm text-muted-foreground">Messages sent here are read by the program's admins.</p>
+        <HelperText>Messages sent here are read by the program's admins.</HelperText>
       ) : data.messages.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No messages yet.</p>
+        <HelperText>No messages yet.</HelperText>
       ) : (
         <ul className="flex flex-col gap-3">
           {data.messages.map((m) => (
@@ -151,13 +152,13 @@ function MessageForm({ programId }: { programId: string }) {
         <Button type="submit" variant="secondary" disabled={!trimmed || sendMutation.isPending}>
           {sendMutation.isPending ? "Sending…" : "Send"}
         </Button>
-        <span className="text-xs text-muted-foreground">
+        <HelperText as="span" size="xs">
           {text.length}/{MESSAGE_BOX_MAX_LENGTH}
-        </span>
+        </HelperText>
         {sendMutation.isSuccess && (
-          <span role="status" className="text-sm text-muted-foreground">
+          <HelperText as="span" role="status">
             Message sent.
-          </span>
+          </HelperText>
         )}
       </div>
       <ErrorText>{sendMutation.error?.message}</ErrorText>
@@ -238,9 +239,9 @@ function MessageItem({
         <Link href={href} className="whitespace-nowrap font-medium hover:underline">
           {message.author.displayName ?? "Member"}
         </Link>
-        <span className="whitespace-nowrap text-xs text-muted-foreground">
+        <HelperText as="span" size="xs" className="whitespace-nowrap">
           <LocalTime iso={message.createdAt} withTime />
-        </span>
+        </HelperText>
         {!editing && (canEdit || canModerate) && (
           <span className="ml-auto flex items-center gap-2">
             {confirming ? (
@@ -365,9 +366,9 @@ function EditForm({
         <Button type="button" variant="ghost" size="xs" disabled={saveMutation.isPending} onClick={onDone}>
           Cancel
         </Button>
-        <span className="text-xs text-muted-foreground">
+        <HelperText as="span" size="xs">
           {text.length}/{MESSAGE_BOX_MAX_LENGTH}
-        </span>
+        </HelperText>
       </div>
       <ErrorText>{saveMutation.error?.message}</ErrorText>
     </form>

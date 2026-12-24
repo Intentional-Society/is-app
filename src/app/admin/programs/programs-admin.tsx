@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Panel } from "@/components/panel";
 import { SectionHeading } from "@/components/section-heading";
@@ -90,7 +91,7 @@ export function ProgramsAdmin() {
             placeholder="program-slug"
             disabled={createMutation.isPending}
           />
-          <p className="text-xs text-muted-foreground">Used in URLs — lowercase letters, numbers, and hyphens.</p>
+          <HelperText size="xs">Used in URLs — lowercase letters, numbers, and hyphens.</HelperText>
         </div>
         <div className="flex flex-col gap-1.5">
           {/* Editor renders a contenteditable div (no labelable control), so the
@@ -120,11 +121,11 @@ export function ProgramsAdmin() {
       <section className="flex flex-col gap-2">
         <SectionHeading variant="label">All programs</SectionHeading>
         {programsQuery.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <HelperText>Loading…</HelperText>
         ) : programsQuery.isError ? (
           <ErrorText>Couldn't load programs.</ErrorText>
         ) : programsQuery.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No programs yet.</p>
+          <HelperText>No programs yet.</HelperText>
         ) : (
           <ul className="flex flex-col gap-2">
             {programsQuery.data.map((p) => (
@@ -140,9 +141,9 @@ export function ProgramsAdmin() {
                       {!p.archivedAt && !p.signupsOpen && <Badge>Signups closed</Badge>}
                       {p.buttondownTag && <Badge>Buttondown:Linked</Badge>}
                     </span>
-                    <span className="text-xs text-muted-foreground">
+                    <HelperText as="span" size="xs">
                       {p.memberCount} {p.memberCount === 1 ? "participant" : "participants"}
-                    </span>
+                    </HelperText>
                   </span>
                   <span aria-hidden="true" className="ml-auto text-muted-foreground">
                     →

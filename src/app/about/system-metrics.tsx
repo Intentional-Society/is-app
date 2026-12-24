@@ -1,5 +1,6 @@
 import { captureException as Sentry_captureException } from "@sentry/nextjs";
 
+import { HelperText } from "@/components/helper-text";
 import { serverApiClient } from "@/lib/api-server";
 import { flushSentry } from "@/lib/sentry-flush";
 
@@ -62,14 +63,18 @@ export async function SystemMetrics() {
               <dt className="text-muted-foreground">Have a Current Intention</dt>
               <dd className="tabular-nums">
                 {members.setIntention}
-                <span className="ml-2 text-xs text-muted-foreground">{pct(members.setIntention, members.total)}</span>
+                <HelperText as="span" size="xs" className="ml-2">
+                  {pct(members.setIntention, members.total)}
+                </HelperText>
               </dd>
             </div>
             <div className="flex items-baseline justify-between px-3 py-1.5 text-sm">
               <dt className="text-muted-foreground">In a program (other than Weekly Web Updates)</dt>
               <dd className="tabular-nums">
                 {members.joinedProgram}
-                <span className="ml-2 text-xs text-muted-foreground">{pct(members.joinedProgram, members.total)}</span>
+                <HelperText as="span" size="xs" className="ml-2">
+                  {pct(members.joinedProgram, members.total)}
+                </HelperText>
               </dd>
             </div>
           </dl>
@@ -114,6 +119,6 @@ export async function SystemMetrics() {
   } catch (err) {
     Sentry_captureException(err);
     flushSentry();
-    return <p className="text-sm text-muted-foreground">System metrics unavailable.</p>;
+    return <HelperText>System metrics unavailable.</HelperText>;
   }
 }

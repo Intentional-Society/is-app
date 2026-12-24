@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { RelationValueButton } from "@/components/relation-value-button";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
@@ -199,17 +200,17 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
             </Dialog.Title>
           </div>
           {target?.hintAttribution && (
-            <p id="relating-attribution" className="mt-1 text-sm text-muted-foreground">
+            <HelperText id="relating-attribution" className="mt-1">
               ({target.hintAttribution})
-            </p>
+            </HelperText>
           )}
-          <p id="relating-instruction" className="mt-1 text-sm text-muted-foreground">
+          <HelperText id="relating-instruction" className="mt-1">
             On a scale of 1-to-4, please estimate how deep <em className="italic">you</em> feel your relationship is.
-          </p>
+          </HelperText>
 
-          <p className="mt-3 text-xs text-muted-foreground">
+          <HelperText size="xs" className="mt-3">
             Keyboard shortcuts: Number keys {target?.currentValue != null ? "0" : "1"} through 4, or Esc to cancel
-          </p>
+          </HelperText>
 
           <div className="mt-2 flex flex-col gap-2">
             {/* "No Relationship" surfaces only when a relationship already
@@ -249,7 +250,9 @@ export function RelatingDialog({ target, onClose, onRelated, deferGraphCommit }:
               : mutation.isError && "Couldn't save the relationship. Click again to retry."}
           </ErrorText>
 
-          <p className="mt-3 text-xs text-muted-foreground">Notes: {RELATION_VALUE_VISIBILITY_NOTE}</p>
+          <HelperText size="xs" className="mt-3">
+            Notes: {RELATION_VALUE_VISIBILITY_NOTE}
+          </HelperText>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { AppWordmark } from "@/components/app-wordmark";
+import { HelperText } from "@/components/helper-text";
 import { CenteredPage } from "@/components/page";
 import { TextLink } from "@/components/text-link";
 import { titleFor } from "@/lib/page-titles";
@@ -32,9 +33,9 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
         initialCode={code ?? ""}
         intro="You've been invited to join! If your link has prefilled the code below, just hit the 'Sign up!' button to get going. Otherwise, paste in the invite code."
       />
-      <p className="text-base text-muted-foreground">
+      <HelperText size="base">
         Already a member? <TextLink href="/signin">Sign in</TextLink>
-      </p>
+      </HelperText>
     </CenteredPage>
   );
 }

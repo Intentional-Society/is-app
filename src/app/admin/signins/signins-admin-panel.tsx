@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { SectionHeading } from "@/components/section-heading";
 import { apiClient } from "@/lib/api";
 import type { AdminSignin } from "@/lib/api-types";
@@ -26,11 +27,23 @@ function SigninRow({ member, detail }: { member: AdminSignin; detail: string | n
   return (
     <li className="flex items-center gap-3 rounded border border-border px-3 py-2">
       <span className="min-w-0 flex-1 truncate font-medium">{member.displayName ?? "(unnamed)"}</span>
-      {member.hidden && <span className="shrink-0 text-xs text-muted-foreground">hidden</span>}
-      {member.deactivated && <span className="shrink-0 text-xs text-muted-foreground">deactivated</span>}
+      {member.hidden && (
+        <HelperText as="span" size="xs" className="shrink-0">
+          hidden
+        </HelperText>
+      )}
+      {member.deactivated && (
+        <HelperText as="span" size="xs" className="shrink-0">
+          deactivated
+        </HelperText>
+      )}
       <span className="flex shrink-0 flex-col items-end">
-        {detail && <span className="text-sm text-muted-foreground">{detail}</span>}
-        {activity && <span className="text-xs text-muted-foreground">active {activity}</span>}
+        {detail && <HelperText as="span">{detail}</HelperText>}
+        {activity && (
+          <HelperText as="span" size="xs">
+            active {activity}
+          </HelperText>
+        )}
       </span>
     </li>
   );
@@ -40,7 +53,7 @@ export function SigninsAdminPanel() {
   const signinsQuery = useQuery({ queryKey: QUERY_KEY, queryFn: fetchSignins, staleTime: STALE_TIME });
 
   if (signinsQuery.isPending) {
-    return <p className="text-sm text-muted-foreground">Loading…</p>;
+    return <HelperText>Loading…</HelperText>;
   }
   if (signinsQuery.isError) return <ErrorText>Couldn't load sign-ins.</ErrorText>;
 
@@ -53,13 +66,13 @@ export function SigninsAdminPanel() {
     <div className="flex w-full max-w-xl flex-col gap-6">
       <section className="flex flex-col gap-2">
         <SectionHeading>Most recent sign-in</SectionHeading>
-        <p className="text-sm text-muted-foreground">
+        <HelperText>
           Timestamps record the last full sign-in — a member with a live session who only refreshes their token keeps
           their old timestamp. An "active" line shows the latest token refresh, available only while that session is
           still alive.
-        </p>
+        </HelperText>
         {signedIn.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No one has signed in yet.</p>
+          <HelperText>No one has signed in yet.</HelperText>
         ) : (
           <ul className="flex flex-col gap-2">
             {signedIn.map((member) => (
@@ -72,7 +85,7 @@ export function SigninsAdminPanel() {
       <section className="flex flex-col gap-2">
         <SectionHeading>Never signed in</SectionHeading>
         {neverSignedIn.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Everyone has signed in at least once.</p>
+          <HelperText>Everyone has signed in at least once.</HelperText>
         ) : (
           <ul className="flex flex-col gap-2">
             {neverSignedIn.map((member) => (

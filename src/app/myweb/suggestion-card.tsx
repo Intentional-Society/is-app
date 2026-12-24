@@ -3,6 +3,7 @@
 import { Tooltip } from "@base-ui/react/tooltip";
 
 import { Avatar } from "@/components/avatar";
+import { HelperText } from "@/components/helper-text";
 import type { RelationCandidate } from "@/lib/api-types";
 
 const reasonText = (reason: RelationCandidate["reason"]): string | null => {
@@ -92,7 +93,11 @@ export function SuggestionCard({
       {reason && <ReasonIndicator text={reason} />}
       <Avatar name={candidate.displayName} url={candidate.avatarUrl} size="12" />
       <span className="line-clamp-1 text-sm font-semibold">{candidate.displayName ?? "—"}</span>
-      {candidate.location && <span className="line-clamp-1 text-xs text-muted-foreground">{candidate.location}</span>}
+      {candidate.location && (
+        <HelperText as="span" size="xs" className="line-clamp-1">
+          {candidate.location}
+        </HelperText>
+      )}
     </article>
   );
 }

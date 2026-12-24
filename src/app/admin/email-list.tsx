@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 
 const STALE_TIME = 5 * 60 * 1000;
@@ -28,10 +29,10 @@ export function EmailList({
   const emailsQuery = useQuery({ queryKey, queryFn, staleTime: STALE_TIME });
   const [copied, setCopied] = useState(false);
 
-  if (emailsQuery.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (emailsQuery.isPending) return <HelperText>Loading…</HelperText>;
   if (emailsQuery.isError) return <ErrorText>Couldn't load email addresses.</ErrorText>;
   if (emailsQuery.data.length === 0 && empty) {
-    return <p className="text-sm text-muted-foreground">{`${empty} — ${EXCLUDED}`}</p>;
+    return <HelperText>{`${empty} — ${EXCLUDED}`}</HelperText>;
   }
 
   const list = emailsQuery.data.join(", ");
@@ -49,7 +50,7 @@ export function EmailList({
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <p className="text-sm text-muted-foreground">{`${summary(emailsQuery.data.length)} — ${EXCLUDED}`}</p>
+      <HelperText>{`${summary(emailsQuery.data.length)} — ${EXCLUDED}`}</HelperText>
       <textarea
         readOnly
         value={list}

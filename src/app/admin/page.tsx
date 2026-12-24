@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ComponentProps, ReactNode } from "react";
 
+import { HelperText } from "@/components/helper-text";
 import { Page } from "@/components/page";
 import { QueryProvider } from "@/components/query-provider";
 import { SectionHeading } from "@/components/section-heading";
@@ -38,7 +39,7 @@ export default async function AdminPage() {
     <Page title="Admin">
       <AdminSection title="App settings">
         {Object.keys(appSettings).length === 0 ? (
-          <p className="text-sm text-muted-foreground">No settings yet.</p>
+          <HelperText>No settings yet.</HelperText>
         ) : (
           <pre className="rounded border border-border bg-muted/50 p-3 text-xs">
             {JSON.stringify(appSettings, null, 2)}

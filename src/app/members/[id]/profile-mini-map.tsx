@@ -9,6 +9,7 @@ import type { FitPadding } from "@/app/myweb/use-web-graph-simulation";
 import { WebGraphCanvas } from "@/app/myweb/web-graph-canvas";
 import { computeNormalization, type Normalize } from "@/app/myweb/web-graph-layout";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { apiClient } from "@/lib/api";
 import type { RelationMiniMap } from "@/lib/api-types";
 import { memberHref } from "@/lib/member-href";
@@ -88,7 +89,7 @@ export function ProfileMiniMap({ profileId, memberName }: { profileId: string; m
   if (isPending || !subgraph) {
     return (
       <div className={`${BOX_CLASS} flex items-center justify-center`}>
-        <p className="text-sm text-muted-foreground">Loading map…</p>
+        <HelperText>Loading map…</HelperText>
       </div>
     );
   }

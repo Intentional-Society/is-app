@@ -5,6 +5,7 @@ import type { ComponentType } from "react";
 
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Panel } from "@/components/panel";
 import { apiClient } from "@/lib/api";
 import type { AdminProgramFeature } from "@/lib/api-types";
@@ -59,7 +60,7 @@ export function ProgramFeaturesPanel({ programId }: { programId: string }) {
           any Undo still counting down in them) are not unmounted. */}
       {!query.data ? (
         query.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <HelperText>Loading…</HelperText>
         ) : (
           <ErrorText>Couldn't load features.</ErrorText>
         )

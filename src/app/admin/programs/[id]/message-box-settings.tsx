@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { messageBoxQueryKey } from "@/app/programs/[slug]/query-keys";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -41,7 +42,7 @@ export function MessageBoxSettings({ programId }: { programId: string }) {
 
   // The editor seeds from the loaded prompt once; remounting on a new key
   // would drop in-progress edits, so it waits for the load instead.
-  if (query.isPending) return <p className="text-sm text-muted-foreground">Loading settings…</p>;
+  if (query.isPending) return <HelperText>Loading settings…</HelperText>;
   if (query.isError) return <ErrorText>Couldn't load the message box settings.</ErrorText>;
   return <MessageBoxSettingsForm programId={programId} settings={query.data} />;
 }
@@ -97,9 +98,7 @@ function MessageBoxSettingsForm({ programId, settings }: { programId: string; se
             </span>
           </label>
         ))}
-        <p className="text-xs text-muted-foreground">
-          Admins can always read and delete messages. Posting is for participants.
-        </p>
+        <HelperText size="xs">Admins can always read and delete messages. Posting is for participants.</HelperText>
       </fieldset>
 
       <div className="flex flex-col gap-1.5">
@@ -114,10 +113,10 @@ function MessageBoxSettingsForm({ programId, settings }: { programId: string; se
           disabled={saveMutation.isPending}
           placeholder="e.g. Won't be there at the next call? Send a short message of connection."
         />
-        <p className="text-xs text-muted-foreground">
+        <HelperText size="xs">
           Shown above the message box on the program page. Leave blank for none. Max {MESSAGE_BOX_MAX_PROMPT_LENGTH}{" "}
           characters.
-        </p>
+        </HelperText>
       </div>
 
       <div className="flex items-center gap-3">
@@ -131,9 +130,9 @@ function MessageBoxSettingsForm({ programId, settings }: { programId: string; se
           {saveMutation.isPending ? "Saving…" : "Save changes"}
         </Button>
         {saveMutation.isSuccess && !dirty && (
-          <span role="status" className="text-xs text-muted-foreground">
+          <HelperText as="span" size="xs" role="status">
             Saved.
-          </span>
+          </HelperText>
         )}
       </div>
 

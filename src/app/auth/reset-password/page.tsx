@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { CenteredPage } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,7 +59,7 @@ export default function ResetPasswordPage() {
     <CenteredPage>
       <div className="flex flex-col items-center gap-1">
         <h1 className="text-2xl font-bold">Set a new password</h1>
-        <p className="text-base text-muted-foreground">Choose a password for your account.</p>
+        <HelperText size="base">Choose a password for your account.</HelperText>
       </div>
 
       <form onSubmit={handleSubmit} className="flex w-full max-w-sm flex-col gap-3">

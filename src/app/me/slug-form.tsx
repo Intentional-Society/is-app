@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api";
@@ -57,11 +58,11 @@ export function SlugForm({ initialSlug }: { initialSlug: string | null }) {
         placeholder="your-name"
         autoComplete="off"
       />
-      <p className="text-sm text-muted-foreground">
+      <HelperText>
         {normalized
           ? `Your profile will live at /members/${normalized}`
           : "Pick the address your profile lives at, e.g. /members/your-name"}
-      </p>
+      </HelperText>
 
       <Button type="submit" disabled={disabled || unchanged} className="self-start">
         {disabled ? "Saving…" : "Update URL"}

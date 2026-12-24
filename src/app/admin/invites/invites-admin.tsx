@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyInviteLinkButton } from "@/components/copy-invite-link-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { InviteStatusBadge } from "@/components/invite-status-badge";
 import { apiClient } from "@/lib/api";
 import type { AdminInvite } from "@/lib/api-types";
@@ -102,11 +103,11 @@ export function InvitesAdmin() {
           {invitesQuery.isError && invitesQuery.data && "Couldn't refresh invites; the list may be out of date."}
         </ErrorText>
         {invitesQuery.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <HelperText>Loading…</HelperText>
         ) : invitesQuery.data === undefined ? (
           <ErrorText>Couldn't load invites.</ErrorText>
         ) : invitesQuery.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No invites yet.</p>
+          <HelperText>No invites yet.</HelperText>
         ) : (
           <ul className="flex flex-col gap-2">
             {invitesQuery.data.map((inv) => {
@@ -127,13 +128,13 @@ export function InvitesAdmin() {
                       {inv.multiUse && <Badge>multi-use</Badge>}
                       <InviteStatusBadge status={inv.status} />
                     </div>
-                    <span className="text-xs text-muted-foreground">
+                    <HelperText as="span" size="xs">
                       {meta.join(" · ")} · <span className="font-mono">{inv.code}</span>
-                    </span>
+                    </HelperText>
                     {inv.referredNames.length > 0 && (
-                      <span className="text-xs text-muted-foreground">
+                      <HelperText as="span" size="xs">
                         {inv.referredNames.map((n) => n ?? "(unnamed)").join(", ")}
-                      </span>
+                      </HelperText>
                     )}
                     <ErrorText className="text-xs">
                       {failures.has(inv.id) && `Couldn't ${failures.get(inv.id)} this invite. Try again.`}

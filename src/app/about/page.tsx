@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { HelperText } from "@/components/helper-text";
 import { Page } from "@/components/page";
 import { SectionHeading } from "@/components/section-heading";
 import { TextLink } from "@/components/text-link";
@@ -29,9 +30,9 @@ export default async function AboutPage() {
           </span>
         }
       >
-        <p className="mb-4 text-sm text-muted-foreground">
+        <HelperText className="mb-4">
           This is a running list, newest first, of significant updates made to this app.
-        </p>
+        </HelperText>
         <ol className="flex flex-col">
           {changelog.map((entry) => (
             <li
@@ -43,7 +44,7 @@ export default async function AboutPage() {
               </time>
               <div className="flex flex-col gap-0.5">
                 <h3 className="text-sm font-semibold text-card-foreground">{entry.title}</h3>
-                <p className="text-sm text-muted-foreground">{entry.description}</p>
+                <HelperText>{entry.description}</HelperText>
               </div>
             </li>
           ))}
@@ -52,19 +53,19 @@ export default async function AboutPage() {
 
       <section className="w-full max-w-2xl">
         <SectionHeading>The team</SectionHeading>
-        <p className="mt-2 text-base text-muted-foreground">
+        <HelperText size="base" className="mt-2">
           This app is built by the IS Dev Team: James, Benji, Ola, Alexis, and Blake. The code is open — read it at{" "}
           <TextLink href="https://github.com/Intentional-Society/is-app" rel="noopener noreferrer">
             github.com/Intentional-Society/is-app
           </TextLink>
           . Want to help build it? Email{" "}
           <TextLink href="mailto:devteam@mail.intentionalsociety.org">devteam@mail.intentionalsociety.org</TextLink>.
-        </p>
+        </HelperText>
       </section>
 
       <section className="w-full max-w-2xl">
         <SectionHeading>Browser support</SectionHeading>
-        <p className="mt-2 text-base text-muted-foreground">
+        <HelperText size="base" className="mt-2">
           This app is built to the{" "}
           <TextLink href="https://web.dev/baseline" rel="noopener noreferrer">
             Web Platform Baseline
@@ -73,7 +74,7 @@ export default async function AboutPage() {
           Safari) has supported it for at least 30 months. Older browsers are supported on a best-effort basis,
           prioritizing functionality over visuals. Browsers too old to run the app at all (roughly pre-2020) see an
           update notice instead.
-        </p>
+        </HelperText>
       </section>
     </Page>
   );

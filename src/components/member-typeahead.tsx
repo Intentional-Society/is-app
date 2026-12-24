@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Label } from "@/components/ui/label";
@@ -96,7 +97,11 @@ export function MemberTypeahead({
                     <Avatar name={m.displayName} url={m.avatarUrl} size="6" />
                     <span className="flex flex-col">
                       <span className="text-sm font-semibold">{m.displayName ?? "—"}</span>
-                      {m.location && <span className="text-xs text-muted-foreground">{m.location}</span>}
+                      {m.location && (
+                        <HelperText as="span" size="xs">
+                          {m.location}
+                        </HelperText>
+                      )}
                     </span>
                   </CommandItem>
                 ))}

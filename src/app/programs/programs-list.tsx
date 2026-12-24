@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { MarkdownInline } from "@/components/markdown";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
@@ -63,10 +64,10 @@ function ProgramCard({
             </Link>
           </SectionHeading>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <HelperText size="xs">
           {program.memberCount} {program.memberCount === 1 ? "member" : "members"}
           {program.joined && program.joinedAt && <> · Joined {formatDate(program.joinedAt)}</>}
-        </p>
+        </HelperText>
       </div>
 
       {cardText && (
@@ -96,7 +97,9 @@ function ProgramCard({
               </div>
             ))}
             {program.memberCount > 5 && (
-              <span className="ml-1 text-xs text-muted-foreground">+{program.memberCount - 5}</span>
+              <HelperText as="span" size="xs" className="ml-1">
+                +{program.memberCount - 5}
+              </HelperText>
             )}
           </div>
         )}
@@ -213,9 +216,9 @@ export function ProgramsList() {
     }
   };
 
-  if (state.kind === "loading") return <p className="text-sm text-muted-foreground">Loading programs…</p>;
+  if (state.kind === "loading") return <HelperText>Loading programs…</HelperText>;
   if (state.kind === "error") return <LoadError message={state.message} onRetry={() => void reload()} />;
-  if (state.programs.length === 0) return <p className="text-sm text-muted-foreground">No programs available yet.</p>;
+  if (state.programs.length === 0) return <HelperText>No programs available yet.</HelperText>;
 
   return (
     <div className="flex w-full max-w-5xl flex-col gap-4">

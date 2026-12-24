@@ -1,3 +1,4 @@
+import { HelperText } from "@/components/helper-text";
 import { Button } from "@/components/ui/button";
 import { RELATION_VALUE_LABELS, type RelationValue } from "@/lib/relation-value";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,11 @@ export function RelationValueButton({
           {detail}
         </span>
       </span>
-      {pending && <span className="ml-auto text-sm text-muted-foreground">…</span>}
+      {pending && (
+        <HelperText as="span" className="ml-auto">
+          …
+        </HelperText>
+      )}
     </Button>
   );
 }

@@ -12,6 +12,7 @@ import {
 import { messageBoxArchivedQueryKey } from "@/app/programs/[slug]/query-keys";
 import { Avatar } from "@/components/avatar";
 import { ErrorText } from "@/components/error-text";
+import { HelperText } from "@/components/helper-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
 import { UndoNotices } from "@/components/undo-notices";
@@ -90,16 +91,16 @@ export function ArchivedMessages({ programId }: { programId: string }) {
           Archived messages{count !== undefined ? ` (${count})` : ""}
         </summary>
         <div className="mt-2 flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground">
+          <HelperText size="xs">
             Hidden from the program page for everyone. Restore puts a message back in the box at its original date (the
             box shows the newest 100); Delete removes it permanently after 30 seconds, unless you undo.
-          </p>
+          </HelperText>
           {query.isPending ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
+            <HelperText>Loading…</HelperText>
           ) : query.isError ? (
             <ErrorText>Couldn't load archived messages.</ErrorText>
           ) : visible && visible.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No archived messages.</p>
+            <HelperText>No archived messages.</HelperText>
           ) : (
             <ul className="flex flex-col gap-2">
               {visible?.map((m) => (
@@ -153,9 +154,9 @@ function ArchivedItem({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Avatar name={message.author.displayName} url={message.author.avatarUrl} size="6" />
         <span className="font-medium">{message.author.displayName ?? "Member"}</span>
-        <span className="whitespace-nowrap text-xs text-muted-foreground">
+        <HelperText as="span" size="xs" className="whitespace-nowrap">
           sent <LocalTime iso={message.createdAt} withTime /> · archived <LocalTime iso={message.archivedAt} withTime />
-        </span>
+        </HelperText>
         <span className="ml-auto flex items-center gap-2">
           {confirming ? (
             <>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { HelperText } from "@/components/helper-text";
 import { requireUser } from "@/lib/api-server";
 import type { Me } from "@/lib/api-types";
 import { titleFor } from "@/lib/page-titles";
@@ -18,7 +19,9 @@ export default async function WelcomeProfilePage() {
     <>
       <div className="flex flex-col items-center gap-3 text-center">
         <h1 className="text-4xl font-bold">Your profile</h1>
-        <p className="max-w-md text-base text-muted-foreground">Tell us a little about yourself.</p>
+        <HelperText size="base" className="max-w-md">
+          Tell us a little about yourself.
+        </HelperText>
       </div>
       <WelcomeTabs profile={me.profile} />
     </>
