@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useState } from "react";
 
+import { ConfirmButton } from "@/components/confirm-button";
 import { ErrorText } from "@/components/error-text";
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
@@ -158,15 +159,18 @@ export function WishComments({
               <LocalTime iso={c.createdAt} />
             </span>
             {c.authorId === currentUserId && (
-              <button
-                type="button"
-                onClick={() => deleteMutation.mutate(c.id)}
-                disabled={deleteMutation.isPending}
-                aria-label="Delete comment"
-                className="ml-auto text-xs text-foreground/50 hover:text-destructive"
-              >
-                Delete
-              </button>
+              <span className="ml-auto flex gap-1">
+                <ConfirmButton
+                  label="Delete comment"
+                  confirmLabel="Yes, delete comment"
+                  pendingLabel="Deleting…"
+                  pending={deleteMutation.isPending}
+                  onConfirm={() => deleteMutation.mutateAsync(c.id)}
+                  size="xs"
+                  triggerVariant="ghost"
+                  cancelVariant="ghost"
+                />
+              </span>
             )}
           </div>
           <p className="whitespace-pre-line text-sm">{c.body}</p>

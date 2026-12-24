@@ -151,6 +151,10 @@ describe("WishDetailDialog", () => {
     expect(screen.getByRole("link", { name: "Fern Friend" })).toHaveAttribute("href", "/members/fern");
     expect(screen.getByRole("link", { name: "Me" })).toHaveAttribute("href", `/members/${ME}`);
     expect(screen.getAllByRole("button", { name: "Delete comment" })).toHaveLength(1);
+    // Asks first.
+    fireEvent.click(screen.getByRole("button", { name: "Delete comment" }));
+    expect(screen.getByRole("button", { name: "Yes, delete comment" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     const box = screen.getByRole("textbox", { name: "Comment" });
     fireEvent.change(box, { target: { value: "  Me too  " } });

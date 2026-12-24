@@ -33,6 +33,7 @@ test("a member makes a wish, comments on it, archives, reopens and deletes it", 
   await dialog.getByRole("button", { name: "Post" }).click();
   await expect(dialog.getByText("A note to self")).toBeVisible();
   await dialog.getByRole("button", { name: "Delete comment" }).click();
+  await dialog.getByRole("button", { name: "Yes, delete comment" }).click();
   await expect(dialog.getByText("A note to self")).toBeHidden();
 
   await dialog.getByRole("button", { name: "Archive" }).click();
