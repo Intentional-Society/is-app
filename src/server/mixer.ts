@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { isUuid } from "@/lib/guards";
 import {
   type Connection,
   fairness,
@@ -13,7 +14,6 @@ import {
   suggestRound,
 } from "@/lib/mixer";
 
-import { isUuid } from "./auth-middleware";
 import { db } from "./db";
 import { asObject, isBoolean, NOT_AN_OBJECT, type Parsed } from "./parse";
 import {
@@ -79,7 +79,7 @@ export const parseRoundCreate = (body: unknown): Parsed<RoundCreate> => {
     return { error: `period is required, at most ${MAX_PERIOD_LENGTH} characters` };
   }
   if (!isInt(obj.year, 2000, 2100)) return { error: "year must be a whole number from 2000 to 2100" };
-  return { programId: obj.programId, period, year: obj.year };
+  return { programId: obj.programId as string, period, year: obj.year as number };
 };
 
 // Members by id, by pasted name, or both; the round's participants become
